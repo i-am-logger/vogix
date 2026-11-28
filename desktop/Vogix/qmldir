@@ -9,7 +9,6 @@ singleton PluginRegistry 1.0 PluginRegistry.qml
 singleton Time 1.0 Time.qml
 FontSettings 1.0 FontSettings.qml
 BackgroundSettings 1.0 BackgroundSettings.qml
-DecorationSettings 1.0 DecorationSettings.qml
 LockSettings 1.0 LockSettings.qml
 Threshold 1.0 Threshold.qml
 MeterThresholds 1.0 MeterThresholds.qml

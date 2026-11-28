@@ -40,6 +40,9 @@
 { pkgs, qsPkgs }:
 
 let
+  # The pinned default desktop.json: the schema, plugins and surfaces this
+  # run's own document takes from it.
+  pin = builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json);
   themeJson = builtins.toJSON {
     schema = 1;
     theme = "taps";
@@ -75,7 +78,7 @@ let
     # default document, so neither copy is left behind (P1R: the schema was 2
     # after P1a's move to 3; P1b1: every widget is a plugin, so a document
     # without `plugins` places nothing).
-    inherit (builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json)) schema plugins;
+    inherit (pin) schema plugins;
     font = { family = "monospace"; size = 16; };
     bars = {
       top = {
@@ -94,14 +97,17 @@ let
     meters.spectrum = { enable = true; bars = 8; };
     notifications.enable = false;
     background.enable = false;
-    decorations.focusBrackets = false;
-    surfaces.bar = {
-      background = { slot = "background"; alpha = 0.92; };
-      foreground = { slot = "foreground_text"; alpha = 1.0; };
-      muted = { slot = "foreground_comment"; alpha = 1.0; };
-      accent = { slot = "active"; alpha = 1.0; };
-      border = { slot = "foreground_border"; alpha = 1.0; };
-      urgent = { slot = "danger"; alpha = 1.0; };
+    # Every surface the shell paints, from the pin (SH1: a missing token now
+    # warns), with this run's own bar tokens on top.
+    surfaces = pin.surfaces // {
+      bar = {
+        background = { slot = "background"; alpha = 0.92; };
+        foreground = { slot = "foreground_text"; alpha = 1.0; };
+        muted = { slot = "foreground_comment"; alpha = 1.0; };
+        accent = { slot = "active"; alpha = 1.0; };
+        border = { slot = "foreground_border"; alpha = 1.0; };
+        urgent = { slot = "danger"; alpha = 1.0; };
+      };
     };
   };
   desktopJson = builtins.toJSON desktop;

@@ -9,8 +9,8 @@ Canvas {
 
     property var values: []       // list<real> 0..1, oldest first
     property var secondary: []    // optional second series, dashed
-    property color lineColor: "#ff00ff"
-    property color secondaryColor: "#ff00ff"
+    required property color lineColor
+    required property color secondaryColor
     property real fillAlpha: 0.14
 
     onValuesChanged: requestPaint()

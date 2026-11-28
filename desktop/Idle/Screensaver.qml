@@ -32,7 +32,7 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
-                color: Theme.semantic.background ?? "black"
+                color: Theme.semantic.background ?? "transparent"
 
                 Rectangle {
                     id: blob
@@ -40,7 +40,7 @@ Scope {
                     height: width
                     radius: width / 2
                     opacity: 0.12
-                    color: Theme.semantic.active ?? "#444444"
+                    color: Theme.semantic.active ?? "transparent"
 
                     SequentialAnimation on x {
                         loops: Animation.Infinite
@@ -65,7 +65,7 @@ Scope {
                     }
 
                     text: Qt.formatDateTime(saverClock.date, "HH:mm")
-                    color: Theme.semantic.foreground_comment ?? "#888888"
+                    color: Theme.semantic.foreground_comment ?? "transparent"
                     font.family: Config.fontFamily
                     font.pixelSize: Metrics.px(64)
 

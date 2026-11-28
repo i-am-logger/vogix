@@ -12,7 +12,7 @@
 # keyboard, which the input engine grabs and re-emits. Observations are
 # hyprctl -j, the `vogix desktop` status verbs (`bar geometry` places the
 # click targets), the shell's journal, unit state and, for what only the
-# screen shows (the focused workspace box, the focus brackets), the pixels
+# screen shows (the focused workspace box, no focus brackets), the pixels
 # of the output as QEMU scans it out.
 #
 # Gates, one function each (a failing gate is reported and the run goes
@@ -32,7 +32,7 @@
 #                       index, following switches
 #   keyboard-reload     the LANG cell follows a layout list changed at runtime
 #   workspace-click     clicking a workspace box focuses that workspace
-#   focus-brackets      accent brackets mark the focused window's corners
+#   no-focus-brackets   no accent bracket at the focused window's corners (retired, SH1)
 #   panel-placement     a bar widget's panel opens beside its bar, centred
 #                       on the widget; a verb-opened one under the top bar
 #   notification-place  notification cards clear the top bar and right rail
@@ -773,7 +773,10 @@ pkgs.testers.nixosTest {
         d.focus_workspace(1)
 
 
-    def gate_focus_brackets(d: Desktop) -> None:
+    def gate_no_focus_brackets(d: Desktop) -> None:
+        # The focus-bracket overlay is retired (SH1): focus is Hyprland's
+        # border. Nothing in the accent may appear where the brackets were
+        # drawn, just outside two opposite corners of the focused window.
         if json.loads(d.run("hyprctl -j clients")) == []:
             d.run("systemd-run --user --collect --unit=vogix-test-term0 foot")
         win = d.poll("hyprctl -j activewindow", lambda o: o.startswith("{") and "at" in json.loads(o), 30,
@@ -781,23 +784,29 @@ pkgs.testers.nixosTest {
         doc = json.loads(win)
         x, y, w, h = doc["at"][0], doc["at"][1], doc["size"][0], doc["size"][1]
         accent, arm, pad = d.accent(), 14, 3
-        # The focused border is the selection colour too (HB1, spec 40 C1a), so
-        # it would count as bracket pixels: paint it in the accent's complement
-        # (never equal to it) while the brackets are measured, then restore it.
+        # The focused border is the selection colour too (HB1, spec 40 C1a):
+        # paint it in the accent's complement while the corners are measured.
         mode_border_rgb = border_colour(d.run(GET_BORDER))[2:]
-        set_active_border(d, "".join(f"{255 - c:02x}" for c in accent))
+        complement = (255 - accent[0], 255 - accent[1], 255 - accent[2])
+        set_active_border(d, "".join(f"{c:02x}" for c in complement))
         try:
-            # An accent L-bracket just outside two opposite corners.
-            for corner, (bx, by) in {"top-left": (x - pad, y - pad),
-                                     "bottom-right": (x + w + pad - arm, y + h + pad - arm)}.items():
-                got: Rect | None = None
-                deadline = time.monotonic() + 3
-                while got != (bx, by, arm, arm):
+            # Measure only once the repainted border is on screen: the middle
+            # of the window's top edge shows the complement, so the accent
+            # border no longer reaches the corners measured below.
+            deadline = time.monotonic() + 10
+            while d.find_color((x + w // 2 - 8, y - 8, 16, 16), complement) is None:
+                if time.monotonic() > deadline:
+                    raise Exception("the focused border did not repaint in the accent's complement")
+                time.sleep(0.2)
+            deadline = time.monotonic() + 2
+            while time.monotonic() < deadline:
+                for corner, (bx, by) in {"top-left": (x - pad, y - pad),
+                                         "bottom-right": (x + w + pad - arm, y + h + pad - arm)}.items():
                     got = d.find_color((bx - 4, by - 4, arm + 8, arm + 8), accent)
-                    if time.monotonic() > deadline:
-                        raise Exception(f"{corner} bracket: want {(bx, by, arm, arm)}, drawn {got}")
-                    time.sleep(0.2)
-            d.m.screenshot(f"{d.dialect}-brackets")
+                    if got is not None:
+                        raise Exception(f"{corner}: an accent bracket is drawn at {got}; the overlay is retired")
+                time.sleep(0.2)
+            d.m.screenshot(f"{d.dialect}-no-brackets")
         finally:
             set_active_border(d, mode_border_rgb)
 
@@ -1068,7 +1077,7 @@ pkgs.testers.nixosTest {
     gate("lua keyboard-active", lambda: gate_keyboard_active(lua_desktop))
     gate("lua keyboard-reload", lambda: gate_keyboard_reload(lua_desktop))
     gate("lua workspace-click", lambda: gate_workspace_click(lua_desktop))
-    gate("lua focus-brackets", lambda: gate_focus_brackets(lua_desktop))
+    gate("lua no-focus-brackets", lambda: gate_no_focus_brackets(lua_desktop))
     gate("lua panel-placement", lambda: gate_panel_placement(lua_desktop))
     gate("lua notification-place", lambda: gate_notification_placement(lua_desktop))
     gate("lua notification-default-action", lambda: gate_notification_default_action(lua_desktop))

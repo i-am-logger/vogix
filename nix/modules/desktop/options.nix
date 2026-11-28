@@ -477,13 +477,12 @@ in
         decorations = {
           focusBrackets = mkOption {
             type = types.bool;
-            default = defaults.decorations.focusBrackets;
+            default = false;
             description = ''
-              Corner brackets on the FOCUSED window, drawn by a click-through
-              shell overlay (Hyprland borders are full-perimeter only, so the
-              compositor cannot draw these). Brackets follow window geometry
-              over IPC, so they glide to a drag's drop point rather than
-              chasing it.
+              Deprecated; does nothing. The focus-bracket overlay is retired:
+              the focused window is shown by Hyprland's border, coloured by the
+              theme's roles. The option is kept so existing configurations
+              still evaluate, and setting it to true logs a warning.
             '';
           };
         };

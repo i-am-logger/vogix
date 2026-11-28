@@ -675,6 +675,9 @@
           # desktop.json's keys and Config's typed records stay equal (QG2b).
           desktop-config-keys = import ./nix/checks/desktop-config-keys.nix { inherit pkgs; };
 
+          # Every desktop colour is a theme role, no literal colours (C0; SH1).
+          desktop-colours = import ./nix/checks/desktop-colours.nix { inherit pkgs; };
+
           # The focused-window border is >= 3:1 against the background in every
           # built-in theme, night and day (spec 17, HB1).
           border-contrast = import ./nix/checks/border-contrast.nix {

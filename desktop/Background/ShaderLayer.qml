@@ -13,10 +13,10 @@ ShaderEffect {
     property bool running: true
 
     property real time: 0
-    property color base00: Theme.semantic.background ?? "#101010"
-    property color base01: Theme.semantic.background_surface ?? "#181818"
-    property color accentA: Theme.semantic.active ?? "#5a9aaa"
-    property color accentB: Theme.semantic.link ?? "#6a8ac0"
+    property color base00: Theme.semantic.background ?? "transparent"
+    property color base01: Theme.semantic.background_surface ?? "transparent"
+    property color accentA: Theme.semantic.active ?? "transparent"
+    property color accentB: Theme.semantic.link ?? "transparent"
 
     fragmentShader: "file://" + Quickshell.shellDir + "/data/aurora.frag.qsb"
 

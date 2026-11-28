@@ -11,7 +11,6 @@ import qs.Services
 import qs.Vogix
 import "Background"
 import "Bar"
-import "Decorations"
 import "DevGallery"
 import "Idle"
 import "Launcher"
@@ -46,11 +45,6 @@ ShellRoot {
     LazyLoader {
         active: Config.background.enable
         component: Wallpaper {}
-    }
-
-    LazyLoader {
-        active: Config.decorations.focusBrackets
-        component: FocusBrackets {}
     }
 
     LazyLoader {

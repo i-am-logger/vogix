@@ -93,9 +93,6 @@
     }
   },
   "custom": {},
-  "decorations": {
-    "focusBrackets": true
-  },
   "font": {
     "family": "Fira Code Nerd Font",
     "size": 21

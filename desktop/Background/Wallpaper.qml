@@ -44,7 +44,7 @@ Scope {
                 left: true
                 right: true
             }
-            color: Theme.semantic.background ?? "#101010"
+            color: Theme.semantic.background ?? "transparent"
             mask: Region {}
 
             // Two slots; the hidden one loads the next image, then fades in.

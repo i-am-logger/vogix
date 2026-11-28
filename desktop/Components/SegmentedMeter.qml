@@ -15,11 +15,11 @@ Canvas {
     property real warnAt: 0.7
     property real dangerAt: 0.85
 
-    property color low: "#ff00ff"
-    property color mid: "#ff00ff"
-    property color high: "#ff00ff"
-    property color unlit: "#ff00ff"
-    property color capColor: "#ff00ff"
+    required property color low
+    required property color mid
+    required property color high
+    required property color unlit
+    required property color capColor
 
     // Segment geometry, scaled off the type root (base 16 → 6px/3px).
     readonly property int segLength: Math.max(4, Math.round(Metrics.body * 0.375))

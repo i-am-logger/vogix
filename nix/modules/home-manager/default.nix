@@ -393,7 +393,6 @@ in
           polkit = { inherit (cfg.desktop.polkit) enable; };
           lock = { inherit (cfg.desktop.lock) enable pamService; };
           background = { inherit (cfg.desktop.background) enable animate scanlines; };
-          decorations = { inherit (cfg.desktop.decorations) focusBrackets; };
           launcher = { inherit (cfg.desktop.launcher) enable modes menu; };
           power = { inherit (cfg.desktop.power) enable; };
           weather = { inherit (cfg.desktop.weather) enable location; };
@@ -478,6 +477,10 @@ in
           ];
 
         home.file.".local/state/vogix/desktop.json".source = desktopJsonFile;
+        # decorations.focusBrackets is kept so existing configurations still
+        # evaluate; the overlay is gone (SH1: focus is Hyprland's border).
+        warnings = lib.optional cfg.desktop.decorations.focusBrackets
+          "programs.vogix.desktop.decorations.focusBrackets is deprecated and does nothing: the focused window is shown by Hyprland's border, coloured by the theme's roles.";
 
         # Registers the QML tree as the `vogix` quickshell config
         # (~/.config/quickshell/vogix → the package), so `qs -c vogix`

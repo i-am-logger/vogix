@@ -24,7 +24,6 @@ Singleton {
         property BackgroundSettings background: BackgroundSettings {}
         property var bars: ({})
         property var custom: ({})
-        property DecorationSettings decorations: DecorationSettings {}
         property FontSettings font: FontSettings {}
         property var idle: ({})
         property LauncherSettings launcher: LauncherSettings {}
@@ -59,7 +58,6 @@ Singleton {
 
     readonly property BackgroundSettings background: document.background
     readonly property alias custom: document.custom
-    readonly property DecorationSettings decorations: document.decorations
     readonly property FontSettings font: document.font
     readonly property alias idle: document.idle
     readonly property LauncherSettings launcher: document.launcher

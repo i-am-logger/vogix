@@ -28,7 +28,7 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
-                color: Qt.alpha(Theme.semantic.background ?? "#000000", 0.6)
+                color: Qt.alpha(Theme.semantic.background ?? "transparent", 0.6)
             }
         }
     }

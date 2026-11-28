@@ -29,7 +29,7 @@ pkgs.runCommand "vogix-desktop-config-keys"
       || echo "no key in the pin for Config's $p" >> found
   done < qml
   while read -r r; do
-    jq -r --arg r "$r" 'if $r == "" then . else getpath($r | split(".")) end | keys[]' "$pin" | while read -r k; do
+    jq -r --arg r "$r" 'if $r == "" then . else getpath($r | split(".")) end | objects | keys[]' "$pin" | while read -r k; do
       grep -qx "''${r:+$r.}$k" qml || echo "no Config property for the pin's ''${r:+$r.}$k" >> found
     done
   done < records

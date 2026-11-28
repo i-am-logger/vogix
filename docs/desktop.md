@@ -3,7 +3,7 @@
 vogix ships a desktop shell for Hyprland: four instrument bars on every
 monitor, notifications, an on-screen display, panels, a launcher and menus,
 a power menu, a polkit agent, the session lock, idle handling, the
-wallpaper and focus brackets. It is rendered by
+wallpaper; the focused window is shown by Hyprland's border. It is rendered by
 [quickshell](https://quickshell.org) and themed by vogix: every color comes
 from the current theme, so `vogix theme set` recolors the whole shell live.
 
@@ -57,7 +57,7 @@ runs the shell (both `mkDefault`; power-profiles-daemon stays off where TLP,
 auto-cpufreq, TuneD or system76-power already manages power).
 
 What the shell reads from the host: Hyprland (workspaces, the window title,
-focus brackets, the keyboard layout, screencast events), PipeWire (audio
+the keyboard layout, screencast events), PipeWire (audio
 devices, meters, the spectrum and scope), NetworkManager (network state),
 UPower (batteries), BlueZ (bluetooth), and the vogix input engine
 (`current-mode` for the MODE cell, `input-locks.json` for CapsLock). A
@@ -529,7 +529,7 @@ Idle stages, in seconds of inactivity (`null` disables a stage):
 Idle inhibitors (a playing video, for example) hold every stage, and so does
 `vogix desktop stay-awake on`.
 
-## Wallpaper, scanlines and focus brackets
+## Wallpaper and scanlines
 
 The wallpaper layer shows the current theme's background set, listed in the
 theme package's `backgrounds.json`: a background generated from the theme's
@@ -544,7 +544,7 @@ it at runtime (an override is kept across restarts).
 | `background.enable` | `true` | Render the wallpaper layer |
 | `background.animate` | `"on-ac"` | When shaders and videos may move: `always`, `on-ac` or `never`; every setting pauses them while the dim stage is up |
 | `background.scanlines` | `false` | A static CRT scanline texture over the bars and notification cards |
-| `decorations.focusBrackets` | `true` | Four accent corner brackets on the focused window, drawn by a click-through overlay and hidden on fullscreen |
+| `decorations.focusBrackets` | `false` | Deprecated; does nothing. The focus-bracket overlay is retired: the focused window is shown by Hyprland's border, in the theme's roles. Setting it to `true` logs a warning |
 
 ## Colors and sizes
 
