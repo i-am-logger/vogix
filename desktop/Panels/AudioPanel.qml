@@ -13,7 +13,7 @@ ColumnLayout {
     readonly property var sink: Audio.sink?.audio ?? null
     readonly property var source: Pipewire.defaultAudioSource?.audio ?? null
 
-    spacing: 10
+    spacing: Metrics.u * 2.5
 
     PanelLabel {
         text: "Audio"
@@ -23,7 +23,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 10
+        spacing: Metrics.u * 2.5
 
         PanelLabel {
             text: (root.sink?.muted ?? true) ? "󰝟" : "󰕾"
@@ -55,7 +55,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 10
+        spacing: Metrics.u * 2.5
 
         PanelLabel {
             text: (root.source?.muted ?? true) ? "󰍭" : "󰍬"

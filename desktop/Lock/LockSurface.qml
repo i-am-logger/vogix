@@ -2,6 +2,7 @@
 // box wired to the singular auth flow in qs.Services.Lock. Wrong password
 // shakes and stays locked; there is deliberately no cancel.
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -21,14 +22,14 @@ WlSessionLockSurface {
 
     ColumnLayout {
         anchors.centerIn: parent
-        spacing: 24
+        spacing: Metrics.u * 6
 
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: Qt.formatDateTime(clock.date, "HH:mm")
             color: Tokens.color("lock", "foreground")
             font.family: Config.fontFamily
-            font.pixelSize: 64
+            font.pixelSize: Metrics.u * 16
         }
 
         Text {
@@ -43,10 +44,10 @@ WlSessionLockSurface {
             id: box
 
             Layout.alignment: Qt.AlignHCenter
-            implicitWidth: 320
-            implicitHeight: 48
+            implicitWidth: Metrics.fit(Metrics.u * 80, surf.screen?.width ?? 0, 0.9)
+            implicitHeight: Metrics.u * 12
             color: Tokens.color("lock", "surface")
-            border.width: 1
+            border.width: Metrics.hairline(Screen.devicePixelRatio)
             border.color: Lock.authError
                 ? Tokens.color("lock", "danger")
                 : Tokens.color("lock", "accent")

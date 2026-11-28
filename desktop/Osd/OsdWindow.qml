@@ -19,8 +19,8 @@ PanelWindow {
     // exclusionMode Ignore: measured from the raw screen edge, so the
     // bottom bar's live thickness is added by hand.
     margins.bottom: BarState.thickness("bottom") + 64
-    implicitWidth: 280
-    implicitHeight: 64
+    implicitWidth: Metrics.fit(Metrics.u * 70, root.screen?.width ?? 0, 0.9)
+    implicitHeight: Metrics.u * 16
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
 

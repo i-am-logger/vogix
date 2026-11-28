@@ -14,7 +14,7 @@ ColumnLayout {
 
     readonly property var devices: Audio.sources
 
-    spacing: 10
+    spacing: Metrics.u * 2.5
 
     PanelLabel {
         Layout.fillWidth: true
@@ -25,7 +25,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        spacing: 10
+        spacing: Metrics.u * 2.5
 
         PanelLabel {
             text: Audio.micMuted ? "󰍭" : "󰍬"

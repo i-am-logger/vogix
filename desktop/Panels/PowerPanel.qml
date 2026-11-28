@@ -34,7 +34,7 @@ ColumnLayout {
         setProc.running = true;
     }
 
-    spacing: 10
+    spacing: Metrics.u * 2.5
 
     PanelLabel {
         text: "Power"
@@ -73,7 +73,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         visible: root.profilesAvailable
-        spacing: 10
+        spacing: Metrics.u * 2.5
 
         Repeater {
             model: root.profiles

@@ -20,7 +20,7 @@ ColumnLayout {
             root.adapter.discovering = false;
     }
 
-    spacing: 10
+    spacing: Metrics.u * 2.5
 
     RowLayout {
         Layout.fillWidth: true
@@ -49,7 +49,7 @@ ColumnLayout {
     ListView {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.minimumHeight: 200
+        Layout.minimumHeight: Metrics.u * 50
         clip: true
         spacing: 2
         model: Bluetooth.devices

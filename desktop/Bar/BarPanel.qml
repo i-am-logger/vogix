@@ -8,6 +8,7 @@ pragma ComponentBehavior: Bound
 // The center section is anchored to the true center — never pushed
 // around by how wide start/end happen to be.
 import QtQuick
+import QtQuick.Window
 import Quickshell
 import qs.Bar.widgets
 import qs.Components
@@ -60,7 +61,7 @@ PanelWindow {
             anchors.top: panel.edge === "bottom" ? parent.top : undefined
             anchors.bottom: panel.edge === "top" ? parent.bottom : undefined
             width: panel.vertical ? 1 : parent.width
-            height: panel.vertical ? parent.height : 1
+            height: panel.vertical ? parent.height : Metrics.hairline(Screen.devicePixelRatio)
         }
 
         ScanlineOverlay {}

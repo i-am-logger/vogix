@@ -3,6 +3,7 @@
 // widget, on that bar's screen; a panel opened by the verb sits under the
 // top bar's end on the focused monitor. Escape closes.
 import QtQuick
+import QtQuick.Window
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -38,7 +39,7 @@ PanelWindow {
     }
     margins.top: origin.y
     margins.left: origin.x
-    implicitWidth: 380
+    implicitWidth: Metrics.fit(Metrics.u * 95, root.screen?.width ?? 0, 0.9)
     implicitHeight: Math.min(560, content.implicitHeight + 26)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -50,14 +51,14 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Tokens.color("popup", "background")
-        border.width: 1
+        border.width: Metrics.hairline(Screen.devicePixelRatio)
         border.color: Tokens.color("popup", "border")
 
         Loader {
             id: content
             anchors {
                 fill: parent
-                margins: 12
+                margins: Metrics.u * 3
             }
             source: {
                 switch (Panels.open) {

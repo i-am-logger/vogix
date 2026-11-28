@@ -11,6 +11,7 @@ pragma ComponentBehavior: Bound
 // not read as a place in the numbered run. A block on a rail is never
 // wider than the rail leaves room for: a longer name is cut short.
 import QtQuick
+import QtQuick.Window
 import Quickshell.Hyprland
 import qs.Bar.widgets
 import qs.Vogix
@@ -35,7 +36,7 @@ Loader {
         implicitWidth: Math.min(ws.maxWidth, Math.max(Metrics.body + 6, label.implicitWidth + 10))
         implicitHeight: Metrics.body + 6
         color: ws.modelData.focused ? Tokens.color("bar", "accent") : "transparent"
-        border.width: 1
+        border.width: Metrics.hairline(Screen.devicePixelRatio)
         border.color: ws.modelData.urgent
             ? Tokens.color("bar", "urgent")
             : (ws.modelData.focused ? Tokens.color("bar", "accent") : Tokens.color("meter", "frame"))

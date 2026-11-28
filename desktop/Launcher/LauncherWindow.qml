@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 // The launcher overlay: one centered panel with a query field and a result
 // list, rendering whatever provider qs.Services.Launcher has active.
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -14,8 +15,8 @@ PanelWindow {
 
     visible: Launcher.open
     anchors {}
-    implicitWidth: 640
-    implicitHeight: 460
+    implicitWidth: Metrics.u * 160
+    implicitHeight: Metrics.u * 115
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
@@ -33,15 +34,15 @@ PanelWindow {
     Rectangle {
         anchors.fill: parent
         color: Tokens.color("launcher", "background")
-        border.width: 1
+        border.width: Metrics.hairline(Screen.devicePixelRatio)
         border.color: Tokens.color("launcher", "border")
 
         ColumnLayout {
             anchors {
                 fill: parent
-                margins: 14
+                margins: Metrics.u * 3.5
             }
-            spacing: 10
+            spacing: Metrics.u * 2.5
 
             RowLayout {
                 Layout.fillWidth: true
@@ -90,7 +91,7 @@ PanelWindow {
                     required property int index
 
                     width: list.width
-                    height: 36
+                    height: Metrics.u * 9
                     color: row.index === Launcher.cursor
                         ? Tokens.color("launcher", "selection")
                         : "transparent"
@@ -98,10 +99,10 @@ PanelWindow {
                     RowLayout {
                         anchors {
                             fill: parent
-                            leftMargin: 10
-                            rightMargin: 10
+                            leftMargin: Metrics.u * 2.5
+                            rightMargin: Metrics.u * 2.5
                         }
-                        spacing: 10
+                        spacing: Metrics.u * 2.5
 
                         Text {
                             visible: row.modelData.icon !== ""

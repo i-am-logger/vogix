@@ -1,6 +1,7 @@
 // The power menu: a small centered overlay listing the session-ending
 // actions from qs.Services.Power. Keyboard-first; Escape closes.
 import QtQuick
+import QtQuick.Window
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
@@ -12,7 +13,7 @@ PanelWindow {
 
     visible: Power.open
     anchors {}
-    implicitWidth: 300
+    implicitWidth: Metrics.fit(Metrics.u * 75, root.screen?.width ?? 0, 0.9)
     implicitHeight: box.implicitHeight + 24
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -32,7 +33,7 @@ PanelWindow {
         width: parent.width - 24
         implicitHeight: col.implicitHeight + 28
         color: Tokens.color("power", "background")
-        border.width: 1
+        border.width: Metrics.hairline(Screen.devicePixelRatio)
         border.color: Tokens.color("power", "border")
 
         focus: true
@@ -51,7 +52,7 @@ PanelWindow {
             id: col
             anchors {
                 fill: parent
-                margins: 14
+                margins: Metrics.u * 3.5
             }
             spacing: 4
 
@@ -65,7 +66,7 @@ PanelWindow {
                     required property int index
 
                     Layout.fillWidth: true
-                    height: 40
+                    height: Metrics.u * 10
                     color: row.index === Power.cursor
                         ? Tokens.color("power", "selection")
                         : "transparent"
@@ -73,10 +74,10 @@ PanelWindow {
                     RowLayout {
                         anchors {
                             fill: parent
-                            leftMargin: 12
-                            rightMargin: 12
+                            leftMargin: Metrics.u * 3
+                            rightMargin: Metrics.u * 3
                         }
-                        spacing: 12
+                        spacing: Metrics.u * 3
 
                         Text {
                             text: row.modelData.icon

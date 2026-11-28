@@ -14,7 +14,7 @@ ColumnLayout {
 
     readonly property var devices: Audio.sinks
 
-    spacing: 10
+    spacing: Metrics.u * 2.5
 
     PanelLabel {
         Layout.fillWidth: true

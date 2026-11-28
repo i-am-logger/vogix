@@ -649,6 +649,9 @@
               touch $out
             '';
 
+          # The shell sizes in Metrics units, never literal pixels (#153).
+          desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
+
           # Lint the desktop shell's QML against the pinned quickshell's
           # modules. Two categories are disabled because quickshell's
           # published qmltypes cannot express them (PanelWindow is creatable

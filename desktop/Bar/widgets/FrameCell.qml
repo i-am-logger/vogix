@@ -3,6 +3,7 @@
 // the title (no background chip), so it works over the bar's translucent
 // ground. Content goes in the default slot.
 import QtQuick
+import QtQuick.Window
 import qs.Vogix
 
 Item {
@@ -42,7 +43,7 @@ Item {
         x: 0
         y: root.frameTop
         width: root.title === "" ? parent.width : root.gapStart - 3
-        height: 1
+        height: Metrics.hairline(Screen.devicePixelRatio)
         color: root.frameColor
     }
 
@@ -51,14 +52,14 @@ Item {
         x: root.gapEnd
         y: root.frameTop
         width: Math.max(0, parent.width - root.gapEnd)
-        height: 1
+        height: Metrics.hairline(Screen.devicePixelRatio)
         color: root.frameColor
     }
 
     Rectangle {
         x: 0
         y: root.frameTop
-        width: 1
+        width: Metrics.hairline(Screen.devicePixelRatio)
         height: parent.height - root.frameTop
         color: root.frameColor
     }
@@ -66,7 +67,7 @@ Item {
     Rectangle {
         x: parent.width - 1
         y: root.frameTop
-        width: 1
+        width: Metrics.hairline(Screen.devicePixelRatio)
         height: parent.height - root.frameTop
         color: root.frameColor
     }
@@ -75,7 +76,7 @@ Item {
         x: 0
         y: parent.height - 1
         width: parent.width
-        height: 1
+        height: Metrics.hairline(Screen.devicePixelRatio)
         color: root.frameColor
     }
 

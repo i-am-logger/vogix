@@ -1,12 +1,15 @@
 pragma Singleton
 // The shell's type + density scale: every type token and spacing unit
 // derives multiplicatively from ONE root (desktop.json font.size), so text,
-// meters and cell padding follow a single number. Bar thickness is its own
-// per-edge setting (bars.<edge>.size), and the floating surfaces (cards,
-// panels, launcher, OSD, lock box) have fixed pixel widths. The multiplier
-// table is a shell design constant, deliberately NOT in desktop.json.
+// meters and cell padding follow a single number. Every size is in logical
+// pixels as a multiple of `u`, never a pixel literal (checks.desktop-units),
+// and Qt maps logical pixels through each output's scale. The floating
+// surfaces size by content, clamped to their output (fit). Bar thickness is
+// its own per-edge setting (bars.<edge>.size). The multiplier table is a
+// shell design constant, deliberately NOT in desktop.json.
 import QtQuick
 import Quickshell
+import "lib/scale.js" as Scale
 
 Singleton {
     id: root
@@ -27,4 +30,19 @@ Singleton {
     // workspace boxes / mode pills / tray icons.
     readonly property int unit: Math.max(2, Math.round(body * 0.25))
     readonly property int chip: body + 8
+
+    // The size unit (lib/scale.js): a size is `u * n`, so it follows the
+    // type root.
+    readonly property real u: Scale.unit(body)
+
+    // A floating surface's width, clamped to k of its output's width.
+    function fit(content: real, screenWidth: real, k: real): real {
+        return Scale.fit(content, screenWidth, k);
+    }
+
+    // One device pixel in logical pixels, so a hairline stays crisp at a
+    // fractional output scale.
+    function hairline(dpr: real): real {
+        return Scale.hairline(dpr);
+    }
 }

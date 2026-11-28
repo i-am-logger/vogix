@@ -1,6 +1,7 @@
 // The polkit authentication agent + its dialog: a centered prompt with
 // exclusive keyboard focus while an authentication flow is active.
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
@@ -16,9 +17,10 @@ Scope {
     }
 
     PanelWindow {
+        id: dialog
         visible: agent.flow !== null && !(agent.flow?.isCompleted ?? true)
         anchors {}
-        implicitWidth: 440
+        implicitWidth: Metrics.fit(Metrics.u * 110, dialog.screen?.width ?? 0, 0.9)
         implicitHeight: box.implicitHeight + 32
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
@@ -39,16 +41,16 @@ Scope {
             width: parent.width - 32
             implicitHeight: col.implicitHeight + 40
             color: Tokens.color("polkit", "background")
-            border.width: 1
+            border.width: Metrics.hairline(Screen.devicePixelRatio)
             border.color: Tokens.color("polkit", "border")
 
             ColumnLayout {
                 id: col
                 anchors {
                     fill: parent
-                    margins: 20
+                    margins: Metrics.u * 5
                 }
-                spacing: 10
+                spacing: Metrics.u * 2.5
 
                 Text {
                     Layout.fillWidth: true
@@ -96,7 +98,7 @@ Scope {
 
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
-                    spacing: 12
+                    spacing: Metrics.u * 3
 
                     Text {
                         text: "Cancel (Esc)"
