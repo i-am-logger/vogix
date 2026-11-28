@@ -2184,6 +2184,7 @@ dependencies = [
  "pr4xis",
  "pr4xis-domains",
  "proptest",
+ "rustix",
  "serde",
  "serde_json",
  "serde_yaml",

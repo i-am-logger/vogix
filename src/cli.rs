@@ -86,6 +86,12 @@ pub enum Commands {
         command: ShaderCommands,
     },
 
+    /// Resolution, scale and monitor layout, changed at runtime over the Nix baseline
+    Display {
+        #[command(subcommand)]
+        command: DisplayCommands,
+    },
+
     /// Switch desktop mode (normal, focus, gaming, presentation, etc.)
     Mode {
         /// Target mode name
@@ -1317,4 +1323,48 @@ mod tests {
         named.sort_unstable();
         assert_eq!(named, known);
     }
+}
+
+#[derive(Subcommand, Debug)]
+pub enum DisplayCommands {
+    /// Run the display daemon (holds the 15 s revert)
+    Serve,
+    /// Show each monitor's mode, scale and recommended scale
+    List,
+    /// Change a monitor; mode, scale and power changes revert in 15 s unless confirmed
+    Set {
+        /// Connector (DP-1) or full description
+        monitor: String,
+        /// A mode the monitor offers, as WIDTHxHEIGHT@HZ
+        #[arg(long)]
+        mode: Option<String>,
+        /// A scale that gives whole logical pixels, such as 1.5
+        #[arg(long)]
+        scale: Option<String>,
+        /// The logical position, as XxY
+        #[arg(long)]
+        position: Option<String>,
+        /// Rotation and flip, 0-7
+        #[arg(long)]
+        transform: Option<u8>,
+        /// Turn the monitor on
+        #[arg(long, conflicts_with = "disable")]
+        enable: bool,
+        /// Turn the monitor off
+        #[arg(long)]
+        disable: bool,
+    },
+    /// Keep the pending change
+    Confirm,
+    /// Undo the pending change now
+    Revert,
+    /// Return a monitor, or the whole profile, to the Nix layout
+    Reset {
+        /// Connector or description; all monitors when omitted
+        monitor: Option<String>,
+    },
+    /// Tell the daemon the session locked (sent by vogix's lock surface)
+    Locked,
+    /// Tell the daemon the session unlocked
+    Unlocked,
 }

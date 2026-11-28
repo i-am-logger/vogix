@@ -506,6 +506,24 @@ vogix modes confusion        # re-entries within a short window (1000 ms)
 vogix modes confusion -t 500
 ```
 
+### Display (resolution, scale, monitors)
+
+Changes are layered over the Nix layout and stored in `~/.local/state/vogix/display.toml`, per set of
+connected monitors. A mode, scale or power change reverts in 15 s unless confirmed.
+
+```bash
+vogix display serve                          # run the display daemon (holds the 15 s revert)
+vogix display list                           # each monitor's mode, scale and recommended scale
+vogix display set DP-1 --scale 1.5           # change a monitor (connector or full description)
+vogix display set DP-1 --mode 2560x1440@59.95 --position 0x0
+vogix display set HDMI-A-1 --disable         # turn a monitor off; the last one can't be
+vogix display confirm                        # keep the pending change
+vogix display revert                         # undo the pending change now
+vogix display reset DP-1                     # back to the Nix layout; all monitors without a name
+vogix display locked                         # sent by vogix's lock surface when the session locks
+vogix display unlocked                       # and when it unlocks
+```
+
 ### Daemon & Cache
 
 ```bash

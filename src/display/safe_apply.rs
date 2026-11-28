@@ -17,6 +17,11 @@ pub(crate) struct MonotonicInstant(u64);
 pub(crate) struct Milliseconds(u64);
 
 impl MonotonicInstant {
+    /// Milliseconds from `self` until `later`; zero once it has passed.
+    pub(crate) const fn until(self, later: Self) -> u64 {
+        later.0.saturating_sub(self.0)
+    }
+
     pub(crate) const fn from_milliseconds(milliseconds: u64) -> Self {
         Self(milliseconds)
     }
@@ -54,6 +59,10 @@ pub(crate) enum Readback {
 }
 
 /// What the safe-apply machine is told.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a Set carries its key inline; boxing it would allocate in domain code (rust-rules 4)"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Event {
     /// The user asked for `changes` on `key`, whose confirmed override is `confirmed`.
@@ -76,11 +85,6 @@ pub(crate) enum Event {
     ReadbackDone { readback: Readback },
     /// The clock reached `at`.
     Tick { at: MonotonicInstant },
-    /// The daemon started and found a pending marker: a change it never saw confirmed (C7a).
-    StartedWithPending {
-        key: MonitorKey,
-        confirmed: Override,
-    },
 }
 
 /// Why a request was refused.
@@ -151,6 +155,11 @@ pub(crate) struct SafeApply {
 }
 
 impl SafeApply {
+    /// When the daemon must next wake with a `Tick`: the pending change's deadline.
+    pub(crate) fn next_deadline(&self) -> Option<MonotonicInstant> {
+        self.pending.map(|pending| pending.deadline)
+    }
+
     /// Handles one event and returns what the daemon must do.
     pub(crate) fn on(&mut self, event: Event) -> Effects {
         let mut effects = Effects::default();
@@ -184,13 +193,6 @@ impl SafeApply {
                 if self.pending.is_some_and(|pending| at >= pending.deadline) {
                     self.revert(&mut effects);
                 }
-            }
-            Event::StartedWithPending { key, confirmed } => {
-                effects.push(Effect::Apply {
-                    key,
-                    changes: confirmed,
-                });
-                effects.push(Effect::RemovePending);
             }
         }
         effects
@@ -476,22 +478,6 @@ mod tests {
         );
         assert_eq!(
             effects(&mut machine, Event::Tick { at: AT_DEADLINE }),
-            revert()
-        );
-    }
-
-    /// C7a: a restart that finds the marker reverts to the confirmed state.
-    #[test]
-    fn a_restart_with_a_pending_marker_reverts() {
-        let mut machine = SafeApply::default();
-        assert_eq!(
-            effects(
-                &mut machine,
-                Event::StartedWithPending {
-                    key: key(),
-                    confirmed: confirmed()
-                }
-            ),
             revert()
         );
     }

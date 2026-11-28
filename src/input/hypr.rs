@@ -274,6 +274,24 @@ impl Hypr {
         parse_active_class_json(&buf)
     }
 
+    /// Send `command` and return Hyprland's whole reply, for `j/` queries such
+    /// as `j/monitors all` (the display runtime's readback, C4/C5).
+    pub fn query(&self, command: &str) -> std::io::Result<String> {
+        let mut stream = UnixStream::connect(&self.socket)?;
+        stream.set_read_timeout(Some(Duration::from_millis(500)))?;
+        stream.set_write_timeout(Some(Duration::from_millis(200)))?;
+        stream.write_all(command.as_bytes())?;
+        let mut reply = String::new();
+        stream.read_to_string(&mut reply)?;
+        Ok(reply)
+    }
+
+    /// Evaluate a Lua expression under the Lua provider, such as one
+    /// `hl.monitor({...})` rule (D1, C1). An `error:` reply is an error.
+    pub fn eval(&self, lua: &str) -> std::io::Result<()> {
+        self.send(&format!("eval {lua}"))
+    }
+
     /// Write a raw command to the control socket and check the reply.
     fn send(&self, command: &str) -> std::io::Result<()> {
         let mut stream = UnixStream::connect(&self.socket)?;

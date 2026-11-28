@@ -12,6 +12,7 @@ mod cache;
 mod completions;
 pub mod daemon;
 pub mod desktop;
+pub mod display;
 pub mod greeter;
 pub mod hypr;
 mod input;

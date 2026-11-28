@@ -149,7 +149,8 @@ impl Scale {
         ((steps - whole).abs() <= TOLERANCE_IN_STEPS && in_range).then_some(Self(whole as u32))
     }
 
-    /// The scale as a number, for the Hyprland rule and for display.
+    /// The scale as a number, for tests' comparisons.
+    #[cfg(test)]
     pub(crate) fn as_number(self) -> f64 {
         f64::from(self.0) / f64::from(STEPS_PER_UNIT)
     }

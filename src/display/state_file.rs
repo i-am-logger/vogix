@@ -245,6 +245,28 @@ fn parse_position(text: &str) -> Option<Placement> {
     })
 }
 
+/// An override from the CLI's or the plugin's text fields, read as
+/// display.toml reads them.
+pub(crate) fn override_from_text(
+    power: Option<&str>,
+    mode: Option<&str>,
+    position: Option<&str>,
+    scale: Option<&str>,
+    transform: Option<u8>,
+) -> Result<Override, StateFileError> {
+    read_override(&FileOverride {
+        monitor: FileMonitor {
+            description: String::new(),
+            connector: None,
+        },
+        power: power.map(str::to_owned),
+        mode: mode.map(str::to_owned),
+        position: position.map(str::to_owned),
+        scale: scale.map(str::to_owned),
+        transform,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

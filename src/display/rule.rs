@@ -187,6 +187,10 @@ pub(crate) struct PassthroughField<'baseline> {
 
 /// The rule fields mynixos renders that vogix never edits
 /// (mynixos my/graphical/hyprland/default.nix:195-229).
+#[allow(
+    dead_code,
+    reason = "built by the baseline option, programs.vogix.desktop.display.baseline (follow-up row); tests build only some"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PassthroughName {
     Vrr,
@@ -221,6 +225,13 @@ impl PassthroughName {
 }
 
 /// A passthrough value: a number as the baseline wrote it, or a text.
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "built by the baseline option, programs.vogix.desktop.display.baseline (follow-up row)"
+    )
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PassthroughValue<'baseline> {
     /// Validated as a number at the seam; rendered bare.

@@ -2,10 +2,6 @@ mod cache;
 mod cli;
 mod commands;
 mod config;
-#[expect(
-    dead_code,
-    reason = "D1 step 4 wires the display runtime into the daemon and CLI"
-)]
 mod display;
 mod engine;
 mod errors;
@@ -118,6 +114,8 @@ fn run(cli: &Cli) -> Result<()> {
         Commands::Hypr { command } => commands::hypr::handle_hypr(command),
 
         Commands::Desktop { command } => commands::desktop::handle_desktop(command),
+
+        Commands::Display { command } => commands::display::handle_display(command),
 
         Commands::Greeter { command } => commands::greeter::handle_greeter(command),
 
