@@ -277,6 +277,9 @@ in
           PrivateNetwork = true;
           NoNewPrivileges = true;
           CapabilityBoundingSet = "CAP_SYS_TTY_CONFIG";
+          # A logged-in user owns their tty (crw--w---- user:tty); the tty group may
+          # write it, so the owner can send ESC ] R there without CAP_DAC_OVERRIDE.
+          SupplementaryGroups = [ "tty" ];
           DevicePolicy = "closed";
           DeviceAllow = [
             # The owner writes ESC ] R to each allocated /dev/ttyN (VU1, C3).
