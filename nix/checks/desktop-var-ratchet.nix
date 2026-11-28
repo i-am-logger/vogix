@@ -11,10 +11,13 @@
 # Exempt, each for its reason (as in desktop-units.nix):
 # - Greeter/sddm/: runs inside SDDM's own QML engine.
 # - DevGallery/: a developer's widget gallery, not a surface a user sees.
+#
+# The pattern counts every `property var`: readonly, required (a delegate's
+# modelData) and default ones too (QG2q), for the count and the typed files.
 { pkgs }:
 
 let
-  ratchet = 76;
+  ratchet = 94;
   # Files typed to their last property (QG2k): each must hold none.
   typed = [ "Notifications/Popups.qml" "Services/Notifs.qml" ];
 in
@@ -25,7 +28,7 @@ pkgs.runCommand "vogix-desktop-var-ratchet"
 } ''
   find $src -name '*.qml' \
     -not -path "$src/Greeter/sddm/*" -not -path "$src/DevGallery/*" -print0 \
-    | xargs -0 grep -nHE '^\s*(readonly )?property var ' | sed "s|^$src/||" > found || true
+    | xargs -0 grep -nHE '^\s*((readonly|required|default) )*property var ' | sed "s|^$src/||" > found || true
   for f in ${toString typed}; do
     if grep "^$f:" found; then
       echo "$f is typed and must hold no \`property var\`"
