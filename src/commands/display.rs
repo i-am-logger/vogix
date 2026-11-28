@@ -36,6 +36,8 @@ pub enum Request {
         monitor: Option<String>,
     },
     List,
+    /// The effective layout as `my.hardware.display` (decisions/0176).
+    ExportNix,
     /// The session locked or unlocked (sent by vogix's lock surface).
     Locked,
     Unlocked,
@@ -54,6 +56,9 @@ pub enum Reply {
     },
     Listing {
         monitors: Vec<ListedMonitor>,
+    },
+    Exported {
+        nix: String,
     },
 }
 
@@ -157,6 +162,7 @@ pub fn handle_display(command: &crate::cli::DisplayCommands) -> crate::errors::R
     let request = match command {
         DisplayCommands::Serve => return serve(),
         DisplayCommands::List => Request::List,
+        DisplayCommands::ExportNix => Request::ExportNix,
         DisplayCommands::Set {
             monitor,
             mode,
@@ -193,6 +199,10 @@ pub fn handle_display(command: &crate::cli::DisplayCommands) -> crate::errors::R
             Ok(())
         }
         Reply::Refused { reason } => Err(crate::errors::VogixError::Config(reason)),
+        Reply::Exported { nix } => {
+            print!("{nix}");
+            Ok(())
+        }
         Reply::Listing { monitors } => {
             println!(
                 "{}",
@@ -569,6 +579,16 @@ mod server {
             let mut warning = None;
             match request {
                 Request::List => return self.listing(),
+                Request::ExportNix => {
+                    let monitors = parse_report(&self.report).unwrap_or_default();
+                    let mut nix = String::new();
+                    return match crate::display::report::write_nix(&monitors, &mut nix) {
+                        Ok(()) => Reply::Exported { nix },
+                        Err(_) => Reply::Refused {
+                            reason: "could not render the layout".to_owned(),
+                        },
+                    };
+                }
                 Request::Confirm => self.run(Event::Confirm),
                 Request::Revert => self.run(Event::Revert),
                 Request::Locked => self.run(Event::Locked),

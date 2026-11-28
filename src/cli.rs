@@ -1331,6 +1331,8 @@ pub enum DisplayCommands {
     Serve,
     /// Show each monitor's mode, scale and recommended scale
     List,
+    /// Print the current layout as my.hardware.display, to paste into a host
+    ExportNix,
     /// Change a monitor; mode, scale and power changes revert in 15 s unless confirmed
     Set {
         /// Connector (DP-1) or full description

@@ -26,6 +26,12 @@ pub(crate) struct ReportedMonitor<'reply> {
     name: Cow<'reply, str>,
     #[serde(borrow)]
     description: Cow<'reply, str>,
+    #[serde(borrow)]
+    make: Cow<'reply, str>,
+    #[serde(borrow)]
+    model: Cow<'reply, str>,
+    #[serde(borrow)]
+    serial: Cow<'reply, str>,
     width: u32,
     height: u32,
     physical_width: u32,
@@ -178,6 +184,89 @@ fn parse_mode(text: &str) -> Result<Mode, ReportError> {
     })
 }
 
+/// `vogix display export-nix`: the effective layout as `my.hardware.display`
+/// in mynixos's option schema (monitors.generic and layout, keyed by connector),
+/// for the user to paste into their host. Nothing is written to any repo.
+pub(crate) fn write_nix(
+    monitors: &[ReportedMonitor<'_>],
+    out: &mut impl core::fmt::Write,
+) -> core::fmt::Result {
+    const DEGREES_PER_QUARTER_TURN: u8 = 90;
+    const QUARTER_TURNS: u8 = 4;
+    let connected: Vec<ConnectedMonitor> =
+        monitors.iter().filter_map(|m| m.connected().ok()).collect();
+    let entries: Vec<(&ReportedMonitor<'_>, MonitorRule<'static>)> = monitors
+        .iter()
+        .filter_map(|monitor| {
+            let key = super::identity::key_for(&monitor.connected().ok()?, &connected, &[]);
+            Some((monitor, monitor.current_rule(key).ok()?))
+        })
+        .collect();
+    out.write_str("{\n  my.hardware.display.monitors.generic = {\n")?;
+    for (monitor, rule) in &entries {
+        write!(out, "    {} = {{ make = ", monitor.name.to_lowercase())?;
+        write_nix_str(out, &monitor.make)?;
+        out.write_str("; model = ")?;
+        write_nix_str(out, &monitor.model)?;
+        out.write_str("; serial = ")?;
+        if monitor.serial.is_empty() {
+            out.write_str("null")?;
+        } else {
+            write_nix_str(out, &monitor.serial)?;
+        }
+        if let super::identity::ConnectorBinding::Bound(connector) = rule.key.binding {
+            out.write_str("; output = ")?;
+            write_nix_str(out, connector.as_str())?;
+        }
+        if let ModeChoice::Exact(mode) = rule.mode {
+            let size = mode.size.to_string();
+            let (width, height) = size.split_once('x').unwrap_or_default();
+            write!(
+                out,
+                "; mode = {{ width = {width}; height = {height}; refresh = {}; }}",
+                mode.refresh
+            )?;
+        }
+        out.write_str("; };\n")?;
+    }
+    out.write_str("  };\n  my.hardware.display.layout = {\n")?;
+    for (monitor, rule) in &entries {
+        write!(out, "    {} = {{ position = ", monitor.name.to_lowercase())?;
+        match rule.placement {
+            Placement::At { x, y } => write!(out, "{{ x = {x}; y = {y}; }}")?,
+            Placement::Automatic => out.write_str("\"auto\"")?,
+        }
+        if let ScaleChoice::Fixed(scale) = rule.scale {
+            write!(out, "; scale = {scale}")?;
+        }
+        let turns = rule.transform.number();
+        writeln!(
+            out,
+            "; transform = {{ rotation = {}; flipped = {}; }}; enable = {}; }};",
+            (turns % QUARTER_TURNS) * DEGREES_PER_QUARTER_TURN,
+            turns >= QUARTER_TURNS,
+            rule.power == OutputPower::Enabled
+        )?;
+    }
+    out.write_str("  };\n}\n")
+}
+
+/// A Nix string literal: `"`, `\` and `${` are escaped.
+fn write_nix_str(out: &mut impl core::fmt::Write, text: &str) -> core::fmt::Result {
+    out.write_char('"')?;
+    let mut characters = text.chars().peekable();
+    while let Some(character) = characters.next() {
+        match character {
+            '"' => out.write_str("\\\"")?,
+            '\\' => out.write_str("\\\\")?,
+            '\n' => out.write_str("\\n")?,
+            '$' if characters.peek() == Some(&'{') => out.write_str("\\$")?,
+            other => out.write_char(other)?,
+        }
+    }
+    out.write_char('"')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,10 +277,12 @@ mod tests {
     /// description holds an escaped quote.
     const REPLY: &str = r#"[
       { "id": 0, "name": "DP-1", "description": "Dell Inc. DELL U2720Q 5KC0R83",
+        "make": "Dell Inc.", "model": "DELL U2720Q", "serial": "5KC0R83",
         "width": 3840, "height": 2160, "physicalWidth": 600, "physicalHeight": 340,
         "refreshRate": 59.99700, "x": 0, "y": 0, "scale": 1.50, "transform": 1,
         "disabled": false, "availableModes": ["3840x2160@60.00Hz", "2560x1440@59.95Hz"] },
       { "id": 1, "name": "HDMI-A-1", "description": "Acme \"Pro\" 27",
+        "make": "Acme", "model": "\"Pro\" 27", "serial": "",
         "width": 1920, "height": 1080, "physicalWidth": 0, "physicalHeight": 0,
         "refreshRate": 60.00000, "x": 3840, "y": 0, "scale": 1.00, "transform": 0,
         "disabled": true, "availableModes": [] }
@@ -310,5 +401,26 @@ mod tests {
             monitors[0].current_rule(dell_key()),
             Err(ReportError::Scale)
         );
+    }
+
+    /// decisions/0176's export-to-Nix: the fixture's layout in mynixos's
+    /// schema. An empty serial is null; a quote in a model is escaped.
+    #[test]
+    fn the_effective_layout_exports_as_my_hardware_display() {
+        const EXPECTED: &str = r#"{
+  my.hardware.display.monitors.generic = {
+    dp-1 = { make = "Dell Inc."; model = "DELL U2720Q"; serial = "5KC0R83"; mode = { width = 3840; height = 2160; refresh = 59.997; }; };
+    hdmi-a-1 = { make = "Acme"; model = "\"Pro\" 27"; serial = null; mode = { width = 1920; height = 1080; refresh = 60; }; };
+  };
+  my.hardware.display.layout = {
+    dp-1 = { position = { x = 0; y = 0; }; scale = 1.5; transform = { rotation = 90; flipped = false; }; enable = true; };
+    hdmi-a-1 = { position = { x = 3840; y = 0; }; scale = 1; transform = { rotation = 0; flipped = false; }; enable = false; };
+  };
+}
+"#;
+        let monitors = parse_report(REPLY).expect("parses");
+        let mut nix = String::new();
+        write_nix(&monitors, &mut nix).expect("a String takes any write");
+        assert_eq!(nix, EXPECTED);
     }
 }

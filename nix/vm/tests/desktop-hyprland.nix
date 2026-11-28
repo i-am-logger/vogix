@@ -965,6 +965,8 @@ pkgs.testers.nixosTest {
         assert scale_is(target)(d.run("hyprctl -j monitors")), "a confirmed change outlives the window"
         d.run(f"vogix display reset {name}")
         d.poll("hyprctl -j monitors", scale_is(nix_scale), 5, f"display reset returns {name} to the Nix scale")
+        nix = d.run("vogix display export-nix")
+        assert "my.hardware.display.layout" in nix and f"{name.lower()} = " in nix, f"export-nix names {name}: {nix}"
         d.run("pkill -f 'vogix display serve'")
 
 

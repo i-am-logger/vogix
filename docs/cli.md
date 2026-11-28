@@ -514,6 +514,7 @@ connected monitors. A mode, scale or power change reverts in 15 s unless confirm
 ```bash
 vogix display serve                          # run the display daemon (holds the 15 s revert)
 vogix display list                           # each monitor's mode, scale and recommended scale
+vogix display export-nix                     # the current layout as my.hardware.display, to paste into a host
 vogix display set DP-1 --scale 1.5           # change a monitor (connector or full description)
 vogix display set DP-1 --mode 2560x1440@59.95 --position 0x0
 vogix display set HDMI-A-1 --disable         # turn a monitor off; the last one can't be
