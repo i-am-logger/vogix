@@ -437,7 +437,11 @@ pkgs.testers.nixosTest {
             return json.loads(self.run("cat ~/.local/state/vogix/desktop.json"))
 
         def bar_sizes(self) -> dict[str, int]:
-            return {e: (b["size"] if b["enable"] else 0) for e, b in self.desktop_json()["bars"].items()}
+            # As the shell takes it (Scale.barThickness): a set size, else the
+            # tuned thickness following the type root, rounded half up like Math.round.
+            def thickness(b: dict) -> int:
+                return b["size"] if "size" in b else int(b["tunedSize"] * RUN_FONT / SHIPPED_FONT + 0.5)
+            return {e: (thickness(b) if b["enable"] else 0) for e, b in self.desktop_json()["bars"].items()}
 
         def accent(self) -> tuple[int, int, int]:
             slot = self.desktop_json()["surfaces"]["bar"]["accent"]["slot"]

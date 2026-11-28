@@ -187,7 +187,10 @@ ShellRoot {
 
             required property string modelData
             readonly property bool vertical: barWindow.modelData === "left" || barWindow.modelData === "right"
-            readonly property int size: Config.bars[barWindow.modelData].size
+            // The bar's thickness as BarPanel takes it: a set size, else the
+            // tuned one following the type root.
+            readonly property var conf: Config.bars[barWindow.modelData]
+            readonly property int size: Metrics.barThickness(barWindow.conf.size, barWindow.conf.tunedSize ?? 32)
 
             // The probe's bars are not live, so their widgets start no
             // samplers. Each bar holds the ones whose readings decide what
