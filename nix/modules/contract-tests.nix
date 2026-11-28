@@ -196,6 +196,17 @@ let
     (assertEq "fish: fish_color_selection is on background_selection" "--background=${bare (hexAt 2)}" (fishColor (fishTheme darkColors) "fish_color_selection"))
   ];
 
+  # ── Starship (#15): palette = "vogix" re-colours every module's colour names ──
+  starshipSettings = colors: let r = render "starship" colors; in if builtins.isAttrs r then r else { };
+  starshipColor = colors: name: ((starshipSettings colors).palettes.vogix or { }).${name} or "";
+  starshipTests = [
+    (assertEq "starship: palette is vogix" "vogix" ((starshipSettings darkColors).palette or ""))
+    (assertEq "starship: red is danger" (hexAt 11) (starshipColor darkColors "red"))
+    (assertEq "starship: green is success" (hexAt 8) (starshipColor darkColors "green"))
+    (assertEq "starship: cyan is active (night)" (hexAt 12) (starshipColor darkColors "cyan"))
+    (assertEq "starship: cyan is active (day)" (lightAt 12) (starshipColor lightColors "cyan"))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -257,7 +268,8 @@ let
     ++ helixTests
     ++ yaziTests
     ++ tmuxTests
-    ++ fishTests;
+    ++ fishTests
+    ++ starshipTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

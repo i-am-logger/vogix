@@ -119,12 +119,25 @@ testLib.mkTest "theme-switching" ''
   fish_normal_before = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
   assert re.fullmatch(r"[0-9a-fA-F]{6}", fish_normal_before), f"fish shows no vogix colour: {fish_normal_before}"
 
+  # Starship (#15): HM's STARSHIP_CONFIG is vogix's merged file, the user's
+  # setting survives in it, and a prompt module prints the palette in truecolour
+  assert "starship" in app_sections, f"starship is not a themed app: {app_sections}"
+  hm_vars = machine.succeed("su - vogix -c 'cat /etc/profiles/per-user/vogix/etc/profile.d/hm-session-vars.sh ~/.nix-profile/etc/profile.d/hm-session-vars.sh 2>/dev/null; true'")
+  assert "/.config/starship/starship.toml" in hm_vars, f"STARSHIP_CONFIG is not vogix's file: {hm_vars}"
+  machine.fail("su - vogix -c 'test -e ~/.local/state/home-manager/gcroots/current-home/home-files/.config/starship/starship.toml'")
+  starship_conf = machine.succeed("su - vogix -c 'cat ~/.config/starship/starship.toml'")
+  assert "add_newline = false" in starship_conf, f"the user's starship setting was lost: {starship_conf}"
+  starship_cmd = "su - vogix -c 'STARSHIP_CONFIG=$HOME/.config/starship/starship.toml starship module directory'"
+  starship_before = machine.succeed(starship_cmd)
+  assert "38;2;" in starship_before, f"starship printed no truecolour: {starship_before!r}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
   machine.wait_until_succeeds(f"su - vogix -c 'tmux show -gv pane-active-border-style' | grep -vxF {tmux_active_before}", timeout=30)
   fish_normal_after = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
   assert fish_normal_after != fish_normal_before, f"a new fish kept the old colour: {fish_normal_after}"
+  assert machine.succeed(starship_cmd) != starship_before, "starship kept the old colour after the switch"
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)

@@ -738,6 +738,18 @@ in
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # Starship (#15): Home Manager's STARSHIP_CONFIG points at vogix's merged
+    # file (the user's settings + the palette) and its own file there is off,
+    # so the file has one owner. A configPath the user set wins, with a warning.
+    (mkIf (lib.elem "starship" themedApps && (config.programs.starship.enable or false)) (
+      let vogixStarship = "${config.xdg.configHome}/starship/starship.toml";
+      in {
+        programs.starship.configPath = lib.mkDefault vogixStarship;
+        home.file.${vogixStarship}.enable = lib.mkDefault false;
+        warnings = lib.optional (config.programs.starship.configPath != vogixStarship)
+          "vogix can't theme starship: programs.starship.configPath is set";
+      }
+    ))
     # fish (#33): Home Manager owns config.fish; every interactive fish picks
     # the vogix theme first, so the user's own later lines win.
     (mkIf (lib.elem "fish" themedApps && (config.programs.fish.enable or false)) {
