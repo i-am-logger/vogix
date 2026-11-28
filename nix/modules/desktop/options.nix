@@ -273,6 +273,37 @@ in
           '';
         };
 
+        plugins = mkOption {
+          type = types.attrsOf (types.submodule {
+            options = {
+              enable = mkOption {
+                type = types.bool;
+                default = true;
+                description = "Whether the plugin is loaded. Every first-party plugin is on by default.";
+              };
+              settings = mkOption {
+                type = types.attrsOf types.anything;
+                default = { };
+                description = "The plugin's own settings, passed to it as written.";
+              };
+              placement = mkOption {
+                type = types.attrsOf types.anything;
+                default = { };
+                description = "Where the host places the plugin (for example a named group).";
+              };
+            };
+          });
+          default = { };
+          example = literalExpression ''{ "vogix.clock".enable = false; }'';
+          description = ''
+            Per-plugin overrides, keyed by plugin id (`vogix.<name>` for the
+            plugins vogix ships, in desktop/plugins/). desktop.json lists each
+            enabled plugin with its store path. An id vogix ships no plugin
+            for fails evaluation. A bar still places a first-party plugin's
+            widget by its short name (`clock`).
+          '';
+        };
+
         # The HUD's data-density knobs: the audio meters, the history ring
         # buffers behind the graphs, and the stat thresholds that drive
         # positional meter coloring (via surfaces.meter).

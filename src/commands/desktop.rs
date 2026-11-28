@@ -244,8 +244,9 @@ struct CheckReport {
     menu_commands: usize,
 }
 
-/// The desktop.json schema the shell reads (the four-edge `bars` table).
-const DESKTOP_SCHEMA: u64 = 2;
+/// The desktop.json schema the shell reads (the four-edge `bars` table and
+/// the `plugins` registry).
+const DESKTOP_SCHEMA: u64 = 3;
 
 /// The whole desktop.json contract, checked without touching the
 /// filesystem: the schema, surface tokens, the four-bar widget table, the
@@ -320,10 +321,11 @@ fn check_surfaces(doc: &Value, semantic: Option<&Value>, report: &mut CheckRepor
     }
 }
 
-/// The shell's bar widget registry (desktop/Bar/widgets/registry.json), the
-/// same file Section.qml resolves names through and the Nix layout options
-/// take their name type from: compiled in, so this check always agrees
-/// with the shell it ships beside.
+/// The shell's legacy bar widget registry (desktop/Bar/widgets/registry.json),
+/// the widgets not yet moved into plugins (those desktop.json's `plugins`
+/// lists). Section.qml resolves names through the same file and the Nix
+/// layout options take their name type from it. It is compiled in, so this
+/// check always agrees with the shell it ships beside.
 const WIDGET_REGISTRY_JSON: &str = include_str!("../../desktop/Bar/widgets/registry.json");
 
 #[derive(Debug, serde::Deserialize)]
@@ -379,6 +381,47 @@ fn widget_registry() -> &'static WidgetRegistry {
             .expect("desktop/Bar/widgets/registry.json is compiled in and pinned by a test")
     });
     &REGISTRY
+}
+
+/// The bar widgets the document's plugin registry (`plugins`) provides:
+/// each bar plugin's layout name and the one orientation it renders on
+/// (None: both). An entry missing a string `layout`, or with an
+/// orientation other than "horizontal" or "vertical", is an error.
+fn plugin_bar_widgets(
+    doc: &Value,
+    report: &mut CheckReport,
+) -> std::collections::BTreeMap<String, Option<Orientation>> {
+    let mut widgets = std::collections::BTreeMap::new();
+    let plugins = doc.get("plugins").and_then(|p| p.as_array());
+    for (i, plugin) in plugins.into_iter().flatten().enumerate() {
+        let is_bar = plugin
+            .get("kinds")
+            .and_then(|k| k.as_array())
+            .is_some_and(|k| k.iter().any(|k| k.as_str() == Some("barWidget")));
+        if !is_bar {
+            continue;
+        }
+        let Some(layout) = plugin.get("layout").and_then(|l| l.as_str()) else {
+            report.errors.push(format!(
+                "plugins.{i}: a bar plugin without a string `layout`"
+            ));
+            continue;
+        };
+        let orientation = match plugin.get("orientation") {
+            None | Some(Value::Null) => None,
+            Some(o) => match serde_json::from_value::<Orientation>(o.clone()) {
+                Ok(o) => Some(o),
+                Err(_) => {
+                    report.errors.push(format!(
+                        "plugins.{i}: orientation {o} is neither \"horizontal\" nor \"vertical\""
+                    ));
+                    continue;
+                }
+            },
+        };
+        widgets.insert(layout.to_string(), orientation);
+    }
+    widgets
 }
 
 /// A bar places the custom cell `<name>` as `custom/<name>`.
@@ -478,6 +521,7 @@ fn check_bar_widgets(doc: &Value, report: &mut CheckReport) {
         return;
     };
     let custom = doc.get("custom").and_then(|c| c.as_object());
+    let plugins = plugin_bar_widgets(doc, report);
     for (edge, bar) in bars {
         let orientation = Orientation::of_edge(edge);
         let layout = bar.get("layout").and_then(|l| l.as_object());
@@ -495,14 +539,16 @@ fn check_bar_widgets(doc: &Value, report: &mut CheckReport) {
                         ));
                     }
                 } else {
-                    match widget_registry().widgets.get(name) {
+                    let only = match (widget_registry().widgets.get(name), plugins.get(name)) {
+                        (Some(w), _) => Some(w.orientation),
+                        (None, Some(o)) => Some(*o),
+                        (None, None) => None,
+                    };
+                    match only {
                         None => report.errors.push(format!(
                             "bars.{edge}.layout.{section}: unknown widget '{name}'"
                         )),
-                        Some(RegisteredWidget {
-                            orientation: Some(only),
-                            ..
-                        }) if *only != orientation => report.errors.push(format!(
+                        Some(Some(only)) if only != orientation => report.errors.push(format!(
                             "bars.{edge}.layout.{section}: '{name}' is {only}-only and cannot render on a {orientation} bar"
                         )),
                         Some(_) => {}
@@ -1005,7 +1051,7 @@ mod tests {
 
     fn custom_doc(cell: Value, placed: &str) -> Value {
         serde_json::json!({
-            "schema": 2,
+            "schema": 3,
             "bars": { "top": { "enable": true, "size": 32,
                 "layout": { "start": [placed], "center": [], "end": [] } } },
             "custom": { "probe": cell }
@@ -1079,7 +1125,7 @@ mod tests {
             );
         }
 
-        let doc = serde_json::json!({ "schema": 2, "custom": { "a/b": { "command": "date" } } });
+        let doc = serde_json::json!({ "schema": 3, "custom": { "a/b": { "command": "date" } } });
         let report = validate(&doc, None);
         assert_eq!(report.errors.len(), 1, "{:#?}", report.errors);
         assert!(report.errors[0].starts_with("custom.a/b:"));
@@ -1117,7 +1163,7 @@ mod tests {
             registry.widgets["vu-rail"].orientation,
             Some(Orientation::Vertical)
         );
-        assert_eq!(registry.widgets["clock"].orientation, None);
+        assert_eq!(registry.widgets["menu"].orientation, None);
     }
 
     /// Section.qml resolves every name through the registry rather than a
@@ -1126,7 +1172,7 @@ mod tests {
     fn the_section_resolves_names_through_the_registry() {
         const REGISTRY_QML: &str = include_str!("../../desktop/Services/WidgetRegistry.qml");
         assert!(REGISTRY_QML.contains("Qt.resolvedUrl(\"../Bar/widgets/registry.json\")"));
-        assert!(SECTION_QML.contains("WidgetRegistry.widgets[name]"));
+        assert!(SECTION_QML.contains("WidgetRegistry.widgets[name] ?? PluginRegistry.bar[name]"));
         assert!(SECTION_QML.contains("entry.orientation"));
         assert!(
             !SECTION_QML.contains("case \""),
@@ -1138,13 +1184,13 @@ mod tests {
     fn unknown_and_misplaced_widgets_fail_the_check() {
         let doc = |edge: &str, name: &str| {
             serde_json::json!({
-                "schema": 2,
+                "schema": 3,
                 "bars": { edge: { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
             })
         };
         assert!(validate(&doc("top", "window"), None).errors.is_empty());
-        assert!(validate(&doc("left", "clock"), None).errors.is_empty());
+        assert!(validate(&doc("left", "menu"), None).errors.is_empty());
         let unknown = validate(&doc("top", "clokc"), None).errors;
         assert_eq!(unknown, ["bars.top.layout.start: unknown widget 'clokc'"]);
         assert!(validate(&doc("left", "vu-rail"), None).errors.is_empty());
@@ -1162,11 +1208,60 @@ mod tests {
         );
     }
 
+    /// A bar plugin the document's `plugins` lists is placed by its layout
+    /// name, held to its orientation. A moved widget the document does not
+    /// list (the plugin is off) is unknown, and a malformed entry fails.
     #[test]
-    fn only_schema_2_is_accepted() {
+    fn plugins_listed_in_the_document_place_their_layout_names() {
+        let doc = |edge: &str, name: &str, plugins: Value| {
+            serde_json::json!({
+                "schema": 3,
+                "plugins": plugins,
+                "bars": { edge: { "enable": true, "size": 32,
+                    "layout": { "start": [name], "center": [], "end": [] } } }
+            })
+        };
+        let clock = serde_json::json!([{ "id": "vogix.clock", "layout": "clock",
+            "kinds": ["barWidget"], "orientation": null }]);
+        let wide = serde_json::json!([{ "id": "vogix.wide", "layout": "wide",
+            "kinds": ["barWidget"], "orientation": "horizontal" }]);
+        assert!(
+            validate(&doc("top", "clock", clock.clone()), None)
+                .errors
+                .is_empty()
+        );
+        assert!(
+            validate(&doc("left", "clock", clock), None)
+                .errors
+                .is_empty()
+        );
+        assert_eq!(
+            validate(&doc("top", "clock", serde_json::json!([])), None).errors,
+            ["bars.top.layout.start: unknown widget 'clock'"]
+        );
+        assert_eq!(
+            validate(&doc("left", "wide", wide), None).errors,
+            [
+                "bars.left.layout.start: 'wide' is horizontal-only and cannot render on a vertical bar"
+            ]
+        );
+        let bad = serde_json::json!([{ "id": "vogix.x", "kinds": ["barWidget"] },
+            { "id": "vogix.y", "layout": "y", "kinds": ["barWidget"], "orientation": "diagonal" }]);
+        assert_eq!(
+            validate(&doc("top", "menu", bad), None).errors,
+            [
+                "plugins.0: a bar plugin without a string `layout`",
+                "plugins.1: orientation \"diagonal\" is neither \"horizontal\" nor \"vertical\""
+            ]
+        );
+    }
+
+    #[test]
+    fn only_schema_3_is_accepted() {
         for doc in [
             serde_json::json!({ "schema": 1, "bar": { "enable": true } }),
-            serde_json::json!({ "schema": "2" }),
+            serde_json::json!({ "schema": 2 }),
+            serde_json::json!({ "schema": "3" }),
             serde_json::json!({}),
         ] {
             let report = validate(&doc, None);
@@ -1174,7 +1269,7 @@ mod tests {
             assert!(report.errors[0].starts_with("schema "));
         }
         assert!(
-            validate(&serde_json::json!({ "schema": 2 }), None)
+            validate(&serde_json::json!({ "schema": 3 }), None)
                 .errors
                 .is_empty()
         );

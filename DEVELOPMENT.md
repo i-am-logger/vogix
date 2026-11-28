@@ -427,7 +427,11 @@ The shell is the QML tree in `desktop/` (see
   source through a `Lease` on `axis.live`), give it an entry in
   `desktop/Bar/widgets/registry.json` (its name, its component, and
   `"orientation": "horizontal"` or `"vertical"` when it renders on one bar
-  orientation only), and list it in `docs/desktop.md`. The registry is the
+  orientation only), and list it in `docs/desktop.md`. Widgets are moving
+  into plugins (`desktop/plugins/<name>/`: a `manifest.json`, schemaVersion
+  1, beside its QML; id `vogix.<name>`, placed by `<name>`). desktop.json's
+  `plugins` lists them, and the shell, the options and the check read that
+  list after the registry. The registry is the
   only list of widget names: the shell resolves names through it, the layout
   options are typed from it per bar orientation, and `vogix desktop check`
   compiles it in. `desktop-smoke` places every registry widget, and its

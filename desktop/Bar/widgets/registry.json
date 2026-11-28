@@ -1,11 +1,8 @@
 {
   "widgets": {
-    "workspaces": { "component": "Workspaces" },
     "window": { "component": "WindowTitle", "orientation": "horizontal" },
-    "clock": { "component": "Clock" },
     "mode": { "component": "ModeIndicator" },
     "theme": { "component": "ThemeIndicator", "orientation": "horizontal" },
-    "audio": { "component": "VolumeWidget" },
     "audio-out-picker": { "component": "AudioOutPicker" },
     "audio-in-picker": { "component": "AudioInPicker" },
     "mic": { "component": "MicWidget" },

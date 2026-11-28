@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.audio",
+  "name": "Audio",
+  "version": "1.0.0",
+  "description": "The default output's volume; a click opens the audio panel, middle-click mutes, the wheel nudges.",
+  "kinds": ["barWidget"],
+  "entryPoints": { "barWidget": "VolumeWidget.qml" },
+  "barWidget": {
+    "displayName": "Audio",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": ["pipewire"],
+  "keepLoaded": false
+}

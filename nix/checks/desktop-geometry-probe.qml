@@ -5,7 +5,8 @@ pragma ComponentBehavior: Bound
 // data source fed (desktop-geometry-feed.nix). The real Section loads the
 // real widgets, backed by the real singletons, in real windows: one per
 // bar edge, at that bar's size, holding every widget the registry
-// (WidgetRegistry) lets that edge place. Three checks, one verdict (the
+// (WidgetRegistry) and the plugin registry (PluginRegistry) let that edge
+// place. Three checks, one verdict (the
 // exit status):
 //
 // - each Canvas a widget shows lays out at a non-zero size, measured on
@@ -32,13 +33,13 @@ import "Bar"
 ShellRoot {
     id: root
 
-    readonly property list<string> names: Object.keys(WidgetRegistry.widgets)
+    readonly property list<string> names: Object.keys(WidgetRegistry.widgets).concat(Object.keys(PluginRegistry.bar))
     readonly property list<string> edges: Object.keys(Config.bars ?? {})
 
     // The registry names a bar of this orientation may place.
     function placeable(vertical: bool): list<string> {
         const orientation = vertical ? "vertical" : "horizontal";
-        return root.names.filter(n => (WidgetRegistry.widgets[n].orientation ?? orientation) === orientation);
+        return root.names.filter(n => ((WidgetRegistry.widgets[n] ?? PluginRegistry.bar[n]).orientation ?? orientation) === orientation);
     }
 
     // Every edge's section: { edge, size, vertical, section }.

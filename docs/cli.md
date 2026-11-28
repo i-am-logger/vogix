@@ -232,7 +232,8 @@ It fails on:
 - a surface token whose slot is not one of the 16 semantic keys, whose alpha
   is outside [0,1], or whose slot the current theme does not resolve
 - a bar widget missing from the shell's widget registry
-  (`desktop/Bar/widgets/registry.json`), a `custom/<name>` for a cell
+  (`desktop/Bar/widgets/registry.json`) or the document's `plugins`, a
+  `custom/<name>` for a cell
   `custom` does not define, or a widget the registry confines to one bar
   orientation on a bar of the other (a horizontal-only `window` on the left
   bar, a vertical-only `vu-rail` on the top one)

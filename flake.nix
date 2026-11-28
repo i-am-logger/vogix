@@ -542,7 +542,10 @@
             assert waitsForPipewire || throw "vogix-desktop.service lost its PipeWire ordering or QS_PIPEWIRE_IMMEDIATE_RECONNECT";
             assert sparseLogs || throw "vogix-desktop.service runs quickshell with detailed logs by default";
             pkgs.runCommand "vogix-desktop-options" { nativeBuildInputs = [ pkgs.jq ]; } ''
-              jq -S . ${rendered} > got.json
+              # A plugin's store path moves with every change to the shell's
+              # QML; the pin holds the rest of it (plugin-registry checks the
+              # path is a store path naming a real file).
+              jq -S '(.plugins[]?.path) |= sub("^/nix/store/[0-9a-z]{32}-"; "/nix/store/<hash>-")' ${rendered} > got.json
               jq -S . ${./nix/modules/desktop/desktop-json.pin.json} > want.json
               if ! diff -u want.json got.json; then
                 echo "the default desktop.json drifted from nix/modules/desktop/desktop-json.pin.json;"
@@ -651,6 +654,12 @@
 
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
+
+          # desktop.json lists the enabled plugins; unknown ids are refused (V2 §2).
+          plugin-registry = import ./nix/checks/plugin-registry.nix {
+            inherit pkgs home-manager;
+            hmModule = self.homeManagerModules.default;
+          };
 
           # Lint the desktop shell's QML against the pinned quickshell's
           # modules. Two categories are disabled because quickshell's

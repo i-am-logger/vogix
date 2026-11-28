@@ -316,8 +316,33 @@ in
           lib.mapAttrs (_: lib.mapAttrs (_: normalizeToken))
             (lib.recursiveUpdate desktopDefaults.surfaces cfg.desktop.surfaces);
 
+        # The plugin registry (V2 §2): every enabled plugin with its store
+        # path, kinds, entry points and its user's settings and placement.
+        # Trust is stamped here, never read from a manifest: these are all
+        # first-party, from vogix's own tree. An override for an id vogix
+        # ships no plugin for fails evaluation.
+        shippedPlugins = (import ../desktop/plugins.nix).manifests;
+        unknownPlugins = builtins.filter (id: !(shippedPlugins ? ${id})) (builtins.attrNames cfg.desktop.plugins);
+        pluginOverride = id: cfg.desktop.plugins.${id} or { enable = true; settings = { }; placement = { }; };
+        pluginEntries =
+          if unknownPlugins != [ ] then
+            throw "programs.vogix.desktop.plugins: no plugin with id ${lib.concatStringsSep ", " unknownPlugins} (vogix ships: ${lib.concatStringsSep ", " (builtins.attrNames shippedPlugins)})"
+          else
+            map
+              (id:
+                let m = shippedPlugins.${id}; o = pluginOverride id; in {
+                  inherit id;
+                  inherit (m) layout kinds trust;
+                  path = "${vogixDesktopQml}/plugins/${m.layout}";
+                  entry = m.entryPoints;
+                  orientation = m.barWidget.orientation or null;
+                  inherit (o) settings placement;
+                })
+              (builtins.filter (id: (pluginOverride id).enable) (builtins.attrNames shippedPlugins));
+
         desktopJson = builtins.toJSON {
-          schema = 2;
+          schema = 3;
+          plugins = pluginEntries;
           font = { inherit (cfg.desktop.font) family size; };
           bars = lib.genAttrs [ "top" "bottom" "left" "right" ] (edge: {
             inherit (cfg.desktop.bars.${edge}) enable size;

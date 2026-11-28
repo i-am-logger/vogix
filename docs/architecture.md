@@ -274,8 +274,9 @@ input engine              ─────────────────▶
 - **backgrounds.json** sits beside theme.json because its entries carry store
   paths only Nix knows, and theme.json must stay identical between the two
   render layers.
-- **desktop.json** (schema 2) is rendered from `nix/modules/desktop/`
-  (options and defaults). Its default rendering is pinned byte for byte in
+- **desktop.json** (schema 3) is rendered from `nix/modules/desktop/`
+  (options and defaults). Its default rendering is pinned (plugin store
+  hashes aside) in
   `nix/modules/desktop/desktop-json.pin.json` (checked by `desktop-options`).
   Surface colors are tokens: `{ slot, alpha }`, a slot being one of the 16
   semantic keys, resolved against the live theme at runtime.
@@ -314,8 +315,10 @@ this CLI's own parser.
 - `desktop/Bar/`: `Bar` creates the four bars on every screen (horizontal
   bars first, so the rails fit between their exclusive zones); `Section`
   resolves widget names through the widget registry
-  (`desktop/Bar/widgets/registry.json`, the same list the Nix layout options
-  and `vogix desktop check` read) and injects each widget's `BarAxis`
+  (`desktop/Bar/widgets/registry.json`) and then desktop.json's `plugins`
+  (`desktop/Vogix/PluginRegistry.qml`; manifests in `desktop/plugins/<name>/`),
+  the same names the Nix layout options
+  and `vogix desktop check` read, and injects each widget's `BarAxis`
   (orientation, thickness, edge, window, and `live`).
 - `desktop/Components/`: the Flight Deck primitives (segmented meters,
   sparklines, fixed-width readouts, labels, the scanline overlay) and the

@@ -276,7 +276,7 @@
   "power": {
     "enable": true
   },
-  "schema": 2,
+  "schema": 3,
   "surfaces": {
     "bar": {
       "accent": {
@@ -516,5 +516,52 @@
   "weather": {
     "enable": true,
     "location": ""
-  }
+  },
+  "plugins": [
+    {
+      "entry": {
+        "barWidget": "VolumeWidget.qml"
+      },
+      "id": "vogix.audio",
+      "kinds": [
+        "barWidget"
+      ],
+      "layout": "audio",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/audio",
+      "placement": {},
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "Clock.qml"
+      },
+      "id": "vogix.clock",
+      "kinds": [
+        "barWidget"
+      ],
+      "layout": "clock",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/clock",
+      "placement": {},
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "Workspaces.qml"
+      },
+      "id": "vogix.workspaces",
+      "kinds": [
+        "barWidget"
+      ],
+      "layout": "workspaces",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/workspaces",
+      "placement": {},
+      "settings": {},
+      "trust": "first-party"
+    }
+  ]
 }

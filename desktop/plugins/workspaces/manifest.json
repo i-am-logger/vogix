@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.workspaces",
+  "name": "Workspaces",
+  "version": "1.0.0",
+  "description": "Hyprland workspaces as blocks: the focused one filled, urgent ones framed.",
+  "kinds": ["barWidget"],
+  "entryPoints": { "barWidget": "Workspaces.qml" },
+  "barWidget": {
+    "displayName": "Workspaces",
+    "category": "compositor",
+    "allowMultiple": false,
+    "defaultSection": "start",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": ["hyprland"],
+  "keepLoaded": false
+}

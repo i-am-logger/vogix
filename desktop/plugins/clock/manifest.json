@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.clock",
+  "name": "Clock",
+  "version": "1.0.0",
+  "description": "The time, HH:mm:ss (stacked on a rail); a click opens the calendar.",
+  "kinds": ["barWidget"],
+  "entryPoints": { "barWidget": "Clock.qml" },
+  "barWidget": {
+    "displayName": "Clock",
+    "category": "time",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

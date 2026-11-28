@@ -13,7 +13,7 @@ Singleton {
     // The desktop.json schema this shell reads. A document of any other
     // schema was written by a different vogix than the one running: it is
     // refused LOUDLY and its bars stay off until a rebuild regenerates it.
-    readonly property int schema: 2
+    readonly property int schema: 3
 
     property var doc: ({})
     readonly property bool supported: (doc.schema ?? 0) === schema

@@ -1,7 +1,8 @@
 pragma ComponentBehavior: Bound
 // One bar section: the widgets desktop.json names, in order, laid along
 // the bar's axis. Names resolve through the widget registry
-// (WidgetRegistry, widgets/registry.json); `custom/<name>` places a cell
+// (WidgetRegistry, widgets/registry.json) and then desktop.json's plugins
+// (PluginRegistry); `custom/<name>` places a cell
 // desktop.json defines. A name the registry lacks, a widget on a bar of
 // the orientation the registry keeps it off, or an undefined custom cell
 // renders LOUD — a magenta tile, and a warning naming why. The config is
@@ -31,13 +32,13 @@ GridLayout {
             return (Config.doc.custom ?? {})[name.slice(7)] !== undefined
                 ? { source: "widgets/CustomCell.qml", problem: "" }
                 : unknown("desktop.json defines no such custom cell");
-        const entry = WidgetRegistry.widgets[name];
+        const entry = WidgetRegistry.widgets[name] ?? PluginRegistry.bar[name];
         if (entry === undefined)
-            return unknown("not in the widget registry");
+            return unknown("not in the widget registry or desktop.json's plugins");
         const orientation = root.vertical ? "vertical" : "horizontal";
         if ((entry.orientation ?? orientation) !== orientation)
             return unknown(entry.orientation + "-only, placed on a " + orientation + " bar");
-        return { source: "widgets/" + entry.component + ".qml", problem: "" };
+        return { source: entry.source ?? ("widgets/" + entry.component + ".qml"), problem: "" };
     }
 
     flow: vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
