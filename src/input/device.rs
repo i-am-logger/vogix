@@ -846,7 +846,6 @@ fn single_instance_lock_path() -> std::path::PathBuf {
 /// or an error if another process already holds it.
 fn lock_exclusive(path: &std::path::Path) -> crate::errors::Result<std::fs::File> {
     use crate::errors::VogixError;
-    use std::os::fd::AsRawFd;
     let file = std::fs::OpenOptions::new()
         .create(true)
         .write(true)
@@ -854,8 +853,10 @@ fn lock_exclusive(path: &std::path::Path) -> crate::errors::Result<std::fs::File
         .open(path)
         .map_err(|e| VogixError::Config(format!("open lock {}: {e}", path.display())))?;
     // LOCK_EX | LOCK_NB: take it, or fail immediately if another fd holds it.
-    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        let err = std::io::Error::last_os_error();
+    if let Err(errno) =
+        rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive)
+    {
+        let err = std::io::Error::from(errno);
         return Err(VogixError::Config(format!(
             "another vogix-input already holds {} ({err}); refusing to grab the keyboard \
              (a second engine would collide and drop keystrokes)",
@@ -886,7 +887,7 @@ fn acquire_single_instance_lock() -> crate::errors::Result<std::fs::File> {
 pub fn run(schema: Schema) -> crate::errors::Result<()> {
     use crate::errors::VogixError;
     use evdev::{AttributeSet, EventType, InputEvent};
-    use std::os::fd::AsRawFd;
+    use std::os::fd::AsFd;
 
     // Single-instance guard FIRST, before any grab. Two engines grabbing the
     // same keyboards at once collide and drop keystrokes (observed when a
@@ -1104,17 +1105,15 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
     // one byte to this pipe so the poll loop below wakes and shuts down cleanly.
     // Best-effort: if the pipe or handler can't be installed we skip graceful
     // release rather than fail to start.
-    let mut shutdown_pipe = [0 as libc::c_int; 2];
-    let have_shutdown_pipe = unsafe { libc::pipe(shutdown_pipe.as_mut_ptr()) } == 0;
-    let (shutdown_r, shutdown_w) = (shutdown_pipe[0], shutdown_pipe[1]);
-    if have_shutdown_pipe {
-        let _ = ctrlc::set_handler(move || {
-            let byte = [1u8];
-            unsafe {
-                libc::write(shutdown_w, byte.as_ptr() as *const libc::c_void, 1);
-            }
-        });
-    }
+    let shutdown_r = match rustix::pipe::pipe() {
+        Ok((reader, writer)) => {
+            let _ = ctrlc::set_handler(move || {
+                let _ = rustix::io::write(&writer, &[1u8]);
+            });
+            Some(reader)
+        }
+        Err(_) => None,
+    };
 
     loop {
         // Rebuild the poll set each iteration from the LIVE device slots plus the
@@ -1122,37 +1121,28 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
         // aux indices can't be constants — derive them from the live count, and
         // map each device poll entry back to its STABLE slot via `fd_slot`. This
         // also eliminates the old fixed-index / `fd=-1`-tombstone bug class.
-        let mut pollfds: Vec<libc::pollfd> = Vec::with_capacity(slots.len() + 3);
+        let mut pollfds: Vec<rustix::event::PollFd<'_>> = Vec::with_capacity(slots.len() + 3);
         let mut fd_slot: Vec<usize> = Vec::new();
         for (i, slot) in slots.iter().enumerate() {
             if let Some(g) = slot {
-                pollfds.push(libc::pollfd {
-                    fd: g.dev.as_raw_fd(),
-                    events: libc::POLLIN,
-                    revents: 0,
-                });
+                pollfds.push(rustix::event::PollFd::new(
+                    &g.dev,
+                    rustix::event::PollFlags::IN,
+                ));
                 fd_slot.push(i);
             }
         }
         let aux_base = pollfds.len();
-        let inotify_idx = aux_base;
-        let shutdown_idx = aux_base + 1;
-        let event_idx = aux_base + 2;
-        pollfds.push(libc::pollfd {
-            fd: inotify.as_ref().map_or(-1, |ino| ino.as_raw_fd()),
-            events: libc::POLLIN,
-            revents: 0,
-        });
-        pollfds.push(libc::pollfd {
-            fd: if have_shutdown_pipe { shutdown_r } else { -1 },
-            events: libc::POLLIN,
-            revents: 0,
-        });
-        pollfds.push(libc::pollfd {
-            fd: win_events.as_ref().map_or(-1, |s| s.as_raw_fd()),
-            events: libc::POLLIN,
-            revents: 0,
-        });
+        // An absent aux fd gets no entry, and its index is None.
+        let inotify_idx = watch(&mut pollfds, inotify.as_ref().map(|ino| ino.as_fd()));
+        let shutdown_idx = watch(
+            &mut pollfds,
+            shutdown_r.as_ref().map(|reader| reader.as_fd()),
+        );
+        let event_idx = watch(
+            &mut pollfds,
+            win_events.as_ref().map(|stream| stream.as_fd()),
+        );
 
         // Wake at the EARLIEST of: the caps tap-hold deadline, the sticky-idle
         // auto-revert deadline, a 2s retry while the active-window stream is
@@ -1173,14 +1163,27 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
         if let Some(t) = undelivered.wait_ms(Instant::now()) {
             timeout = if timeout < 0 { t } else { timeout.min(t) };
         }
-        let n = unsafe { libc::poll(pollfds.as_mut_ptr(), pollfds.len() as libc::nfds_t, timeout) };
-        if n < 0 {
-            let err = std::io::Error::last_os_error();
-            if err.kind() == std::io::ErrorKind::Interrupted {
-                continue;
+        const MILLISECONDS_PER_SECOND: i32 = 1000;
+        const NANOSECONDS_PER_MILLISECOND: i64 = 1_000_000;
+        let wait = (timeout >= 0).then(|| rustix::event::Timespec {
+            tv_sec: i64::from(timeout / MILLISECONDS_PER_SECOND),
+            tv_nsec: i64::from(timeout % MILLISECONDS_PER_SECOND) * NANOSECONDS_PER_MILLISECOND,
+        });
+        let n = match rustix::event::poll(&mut pollfds, wait.as_ref()) {
+            Ok(n) => n,
+            Err(rustix::io::Errno::INTR) => continue,
+            Err(errno) => {
+                return Err(VogixError::Config(format!(
+                    "poll: {}",
+                    std::io::Error::from(errno)
+                )));
             }
-            return Err(VogixError::Config(format!("poll: {err}")));
-        }
+        };
+        // Readiness is copied out so the loop below may change the slots and
+        // streams the poll set borrowed.
+        let ready: Vec<rustix::event::PollFlags> =
+            pollfds.iter().map(rustix::event::PollFd::revents).collect();
+        drop(pollfds);
         // Owed keyword writes go out again once due, whatever woke the loop,
         // so steady typing cannot starve them.
         if undelivered.due(Instant::now()) {
@@ -1233,7 +1236,7 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
             continue;
         }
         // Shutdown signalled → release any modifier we hold, then exit cleanly.
-        if have_shutdown_pipe && pollfds[shutdown_idx].revents & libc::POLLIN != 0 {
+        if shutdown_idx.is_some_and(|index| ready[index].contains(rustix::event::PollFlags::IN)) {
             log::info!("vogix input: shutdown signal received — releasing held modifiers");
             execute(
                 &mut vdev,
@@ -1256,8 +1259,13 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
         // terminal-aware Super→Ctrl remap), and config reloads, which reset
         // the mode's border, so it is painted again. On close/error → drop +
         // reconnect.
-        if pollfds[event_idx].revents & (libc::POLLIN | libc::POLLHUP | libc::POLLERR) != 0
-            && let Some(stream) = win_events.as_mut()
+        if event_idx.is_some_and(|index| {
+            ready[index].intersects(
+                rustix::event::PollFlags::IN
+                    | rustix::event::PollFlags::HUP
+                    | rustix::event::PollFlags::ERR,
+            )
+        }) && let Some(stream) = win_events.as_mut()
         {
             let read = read_window_events(stream, &mut win_buf, &mut router);
             if read.config_reloaded {
@@ -1279,13 +1287,17 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
         // poll wakeup (unplug + replug both pending on a single wakeup).
         for j in 0..aux_base {
             let slot = fd_slot[j];
-            let revents = pollfds[j].revents;
+            let revents = ready[j];
             // An unplugged grabbed keyboard raises POLLHUP/POLLERR (never POLLIN);
             // left in, poll() would report it ready forever and spin at 100% CPU.
             // POLLHUP is the AUTHORITATIVE drop signal: None the slot — the
             // `Grabbed`'s `Device` ungrabs on Drop — so the same-wakeup hotplug
             // below (and any later one) can re-grab the node.
-            if revents & (libc::POLLHUP | libc::POLLERR | libc::POLLNVAL) != 0 {
+            if revents.intersects(
+                rustix::event::PollFlags::HUP
+                    | rustix::event::PollFlags::ERR
+                    | rustix::event::PollFlags::NVAL,
+            ) {
                 if let Some(g) = slots[slot].take() {
                     log::info!(
                         "vogix input: keyboard {:?} disconnected — released",
@@ -1324,7 +1336,7 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
                 }
                 continue;
             }
-            if revents & libc::POLLIN == 0 {
+            if !revents.contains(rustix::event::PollFlags::IN) {
                 continue;
             }
             let Some(g) = slots[slot].as_mut() else {
@@ -1362,7 +1374,7 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
         // keyboard (reusing the startup predicate), so a reconnected keyboard
         // works without a service restart. Runs AFTER the drop pass above so a
         // reused devnode isn't masked by a just-disconnected (stale) slot.
-        if pollfds[inotify_idx].revents & libc::POLLIN != 0
+        if inotify_idx.is_some_and(|index| ready[index].contains(rustix::event::PollFlags::IN))
             && let Some(ino) = inotify.as_mut()
         {
             handle_hotplug(ino, &mut inotify_buf, &filter, &mut slots, &mut router);
@@ -1572,6 +1584,21 @@ fn emit_key(device: &mut impl KeyEmitter, code: u16, value: i32) {
     if let Err(e) = device.emit_keys(&[InputEvent::new(EventType::KEY.0, code, value)]) {
         log::warn!("uinput emit failed: {e}");
     }
+}
+
+/// Adds `fd` to the poll set for reading, and returns its index; an absent fd
+/// gets no entry.
+fn watch<'fd>(
+    pollfds: &mut Vec<rustix::event::PollFd<'fd>>,
+    fd: Option<std::os::fd::BorrowedFd<'fd>>,
+) -> Option<usize> {
+    fd.map(|fd| {
+        pollfds.push(rustix::event::PollFd::from_borrowed_fd(
+            fd,
+            rustix::event::PollFlags::IN,
+        ));
+        pollfds.len() - 1
+    })
 }
 
 fn execute(

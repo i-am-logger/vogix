@@ -5,16 +5,20 @@
 //! `poll(2)` with no timeout. Nothing here sleeps, retries or times out:
 //! every wake-up is an event.
 //!
-//! This file depends only on std, libc, inotify and log.
+//! This file depends only on std, libc, nix, rustix, inotify and log; its
+//! signal and poll calls go through nix and rustix, with no unsafe of its own
+//! but the child mask reset (row VU1).
 
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::marker::PhantomData;
 use std::mem::MaybeUninit;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+
+use nix::sys::signal::{SigSet, Signal as NixSignal};
+use nix::sys::signalfd::SfdFlags;
 
 /// A signal the machine owners handle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,19 +79,10 @@ impl Delivered {
     }
 }
 
-fn sigset_of(signals: &[Signal]) -> io::Result<libc::sigset_t> {
-    let mut set = MaybeUninit::<libc::sigset_t>::uninit();
-    // SAFETY: sigemptyset initializes the set it is given.
-    if unsafe { libc::sigemptyset(set.as_mut_ptr()) } != 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: initialized by sigemptyset above.
-    let mut set = unsafe { set.assume_init() };
+fn sigset_of(signals: &[Signal]) -> io::Result<SigSet> {
+    let mut set = SigSet::empty();
     for signal in signals {
-        // SAFETY: `set` is an initialized sigset_t and the number a valid signal.
-        if unsafe { libc::sigaddset(&mut set, signal.number()) } != 0 {
-            return Err(io::Error::last_os_error());
-        }
+        set.add(NixSignal::try_from(signal.number()).map_err(io::Error::from)?);
     }
     Ok(set)
 }
@@ -95,7 +90,7 @@ fn sigset_of(signals: &[Signal]) -> io::Result<libc::sigset_t> {
 /// Signals read from a file descriptor instead of interrupting the process.
 #[derive(Debug)]
 pub struct SignalFd {
-    fd: OwnedFd,
+    inner: nix::sys::signalfd::SignalFd,
 }
 
 impl SignalFd {
@@ -109,58 +104,28 @@ impl SignalFd {
     /// [`UnblockSignals::unblock_signals`].
     pub fn new(signals: &[Signal]) -> io::Result<Self> {
         let set = sigset_of(signals)?;
-        // SAFETY: `set` is an initialized sigset_t; a null old-set pointer is allowed.
-        let rc = unsafe { libc::pthread_sigmask(libc::SIG_BLOCK, &set, std::ptr::null_mut()) };
-        if rc != 0 {
-            return Err(io::Error::from_raw_os_error(rc));
-        }
-        // SAFETY: -1 asks for a new fd; `set` is initialized.
-        let fd = unsafe { libc::signalfd(-1, &set, libc::SFD_CLOEXEC | libc::SFD_NONBLOCK) };
-        if fd < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // SAFETY: signalfd returned a fresh fd that nothing else owns.
-        Ok(Self {
-            fd: unsafe { OwnedFd::from_raw_fd(fd) },
-        })
+        set.thread_block().map_err(io::Error::from)?;
+        let inner = nix::sys::signalfd::SignalFd::with_flags(
+            &set,
+            SfdFlags::SFD_CLOEXEC | SfdFlags::SFD_NONBLOCK,
+        )
+        .map_err(io::Error::from)?;
+        Ok(Self { inner })
     }
 
     /// Read every pending signal.
     pub fn drain(&self) -> io::Result<Delivered> {
-        const RECORD: usize = std::mem::size_of::<libc::signalfd_siginfo>();
         let mut delivered = Delivered::default();
-        let mut records = [MaybeUninit::<libc::signalfd_siginfo>::uninit(); 8];
         loop {
-            // SAFETY: the buffer is valid for writes of its full size.
-            let n = unsafe {
-                libc::read(
-                    self.fd.as_raw_fd(),
-                    records.as_mut_ptr().cast(),
-                    RECORD * records.len(),
-                )
-            };
-            if n < 0 {
-                let err = io::Error::last_os_error();
-                match err.kind() {
-                    io::ErrorKind::WouldBlock => return Ok(delivered),
-                    io::ErrorKind::Interrupted => continue,
-                    _ => return Err(err),
-                }
-            }
-            let n = n as usize;
-            if n == 0 || !n.is_multiple_of(RECORD) {
-                return Err(io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    format!("signalfd read {n} bytes, not whole {RECORD}-byte records"),
-                ));
-            }
-            for record in &records[..n / RECORD] {
-                // SAFETY: the kernel wrote this whole record.
-                let signo = unsafe { record.assume_init_ref() }.ssi_signo;
-                match Signal::from_number(signo) {
+            match self.inner.read_signal() {
+                Ok(Some(record)) => match Signal::from_number(record.ssi_signo) {
                     Some(signal) => delivered.insert(signal),
-                    None => log::debug!("signalfd delivered unhandled signal {signo}"),
-                }
+                    None => log::debug!("signalfd delivered unhandled signal {}", record.ssi_signo),
+                },
+                // Nothing left: the fd is non-blocking.
+                Ok(None) => return Ok(delivered),
+                Err(nix::errno::Errno::EINTR) => continue,
+                Err(errno) => return Err(errno.into()),
             }
         }
     }
@@ -168,7 +133,7 @@ impl SignalFd {
 
 impl AsFd for SignalFd {
     fn as_fd(&self) -> BorrowedFd<'_> {
-        self.fd.as_fd()
+        self.inner.as_fd()
     }
 }
 
@@ -226,9 +191,8 @@ pub struct Readiness {
 /// as long as the set exists.
 #[derive(Debug)]
 pub struct PollSet<'fd, T> {
-    fds: Vec<libc::pollfd>,
+    fds: Vec<rustix::event::PollFd<'fd>>,
     tokens: Vec<T>,
-    _borrow: PhantomData<BorrowedFd<'fd>>,
 }
 
 impl<'fd, T: Copy> PollSet<'fd, T> {
@@ -236,20 +200,17 @@ impl<'fd, T: Copy> PollSet<'fd, T> {
         Self {
             fds: Vec::new(),
             tokens: Vec::new(),
-            _borrow: PhantomData,
         }
     }
 
     pub fn add(&mut self, fd: BorrowedFd<'fd>, interest: Interest, token: T) {
+        use rustix::event::PollFlags;
         let events = match interest {
-            Interest::Read => libc::POLLIN,
-            Interest::ReadWrite => libc::POLLIN | libc::POLLOUT,
+            Interest::Read => PollFlags::IN,
+            Interest::ReadWrite => PollFlags::IN | PollFlags::OUT,
         };
-        self.fds.push(libc::pollfd {
-            fd: fd.as_raw_fd(),
-            events,
-            revents: 0,
-        });
+        self.fds
+            .push(rustix::event::PollFd::from_borrowed_fd(fd, events));
         self.tokens.push(token);
     }
 
@@ -257,6 +218,7 @@ impl<'fd, T: Copy> PollSet<'fd, T> {
     /// ready ones in registration order. A closed fd in the set (POLLNVAL)
     /// is an error, never a busy loop.
     pub fn wait(&mut self) -> io::Result<Vec<(T, Readiness)>> {
+        use rustix::event::PollFlags;
         if self.fds.is_empty() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -264,35 +226,31 @@ impl<'fd, T: Copy> PollSet<'fd, T> {
             ));
         }
         loop {
-            // SAFETY: `fds` is a valid array of `len` pollfd structs.
-            let n =
-                unsafe { libc::poll(self.fds.as_mut_ptr(), self.fds.len() as libc::nfds_t, -1) };
-            if n >= 0 {
-                break;
-            }
-            let err = io::Error::last_os_error();
-            // A signal handler ran (none of the owners' own signals: those
-            // are blocked); the wait simply continues.
-            if err.kind() != io::ErrorKind::Interrupted {
-                return Err(err);
+            match rustix::event::poll(&mut self.fds, None) {
+                Ok(_) => break,
+                // A signal handler ran (none of the owners' own signals: those
+                // are blocked); the wait simply continues.
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(errno) => return Err(errno.into()),
             }
         }
         let mut ready = Vec::new();
         for (pfd, token) in self.fds.iter().zip(&self.tokens) {
-            if pfd.revents & libc::POLLNVAL != 0 {
+            let revents = pfd.revents();
+            if revents.contains(PollFlags::NVAL) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
-                    format!("fd {} in the poll set is not open", pfd.fd),
+                    format!("fd {} in the poll set is not open", pfd.as_fd().as_raw_fd()),
                 ));
             }
-            if pfd.revents != 0 {
+            if !revents.is_empty() {
                 ready.push((
                     *token,
                     Readiness {
-                        readable: pfd.revents & libc::POLLIN != 0,
-                        writable: pfd.revents & libc::POLLOUT != 0,
-                        hangup: pfd.revents & libc::POLLHUP != 0,
-                        error: pfd.revents & libc::POLLERR != 0,
+                        readable: revents.contains(PollFlags::IN),
+                        writable: revents.contains(PollFlags::OUT),
+                        hangup: revents.contains(PollFlags::HUP),
+                        error: revents.contains(PollFlags::ERR),
                     },
                 ));
             }
@@ -399,9 +357,10 @@ mod tests {
 
     /// Deliver `signal` to this test's own thread, which blocks it.
     fn raise_on_this_thread(signal: Signal) {
-        // SAFETY: pthread_self is always valid for the calling thread.
-        let rc = unsafe { libc::pthread_kill(libc::pthread_self(), signal.number()) };
-        assert_eq!(rc, 0);
+        let signal =
+            NixSignal::try_from(signal.number()).expect("an owner signal is a valid signal");
+        nix::sys::pthread::pthread_kill(nix::sys::pthread::pthread_self(), signal)
+            .expect("raises on this thread");
     }
 
     fn replace(dir: &Path, name: &str, bytes: &[u8]) {

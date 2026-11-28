@@ -655,6 +655,9 @@
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
 
+          # vogix's unsafe sites only fall, to forbid(unsafe_code) (decision 0109, VU1).
+          unsafe-count = import ./nix/checks/unsafe-count.nix { inherit pkgs; };
+
           # gtk.css has one owner, Home Manager or vogix, for every way a
           # profile sets Home Manager's gtk options (#148,
           # nix/checks/gtk-css-owner.nix). Checked at instantiation.

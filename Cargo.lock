@@ -2199,6 +2199,7 @@ dependencies = [
  "inotify",
  "libc",
  "log",
+ "nix 0.29.0",
  "pr4xis",
  "pr4xis-domains",
  "proptest",
