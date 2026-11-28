@@ -302,6 +302,9 @@ pkgs.testers.nixosTest {
     # the run's (Metrics.px); a layer's width is whole pixels.
     RUN_FONT, SHIPPED_FONT = ${toString runFont}, ${toString shippedFont}
 
+    # The commit the run tests, so its log proves which one it was.
+    print("vogix rev ${self.rev or self.dirtyRev or "unknown"}, font.size ${toString runFont}")
+
     def tuned(px: float) -> Callable[[dict], bool]:
         want = px * RUN_FONT / SHIPPED_FONT
         return lambda s: abs(s["w"] - want) <= 1
@@ -934,6 +937,33 @@ pkgs.testers.nixosTest {
         assert d.prop("vogix-desktop", "MainPID") == pid, "the shell restarted across the lock"
 
 
+    def gate_display_runtime(d: Desktop) -> None:
+        # D1 acceptance, through the daemon and CLI: `set` applies, an
+        # unconfirmed change reverts within the 15 s window, a confirmed one
+        # stays, and `reset` returns to the Nix value. Read from monitors -j.
+        d.run("setsid -f vogix display serve > ~/display-serve.log 2>&1 < /dev/null")
+        d.m.wait_until_succeeds(d.user("test -S $XDG_RUNTIME_DIR/vogix/display.sock"), timeout=20)
+        mon = json.loads(d.run("hyprctl -j monitors"))[0]
+        name, nix_scale = mon["name"], mon["scale"]
+        target = 1.0 if abs(nix_scale - 2.0) < 0.01 else 2.0
+
+        def scale_is(scale: float) -> Callable[[str], bool]:
+            return lambda o: abs(json.loads(o)[0]["scale"] - scale) < 0.01
+
+        d.poll("vogix display list", lambda o: name in o, 10, f"display list names {name}")
+        d.run(f"vogix display set {name} --scale {target:g}")
+        d.poll("hyprctl -j monitors", scale_is(target), 5, f"display set gives {name} scale {target:g}")
+        d.poll("hyprctl -j monitors", scale_is(nix_scale), 20, "an unconfirmed change reverts within the window")
+        d.run(f"vogix display set {name} --scale {target:g}")
+        d.poll("hyprctl -j monitors", scale_is(target), 5, f"display set gives {name} scale {target:g} again")
+        d.run("vogix display confirm")
+        time.sleep(16)
+        assert scale_is(target)(d.run("hyprctl -j monitors")), "a confirmed change outlives the window"
+        d.run(f"vogix display reset {name}")
+        d.poll("hyprctl -j monitors", scale_is(nix_scale), 5, f"display reset returns {name} to the Nix scale")
+        d.run("pkill -f 'vogix display serve'")
+
+
     def gate_display_monitor_eval(d: Desktop) -> None:
         # The display runtime's premise (D1): one hl.monitor{...} eval re-applies
         # an existing output live on the Lua provider, as `vogix display set`
@@ -997,6 +1027,7 @@ pkgs.testers.nixosTest {
     gate("lua mode-border-stall", lambda: gate_mode_border_stall(lua_desktop))
     gate("lua mode-border-reload", lambda: gate_mode_border_reload(lua_desktop))
     gate("lua display-monitor-eval", lambda: gate_display_monitor_eval(lua_desktop))
+    gate("lua display-runtime", lambda: gate_display_runtime(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''
