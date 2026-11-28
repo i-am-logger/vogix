@@ -718,12 +718,14 @@ pkgs.runCommand "vogix-desktop-smoke"
   # Memory as a fixed file (P1b3), so the memory widgets' shots don't
   # follow the build machine's /proc/meminfo.
   printf 'MemTotal: 16000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n' > $TMPDIR/shots-meminfo
+  # Uptime too: the build machine's would move the uptime cell's minutes.
+  printf '93784.00 0.00\n' > $TMPDIR/shots-uptime
   for scale in ${lib.concatStringsSep " " shotScales}; do
     mkdir -p $TMPDIR/shots/scale-$scale
     waiting "the screenshot probe at scale $scale to exit"
     feed_run env VOGIX_SHELL_RUN=qs-shots-$scale.log VOGIX_SHOTS=$TMPDIR/shots/scale-$scale \
       VOGIX_SHOTS_WIDGETS=${lib.escapeShellArg (lib.concatStringsSep " " shotWidgets)} \
-      QT_SCALE_FACTOR=$scale VOGIX_SHOTS_MEMINFO=$TMPDIR/shots-meminfo \
+      QT_SCALE_FACTOR=$scale VOGIX_SHOTS_MEMINFO=$TMPDIR/shots-meminfo VOGIX_SHOTS_UPTIME=$TMPDIR/shots-uptime \
       ${desktopEnv} qs -p $TMPDIR/geometry > $TMPDIR/qs-shots-$scale.log 2>&1
     echo "SHOTS-EXIT $scale $?" >> $R
     end_run qs-shots-$scale.log

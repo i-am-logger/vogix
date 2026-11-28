@@ -39,6 +39,9 @@ ShellRoot {
         const meminfo = Quickshell.env("VOGIX_SHOTS_MEMINFO") ?? "";
         if (meminfo !== "")
             SysStat.meminfoPath = meminfo;
+        const uptime = Quickshell.env("VOGIX_SHOTS_UPTIME") ?? "";
+        if (uptime !== "")
+            SysStat.uptimePath = uptime;
     }
 
     readonly property list<string> names: Object.keys(PluginRegistry.bar)

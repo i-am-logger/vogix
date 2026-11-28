@@ -220,6 +220,9 @@ Singleton {
     // points it at a fixed file, so its memory shots don't follow the build
     // machine (P1b3); a change starts the history again.
     property string meminfoPath: "/proc/meminfo"
+    // Where uptime is read from; the screenshot run pins it the same way.
+    property string uptimePath: "/proc/uptime"
+    onUptimePathChanged: uptimeFile.reload()
     onMeminfoPathChanged: {
         root.memoryHistory = [];
         memFile.reload();
@@ -555,7 +558,7 @@ Singleton {
 
     FileView {
         id: uptimeFile
-        path: "/proc/uptime"
+        path: root.uptimePath
         watchChanges: false
         preload: true
         onLoaded: {
