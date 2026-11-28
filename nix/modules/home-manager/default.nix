@@ -823,6 +823,37 @@ in
     (mkIf (lib.elem "tmux" themedApps && config.programs.tmux.enable) {
       programs.tmux.extraConfig = lib.mkBefore ''source-file -q "${config.xdg.configHome}/tmux/vogix.conf"'';
     })
+    # zathura and mpv (AP8): Home Manager owns zathurarc and mpv.conf; each
+    # includes vogix's file (zathura before the user's extraConfig; mpv through
+    # programs.mpv.includes, which Home Manager writes after the user's config,
+    # then the user's own values for vogix's four keys, so the user's keys win).
+    (mkIf (lib.elem "zathura" themedApps && config.programs.zathura.enable) {
+      programs.zathura.extraConfig = lib.mkBefore "include vogix";
+    })
+    (mkIf (lib.elem "mpv" themedApps && config.programs.mpv.enable) (
+      let
+        # The user's own values for vogix.conf's keys, in Home Manager's mpv.conf
+        # form (%length%value, a list as repeated keys), read back after vogix's.
+        userColors = lib.filterAttrs
+          (key: _: lib.elem key [ "osd-color" "osd-outline-color" "osd-back-color" "background-color" ])
+          config.programs.mpv.config;
+        mpvValue = value:
+          let rendered = if builtins.isBool value then (if value then "yes" else "no") else toString value;
+          in "%${toString (builtins.stringLength rendered)}%${rendered}";
+      in
+      {
+        programs.mpv.includes = [ "${config.xdg.configHome}/mpv/vogix.conf" ]
+          ++ lib.optional (userColors != { }) "${config.xdg.configHome}/mpv/user-colors.conf";
+        xdg.configFile."mpv/user-colors.conf" = mkIf (userColors != { }) {
+          text = lib.generators.toKeyValue
+            {
+              mkKeyValue = lib.generators.mkKeyValueDefault { mkValueString = mpvValue; } "=";
+              listsAsDuplicateKeys = true;
+            }
+            userColors;
+        };
+      }
+    ))
     (mkIf (lib.elem "gtk-3.0" themedApps || lib.elem "gtk-4.0" themedApps) {
       gtk = {
         # adw-gtk3's GTK3 stylesheet reads libadwaita's named colours

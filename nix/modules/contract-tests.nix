@@ -353,7 +353,8 @@ let
     ++ dircolorsTests
     ++ reloadMethodTests
     ++ terminalPaletteTests
-    ++ mediaTests;
+    ++ mediaTests
+    ++ viewerTests;
 
   # ── Blender (#90) and Spicetify (#60) (AP10): the roles in each app's own format ──
   mediaRole = colors: name: colors.${name} or colors.${builtins.replaceStrings [ "_" ] [ "-" ] name};
@@ -372,6 +373,24 @@ let
           && lib.hasInfix "main = ${bare (mediaRole colors "background")}\n" (spicetifyIni colors)))
       (check "spicetify: text is foreground_text"
         (lib.hasInfix "text = ${bare (mediaRole colors "foreground_text")}\n" (spicetifyIni colors)))
+    ])
+    [ darkColors lightColors ];
+
+  # ── Viewers (AP8): zathura (#18), mpv (#46), feh (#73) carry the roles' colours ──
+  textOf = app: colors: let r = render app colors; in if builtins.isString r then r else "";
+  carries = app: colors: line: lib.hasInfix line (textOf app colors);
+  viewerTests = lib.concatMap
+    (colors: [
+      (check "zathura: default-bg is background"
+        (carries "zathura" colors "set default-bg \"${mediaRole colors "background"}\""))
+      (check "zathura: default-fg is foreground_text"
+        (carries "zathura" colors "set default-fg \"${mediaRole colors "foreground_text"}\""))
+      (check "mpv: osd-color is foreground_text"
+        (carries "mpv" colors "osd-color=\"${mediaRole colors "foreground_text"}\""))
+      (check "mpv: background-color is background"
+        (carries "mpv" colors "background-color=\"${mediaRole colors "background"}\""))
+      (check "feh: the feh theme's image-bg is background"
+        (carries "feh" colors "feh --image-bg ${mediaRole colors "background"}"))
     ])
     [ darkColors lightColors ];
 
