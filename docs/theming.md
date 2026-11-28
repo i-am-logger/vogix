@@ -162,6 +162,13 @@ _:
 
 See [docs/app-module-template.nix](app-module-template.nix) for a complete application module template.
 
+### Browsers
+
+Browsers have no module of their own. They take their colours from the GTK theme (the gtk-3.0 module):
+
+- **Chromium/Brave:** Settings → Appearance → GTK; dark/light follows the portal.
+- **Firefox:** the default theme reads GTK's colours; dark/light follows the portal. A new theme reaches it on restart.
+
 ## Theme Processing (Build Time)
 
 Theme processing happens entirely at **Nix build time**, not at runtime:
