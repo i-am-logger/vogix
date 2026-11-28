@@ -11,10 +11,9 @@
 
 use std::ffi::{OsStr, OsString};
 use std::io;
-use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::os::unix::process::CommandExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use nix::sys::signal::{SigSet, Signal as NixSignal};
@@ -101,7 +100,7 @@ impl SignalFd {
     /// inherits its creator's mask, and a thread that does not block a
     /// process-directed signal would take it instead of the signalfd.
     /// Children must not inherit the blocked mask; spawn them through
-    /// [`UnblockSignals::unblock_signals`].
+    /// a [`Trampoline`].
     pub fn new(signals: &[Signal]) -> io::Result<Self> {
         let set = sigset_of(signals)?;
         set.thread_block().map_err(io::Error::from)?;
@@ -137,35 +136,94 @@ impl AsFd for SignalFd {
     }
 }
 
-/// Spawning children with an empty signal mask.
-pub trait UnblockSignals {
-    /// Reset the child's signal mask to empty between fork and exec. Rust's
-    /// `Command` leaves the parent's mask in place, and an owner blocks
-    /// SIGTERM, SIGINT, SIGHUP and SIGCHLD for its signalfd; a child that
-    /// kept them blocked would ignore systemd's SIGTERM on stop.
-    fn unblock_signals(&mut self) -> &mut Self;
+/// The argument that makes a vogix process a trampoline (research/vu1.md, decision E).
+pub const EXEC_UNBLOCKED: &str = "__exec-unblocked";
+
+/// The status a shell gives a program that could not be run.
+const EXIT_CANNOT_RUN: i32 = 127;
+
+/// Starts children with an empty signal mask. Rust's `Command` leaves the
+/// parent's mask in place, and an owner blocks SIGTERM, SIGINT, SIGHUP and
+/// SIGCHLD for its signalfd; a child that kept them blocked would ignore
+/// systemd's SIGTERM on stop. Resetting the mask between fork and exec takes
+/// std's `pre_exec`, which is unsafe; instead the child is started through a
+/// trampoline, normally the running vogix, which empties the mask it inherits
+/// and execs the program ([`exec_unblocked_if_asked`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trampoline(PathBuf);
+
+impl Trampoline {
+    /// The running program: vogix, whose `main` calls [`exec_unblocked_if_asked`].
+    pub fn this_program() -> io::Result<Self> {
+        std::env::current_exe().map(Self)
+    }
+
+    /// Another trampoline, such as a test's stand-in.
+    #[cfg(test)]
+    pub fn at(path: PathBuf) -> Self {
+        Self(path)
+    }
+
+    /// A command that runs `program` through the trampoline. The program is
+    /// resolved here, so one that doesn't exist fails at spawn, as with
+    /// `Command::new(program)`, not as a child that exits 127.
+    pub fn command(&self, program: &OsStr) -> io::Result<Command> {
+        let resolved = resolve_program(program)?;
+        let mut command = Command::new(&self.0);
+        command.arg(EXEC_UNBLOCKED).arg(resolved);
+        Ok(command)
+    }
 }
 
-impl UnblockSignals for Command {
-    fn unblock_signals(&mut self) -> &mut Self {
-        // SAFETY: the closure runs in the forked child before exec and calls
-        // only sigemptyset and pthread_sigmask, both async-signal-safe; it
-        // allocates nothing and touches no lock.
-        unsafe {
-            self.pre_exec(|| {
-                let mut set = MaybeUninit::<libc::sigset_t>::uninit();
-                if libc::sigemptyset(set.as_mut_ptr()) != 0 {
-                    return Err(io::Error::last_os_error());
-                }
-                let rc =
-                    libc::pthread_sigmask(libc::SIG_SETMASK, set.as_ptr(), std::ptr::null_mut());
-                if rc != 0 {
-                    return Err(io::Error::from_raw_os_error(rc));
-                }
-                Ok(())
-            })
-        }
+/// `program` as `Command` would find it: a path is used as given; a bare
+/// name is looked up in `PATH`. It must be an executable file.
+fn resolve_program(program: &OsStr) -> io::Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    const ANY_EXECUTE_BIT: u32 = 0o111;
+    let executable = |path: &Path| {
+        std::fs::metadata(path)
+            .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & ANY_EXECUTE_BIT != 0)
+    };
+    let not_found = || {
+        io::Error::new(
+            io::ErrorKind::NotFound,
+            format!("{} not found", program.to_string_lossy()),
+        )
+    };
+    let as_path = Path::new(program);
+    if program.as_encoded_bytes().contains(&b'/') {
+        return if executable(as_path) {
+            Ok(as_path.to_path_buf())
+        } else {
+            Err(not_found())
+        };
     }
+    std::env::var_os("PATH")
+        .iter()
+        .flat_map(std::env::split_paths)
+        .map(|dir| dir.join(as_path))
+        .find(|candidate| executable(candidate))
+        .ok_or_else(not_found)
+}
+
+/// Called first in `main`. In a process started by [`Trampoline::command`],
+/// empty the inherited signal mask and exec the program; otherwise return.
+pub fn exec_unblocked_if_asked() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(OsStr::new(EXEC_UNBLOCKED)) {
+        return;
+    }
+    let Some(program) = args.next() else {
+        eprintln!("vogix: {EXEC_UNBLOCKED} needs a program");
+        std::process::exit(EXIT_CANNOT_RUN);
+    };
+    if let Err(errno) = SigSet::empty().thread_set_mask() {
+        eprintln!("vogix: cannot empty the signal mask: {errno}");
+        std::process::exit(EXIT_CANNOT_RUN);
+    }
+    let error = Command::new(&program).args(args).exec();
+    eprintln!("vogix: cannot run {}: {error}", program.to_string_lossy());
+    std::process::exit(EXIT_CANNOT_RUN);
 }
 
 /// What a registered fd is waited for.
@@ -350,6 +408,15 @@ impl AsFd for DropZoneWatch {
     }
 }
 
+/// The stand-in trampoline tests start children through.
+#[cfg(test)]
+pub fn test_trampoline() -> Trampoline {
+    Trampoline::at(PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/test-trampoline.sh"
+    )))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -504,9 +571,7 @@ mod tests {
         // Control: std's Command passes the blocked mask on — SIGHUP(1),
         // SIGINT(2), SIGTERM(15) and SIGCHLD(17) are bits 0, 1, 14 and 16.
         assert_eq!(child_sigblk(&mut Command::new(cat())), "0000000000014003");
-        assert_eq!(
-            child_sigblk(Command::new(cat()).unblock_signals()),
-            "0000000000000000"
-        );
+        // The trampoline's empty mask is checked end to end in
+        // tests/machine_reactor_signals.rs, which can run one.
     }
 }

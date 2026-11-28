@@ -33,6 +33,8 @@ use log::{debug, error, info, warn};
 use std::collections::HashMap;
 
 fn main() {
+    // A child started through the trampoline runs nothing of vogix's own.
+    machine::reactor::exec_unblocked_if_asked();
     // Rust ignores SIGPIPE, so writing to a pipe whose reader has closed
     // (`vogix completions bash | head`, `vogix theme list | grep -q`) surfaces
     // as a BrokenPipe error, which println! and clap_complete turn into a

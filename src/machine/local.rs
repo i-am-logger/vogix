@@ -19,6 +19,7 @@ use super::console::{self, ColourMap, Reconciled};
 use super::exit::OwnerExit;
 use super::notify::{Notification, Notifier, StatusLine};
 use super::palette::{MachinePalette, PALETTE_FILE, PaletteError, ThemeRef};
+use super::reactor::Trampoline;
 use super::reactor::{Delivered, DropZoneWatch, Interest, PollSet, Signal, SignalFd, ZoneEvents};
 use super::status::{self, OwnerUnit, Phase, StatusFile, SurfaceState, SurfaceStatus};
 use super::types::{DeviceName, Rgb, SlotName};
@@ -98,7 +99,15 @@ pub fn serve(config_path: &Path) -> OwnerExit {
         None
     };
 
-    let mut owner = LocalOwner::new(config, PathBuf::from(console::CONSOLE_DEVICE));
+    // Children start through vogix itself, so they run with nothing blocked.
+    let trampoline = match Trampoline::this_program() {
+        Ok(trampoline) => trampoline,
+        Err(e) => {
+            log::error!("vogix machine: cannot find its own program to start children: {e}");
+            return OwnerExit::TempFail;
+        }
+    };
+    let mut owner = LocalOwner::new(config, PathBuf::from(console::CONSOLE_DEVICE), &trampoline);
     let mut reporter = Reporter::new(status_dir, notifier);
     start(
         &mut owner,
@@ -236,7 +245,7 @@ struct LocalOwner {
 }
 
 impl LocalOwner {
-    fn new(config: MachineConfig, console_device: PathBuf) -> Self {
+    fn new(config: MachineConfig, console_device: PathBuf, trampoline: &Trampoline) -> Self {
         let tracks = config
             .command_devices()
             .map(|(name, slot, device)| {
@@ -259,7 +268,7 @@ impl LocalOwner {
             palette: None,
             rejected: None,
             console: waiting("no palette has been published"),
-            commands: CommandSet::from_config(&config),
+            commands: CommandSet::from_config(&config, trampoline),
             tracks,
         }
     }
@@ -632,7 +641,11 @@ mod tests {
     #[test]
     fn with_no_palette_everything_waits_and_nothing_runs() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), true), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), true),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(MachinePalette::load_from_zone(dir.path()));
         owner.reconcile_console();
         owner.reconcile_devices(Force::None);
@@ -646,7 +659,11 @@ mod tests {
     #[test]
     fn a_device_runs_with_its_slot_colour_and_is_confirmed_on_exit_0() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, false)));
         owner.reconcile_devices(Force::None);
         assert_eq!(device_state(&owner).state, SurfaceState::Pending);
@@ -670,7 +687,11 @@ mod tests {
     fn a_failed_run_is_an_error_until_a_later_run_succeeds() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("exit"), "3").unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, false)));
         owner.reconcile_devices(Force::None);
         finish_run(&mut owner);
@@ -697,7 +718,11 @@ mod tests {
     #[test]
     fn changes_during_a_run_cost_one_rerun_with_the_last_colour() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, false)));
         owner.reconcile_devices(Force::None);
         let (first, _) = owner.tracks[&ring()].running.unwrap();
@@ -716,7 +741,11 @@ mod tests {
     #[test]
     fn a_palette_back_at_the_held_colour_during_a_run_reruns_with_it() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, false)));
         owner.reconcile_devices(Force::None);
         finish_run(&mut owner);
@@ -743,7 +772,11 @@ mod tests {
     #[test]
     fn a_matching_hidraw_arrival_reruns_its_device_and_others_do_not() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, false)));
         owner.reconcile_devices(Force::None);
         finish_run(&mut owner);
@@ -773,7 +806,11 @@ mod tests {
     #[test]
     fn a_missing_slot_waits_and_names_the_slot() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         let mut p = palette(NORD1, false);
         p.slots.clear();
         owner.accept(Ok(p));
@@ -790,7 +827,11 @@ mod tests {
     #[test]
     fn a_rejected_palette_keeps_the_last_one_and_waits_for_a_valid_one() {
         let dir = tempfile::tempdir().unwrap();
-        let mut owner = LocalOwner::new(config(dir.path(), false), dir.path().join("tty0"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), false),
+            dir.path().join("tty0"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, false)));
         owner.reconcile_devices(Force::None);
         finish_run(&mut owner);
@@ -819,7 +860,11 @@ mod tests {
     fn a_console_write_failure_is_an_error_and_a_palette_without_console_waits() {
         let dir = tempfile::tempdir().unwrap();
         // /dev/null is no VT: the owner reports the GIO_CMAP failure.
-        let mut owner = LocalOwner::new(config(dir.path(), true), PathBuf::from("/dev/null"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), true),
+            PathBuf::from("/dev/null"),
+            &crate::machine::reactor::test_trampoline(),
+        );
         owner.accept(Ok(palette(NORD1, true)));
         owner.reconcile_console();
         let console = owner.status().console.unwrap();
@@ -855,7 +900,11 @@ mod tests {
         let mut reporter = Reporter::new(status_dir, Some(notifier));
         // /dev/null is no VT, so the reconcile's outcome is a GIO_CMAP error,
         // which only a reconcile reports.
-        let mut owner = LocalOwner::new(config(dir.path(), true), PathBuf::from("/dev/null"));
+        let mut owner = LocalOwner::new(
+            config(dir.path(), true),
+            PathBuf::from("/dev/null"),
+            &crate::machine::reactor::test_trampoline(),
+        );
 
         start(&mut owner, &mut reporter, Ok(palette(NORD1, true)));
 

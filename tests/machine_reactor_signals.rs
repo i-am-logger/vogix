@@ -15,9 +15,9 @@
 #[path = "../src/machine/reactor.rs"]
 mod reactor;
 
-use reactor::{Interest, PollSet, Signal, SignalFd, UnblockSignals};
+use reactor::{Interest, PollSet, Signal, SignalFd, Trampoline};
 use std::os::fd::AsFd;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 fn wait_for(signals: &SignalFd) -> reactor::Delivered {
     let mut set = PollSet::new();
@@ -29,6 +29,8 @@ fn wait_for(signals: &SignalFd) -> reactor::Delivered {
 }
 
 fn main() {
+    // This binary is its own trampoline for the child below.
+    reactor::exec_unblocked_if_asked();
     let signals = SignalFd::new(&[
         Signal::Terminate,
         Signal::Interrupt,
@@ -38,7 +40,10 @@ fn main() {
     .expect("block the owner's signals and open a signalfd");
 
     // The child reports its own blocked mask, then exits 7.
-    let child = Command::new("/bin/sh")
+    let child = Trampoline::this_program()
+        .expect("this test binary")
+        .command(std::ffi::OsStr::new("/bin/sh"))
+        .expect("/bin/sh exists")
         .args([
             "-c",
             "while read -r key value; do \
@@ -46,7 +51,6 @@ fn main() {
              done < /proc/self/status; exit 7",
         ])
         .stdout(Stdio::piped())
-        .unblock_signals()
         .spawn()
         .expect("spawn sh");
 

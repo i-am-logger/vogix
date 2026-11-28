@@ -24,6 +24,8 @@ rustPlatform.buildRustPackage {
       # A workspace member: cargo reads its manifest to resolve the workspace.
       ../../crates/vogix-pinentry
       ../../tests/machine_reactor_signals.rs
+      ../../tests/cli_broken_pipe.rs
+      ../../tests/trampoline.rs
       # include_str!/include_bytes! fixtures and the captured OpenRGB payloads
       ../../tests/fixtures
       # The templates the template tests render and include

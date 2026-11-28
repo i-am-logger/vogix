@@ -12,11 +12,11 @@
 
 use super::config::{Argv, MachineConfig};
 use super::notify::NOTIFY_SOCKET_ENV;
-use super::reactor::UnblockSignals;
+use super::reactor::Trampoline;
 use super::types::{DeviceName, Rgb};
 use std::collections::BTreeMap;
 use std::io;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 
 /// What a request did.
 #[derive(Debug)]
@@ -60,16 +60,18 @@ struct Running {
 pub struct SingleFlight {
     device: DeviceName,
     argv: Argv,
+    trampoline: Trampoline,
     running: Option<Running>,
     /// The dirty flag: the newest colour requested during the current run.
     queued: Option<Rgb>,
 }
 
 impl SingleFlight {
-    pub fn new(device: DeviceName, argv: Argv) -> Self {
+    pub fn new(device: DeviceName, argv: Argv, trampoline: Trampoline) -> Self {
         Self {
             device,
             argv,
+            trampoline,
             running: None,
             queued: None,
         }
@@ -92,14 +94,18 @@ impl SingleFlight {
 
     fn spawn(&mut self, color: Rgb) -> Requested {
         let argv = self.argv.render(color);
-        let spawned = Command::new(&argv[0])
-            .args(&argv[1..])
-            .stdin(Stdio::null())
-            .stdout(Stdio::inherit())
-            .stderr(Stdio::inherit())
-            .env_remove(NOTIFY_SOCKET_ENV)
-            .unblock_signals()
-            .spawn();
+        let spawned = self
+            .trampoline
+            .command(std::ffi::OsStr::new(&argv[0]))
+            .and_then(|mut command| {
+                command
+                    .args(&argv[1..])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::inherit())
+                    .stderr(Stdio::inherit())
+                    .env_remove(NOTIFY_SOCKET_ENV)
+                    .spawn()
+            });
         match spawned {
             Ok(child) => {
                 let pid = child.id();
@@ -158,14 +164,14 @@ pub struct CommandSet {
 }
 
 impl CommandSet {
-    pub fn from_config(config: &MachineConfig) -> Self {
+    pub fn from_config(config: &MachineConfig, trampoline: &Trampoline) -> Self {
         Self {
             devices: config
                 .command_devices()
                 .map(|(name, _, device)| {
                     (
                         name.clone(),
-                        SingleFlight::new(name.clone(), device.argv.clone()),
+                        SingleFlight::new(name.clone(), device.argv.clone(), trampoline.clone()),
                     )
                 })
                 .collect(),
@@ -195,7 +201,6 @@ impl CommandSet {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::machine::reactor::{Signal, SignalFd};
     use std::fs::{self, OpenOptions};
     use std::io::Write;
     use std::path::Path;
@@ -236,7 +241,11 @@ mod tests {
 
     #[test]
     fn exit_statuses_are_reported() {
-        let mut ok = SingleFlight::new(device(), argv(&["/bin/sh", "-c", "exit 0"]));
+        let mut ok = SingleFlight::new(
+            device(),
+            argv(&["/bin/sh", "-c", "exit 0"]),
+            crate::machine::reactor::test_trampoline(),
+        );
         let pid = started(&ok.request(Rgb::new(1, 2, 3)));
         wait_exited(pid);
         let finished = ok.reap().unwrap();
@@ -245,7 +254,11 @@ mod tests {
         assert!(finished.rerun.is_none());
         assert!(ok.reap().is_none(), "nothing runs any more");
 
-        let mut failing = SingleFlight::new(device(), argv(&["/bin/sh", "-c", "exit 3"]));
+        let mut failing = SingleFlight::new(
+            device(),
+            argv(&["/bin/sh", "-c", "exit 3"]),
+            crate::machine::reactor::test_trampoline(),
+        );
         let pid = started(&failing.request(Rgb::new(1, 2, 3)));
         wait_exited(pid);
         match failing.reap().unwrap().outcome {
@@ -256,7 +269,11 @@ mod tests {
 
     #[test]
     fn a_missing_program_is_a_spawn_failure_not_a_stuck_run() {
-        let mut absent = SingleFlight::new(device(), argv(&["/nonexistent/vogix-test-program"]));
+        let mut absent = SingleFlight::new(
+            device(),
+            argv(&["/nonexistent/vogix-test-program"]),
+            crate::machine::reactor::test_trampoline(),
+        );
         match absent.request(Rgb::new(0, 0, 0)) {
             Requested::SpawnFailed(e) => assert_eq!(e.kind(), io::ErrorKind::NotFound),
             other => panic!("expected a spawn failure, got {other:?}"),
@@ -295,6 +312,7 @@ mod tests {
                 fifo.to_str().unwrap(),
                 log.to_str().unwrap(),
             ]),
+            crate::machine::reactor::test_trampoline(),
         );
 
         let first = started(&runner.request(Rgb::new(0x11, 0x11, 0x11)));
@@ -328,41 +346,6 @@ mod tests {
     }
 
     #[test]
-    fn a_run_started_under_the_owners_signal_mask_has_none_blocked() {
-        let _signals = SignalFd::new(&[
-            Signal::Terminate,
-            Signal::Interrupt,
-            Signal::Hangup,
-            Signal::Child,
-        ])
-        .unwrap();
-        // The shell reports its own mask; bash unblocks SIGCHLD for itself,
-        // so this shows the SIGHUP, SIGINT and SIGTERM bits (reactor's test
-        // reads all four through `cat`).
-        let dir = tempfile::tempdir().unwrap();
-        let out = dir.path().join("sigblk");
-        let mut runner = SingleFlight::new(
-            device(),
-            argv(&[
-                "/bin/sh",
-                "-c",
-                "while read -r key value; do \
-                   if [ \"$key\" = SigBlk: ]; then printf '%s' \"$value\" > \"$1\"; fi; \
-                 done < /proc/self/status",
-                "sh",
-                out.to_str().unwrap(),
-            ]),
-        );
-        let pid = started(&runner.request(Rgb::new(0, 0, 0)));
-        wait_exited(pid);
-        assert!(matches!(
-            runner.reap().unwrap().outcome,
-            RunOutcome::Succeeded
-        ));
-        assert_eq!(fs::read_to_string(&out).unwrap(), "0000000000000000");
-    }
-
-    #[test]
     fn the_set_holds_every_command_device_and_only_those() {
         let config = MachineConfig::from_json(
             br#"{
@@ -378,7 +361,7 @@ mod tests {
             }"#,
         )
         .unwrap();
-        let mut set = CommandSet::from_config(&config);
+        let mut set = CommandSet::from_config(&config, &crate::machine::reactor::test_trampoline());
         assert!(set.get(&"dram-rgb".parse().unwrap()).is_none());
         assert!(
             set.request(&"dram-rgb".parse().unwrap(), Rgb::new(0, 0, 0))
