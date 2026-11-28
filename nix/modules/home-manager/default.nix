@@ -754,6 +754,28 @@ in
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # lazygit (#9): LG_CONFIG_FILE lists vogix.yml before the user's
+    # config.yml (lazygit merges them in order, field by field), so the user's
+    # keys win. lazygit needs every listed file, so an empty config.yml is made
+    # when none exists, never overwritten. A user-set LG_CONFIG_FILE wins, with
+    # a warning. Shells already open keep their old environment until login.
+    (mkIf (lib.elem "lazygit" themedApps && (config.programs.lazygit.enable or false)) (
+      let
+        lazygitDirectory = "${config.xdg.configHome}/lazygit";
+        lazygitFiles = "${lazygitDirectory}/vogix.yml,${lazygitDirectory}/config.yml";
+      in
+      {
+        home.sessionVariables.LG_CONFIG_FILE = lib.mkDefault lazygitFiles;
+        warnings = lib.optional (config.home.sessionVariables.LG_CONFIG_FILE != lazygitFiles)
+          "vogix can't theme lazygit: LG_CONFIG_FILE is set";
+        home.activation.vogixLazygitConfig = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+          if [ ! -e "${lazygitDirectory}/config.yml" ] && [ ! -L "${lazygitDirectory}/config.yml" ]; then
+            $DRY_RUN_CMD mkdir -p "${lazygitDirectory}"
+            $DRY_RUN_CMD touch "${lazygitDirectory}/config.yml"
+          fi
+        '';
+      }
+    ))
     # fzf (#38): fzf reads FZF_DEFAULT_OPTS_FILE before Home Manager's
     # FZF_DEFAULT_OPTS, so the user's own colours still win.
     (mkIf (lib.elem "fzf" themedApps) {

@@ -222,6 +222,20 @@ let
     (assertEq "fzf: bg+ is background_selection" (hexAt 2) (fzfColor darkColors "bg+"))
   ];
 
+  # ── lazygit (#9): gui.theme in vogix.yml (JSON) ──
+  lazygitTheme = colors:
+    let r = render "lazygit" colors;
+    in if builtins.isString r && r != "" then (builtins.fromJSON r).gui.theme else { };
+  lazygitColor = colors: key: builtins.head ((lazygitTheme colors).${key} or [ "" ]);
+  lazygitTests = [
+    (assertEq "lazygit: activeBorderColor is active (night)" (hexAt 12) (lazygitColor darkColors "activeBorderColor"))
+    (assertEq "lazygit: activeBorderColor is active (day)" (lightAt 12) (lazygitColor lightColors "activeBorderColor"))
+    (assertEq "lazygit: selectedLineBgColor is background_selection" (hexAt 2) (lazygitColor darkColors "selectedLineBgColor"))
+    (assertEq "lazygit: text on the cherry-pick fill is the readable candidate"
+      (appLib.readableOn (hexAt 14) [ (hexAt 0) (hexAt 7) ])
+      (lazygitColor darkColors "cherryPickedCommitFgColor"))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -285,7 +299,8 @@ let
     ++ tmuxTests
     ++ fishTests
     ++ starshipTests
-    ++ fzfTests;
+    ++ fzfTests
+    ++ lazygitTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

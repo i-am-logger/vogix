@@ -143,6 +143,21 @@ testLib.mkTest "theme-switching" ''
   assert fzf_before, "fzf painted no truecolour background"
   assert "/.config/fzf/vogix-colors" in hm_vars, f"FZF_DEFAULT_OPTS_FILE is not vogix's file: {hm_vars}"
 
+  # lazygit (#9): lazygit in a terminal paints the theme in truecolour, and
+  # Home Manager's LG_CONFIG_FILE lists vogix.yml before the user's config.yml
+  assert "lazygit" in app_sections, f"lazygit is not a themed app: {app_sections}"
+  machine.succeed("su - vogix -c 'mkdir -p ~/lazygit-repo && cd ~/lazygit-repo && git init -q'")
+  def lazygit_paint():
+      machine.succeed("su - vogix -c 'tmux new-session -d -s lg -x 100 -y 30 \"cd ~/lazygit-repo && LG_CONFIG_FILE=$HOME/.config/lazygit/vogix.yml,$HOME/.config/lazygit/config.yml lazygit\"'")
+      machine.sleep(3)
+      screen = machine.succeed("su - vogix -c 'tmux capture-pane -p -e -t lg; tmux kill-session -t lg'")
+      return sorted(set(re.findall(r"38;2;[0-9]+;[0-9]+;[0-9]+", screen)))
+  lazygit_before = lazygit_paint()
+  assert lazygit_before, "lazygit painted no truecolour"
+  lg_files = re.search(r'LG_CONFIG_FILE="([^"]*)"', hm_vars)
+  assert lg_files and lg_files.group(1).split(",") == [f"/home/vogix/.config/lazygit/{f}" for f in ("vogix.yml", "config.yml")], \
+      f"LG_CONFIG_FILE does not list vogix.yml before config.yml: {lg_files and lg_files.group(1)}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
@@ -151,6 +166,7 @@ testLib.mkTest "theme-switching" ''
   assert fish_normal_after != fish_normal_before, f"a new fish kept the old colour: {fish_normal_after}"
   assert machine.succeed(starship_cmd) != starship_before, "starship kept the old colour after the switch"
   assert fzf_paint() != fzf_before, "fzf painted the old background after the switch"
+  assert lazygit_paint() != lazygit_before, "lazygit painted the old colours after the switch"
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)

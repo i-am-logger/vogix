@@ -17,6 +17,11 @@
   };
 
   programs = {
+    # lazygit through Home Manager (#9), with one user setting in config.yml
+    lazygit = {
+      enable = true;
+      settings.gui.showIcons = false;
+    };
     # fzf through Home Manager (#38)
     fzf.enable = true;
     # Starship through Home Manager (#15), with one user setting that must survive
