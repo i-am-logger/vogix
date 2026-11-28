@@ -10,7 +10,7 @@ let
 in
 rustPlatform.buildRustPackage {
   pname = cargoToml.package.name;
-  inherit (cargoToml.package) version;
+  inherit (cargoToml.workspace.package) version;
 
   # Exactly the files the build and its tests read, so an edit anywhere else
   # (the docs, the Nix modules, the VM suites) leaves this derivation, and

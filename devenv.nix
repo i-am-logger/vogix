@@ -6,7 +6,7 @@
 let
   cargoToml = builtins.fromTOML (builtins.readFile ./Cargo.toml);
   packageName = cargoToml.package.name;
-  packageVersion = cargoToml.package.version;
+  packageVersion = cargoToml.workspace.package.version;
   packageDescription = cargoToml.package.description or "";
 in
 {
