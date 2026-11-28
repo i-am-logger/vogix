@@ -259,6 +259,17 @@ let
     (assertEq "dircolors: backups are foreground_comment" "foreground_comment" (roleOfCode (dircolors.".bak" or "")))
   ];
 
+  # ── Reload methods (OSC1a): the four ReloadMethod knows, checked at evaluation ──
+  reloadMethods = if builtins.pathExists ./lib/reload-methods.nix then import ./lib/reload-methods.nix { inherit lib; } else null;
+  reloadMethodTests = [
+    (check "reload methods: an unknown method fails at evaluation"
+      (reloadMethods != null && !(builtins.tryEval (reloadMethods.check "fixture" "reload-by-magic")).success))
+    (check "reload methods: every app module names a known method"
+      (reloadMethods != null && lib.all
+        (app: builtins.elem (apps.${app}.reloadMethod or { method = "none"; }).method reloadMethods.methods)
+        (builtins.attrNames apps)))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -324,7 +335,8 @@ let
     ++ starshipTests
     ++ fzfTests
     ++ lazygitTests
-    ++ dircolorsTests;
+    ++ dircolorsTests
+    ++ reloadMethodTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

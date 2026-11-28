@@ -101,6 +101,9 @@ let
   # Apps that will be themed
   themedApps = builtins.filter (isAppEnabled config cfg) availableApps;
 
+  # The reload methods config.toml accepts, checked at evaluation (OSC1a)
+  reloadMethods = import ../lib/reload-methods.nix { inherit lib; };
+
   # The theme stylesheet each GTK version's gtk.css imports before vogix.css
   # when vogix writes it (AP2, AP2b)
   gtkThemes = {
@@ -229,7 +232,7 @@ let
       optionalString (appModule != null && reloadMethod != null) ''
         [apps."${app}"]
         config_path = "${configPath}"
-        reload_method = "${reloadMethod.method}"
+        reload_method = "${reloadMethods.check app reloadMethod.method}"
         ${optionalString (themeFilePath != null) "theme_file_path = \"${themeFilePath}\""}
         ${optionalString (reloadMethod ? signal) "reload_signal = \"${reloadMethod.signal}\""}
         ${optionalString (reloadMethod ? process_name) "process_name = \"${reloadMethod.process_name}\""}
