@@ -86,6 +86,12 @@ let
       [ -c "$node" ] || continue
       if ( : <> "$node" ) 2>/dev/null; then echo "open $node"; else echo "denied $node"; fi
     done >> /run/vogix-test/hidraw
+    # /sys is read-only to the owner but for the vt parameters (VU1b). test -w
+    # only asks; nothing is written.
+    {
+      if [ -w /sys/power/state ]; then echo "sys writable"; else echo "sys read-only"; fi
+      if [ -w /sys/module/vt/parameters/default_red ]; then echo "vt parameters writable"; else echo "vt parameters read-only"; fi
+    } > /run/vogix-test/sysfs
   '';
 
   # socat writes every datagram it receives, as one write, to the file.
@@ -448,6 +454,8 @@ pkgs.testers.nixosTest {
         # The re-run opened the keyboard's node with no capability (VU1b).
         opened = machine.succeed("cat /run/vogix-test/hidraw")
         assert f"open /dev/{node}" in opened, opened
+        sysfs = machine.succeed("cat /run/vogix-test/sysfs")
+        assert "sys read-only" in sysfs and "vt parameters writable" in sysfs, sysfs
 
     def reapplied(action):
         confirms = count(journal("vogix-openrgb"), "confirmed #")

@@ -274,6 +274,10 @@ in
           RuntimeDirectory = "vogix/machine";
           ProtectSystem = "strict";
           ProtectHome = true;
+          # /sys read-only but for the vt parameters the console palette is
+          # written to (VU1b).
+          ProtectKernelTunables = true;
+          ReadWritePaths = [ "/sys/module/vt/parameters" ];
           PrivateNetwork = true;
           NoNewPrivileges = true;
           # No capability: the VT palette is written through files and ttys the
