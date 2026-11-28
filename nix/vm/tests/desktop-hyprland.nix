@@ -56,11 +56,19 @@
 { pkgs
 , home-manager
 , self
+  # A desktop.json font.size other than the shipped one (null: shipped), so
+  # the run checks the surfaces follow the type root.
+, fontSize ? null
 , ...
 }:
 
 let
   inherit (pkgs) lib;
+
+  # The type root the run's surfaces are sized from, and the one their sizes
+  # were tuned at (scale.js REF_BODY = the shipped font.size).
+  shippedFont = (import ../../modules/desktop/defaults.nix { }).font.size;
+  runFont = if fontSize == null then shippedFont else fontSize;
 
   # Hyprland 0.57 removed the hyprlang config provider and its IPC; the
   # `hyprlang` node runs only against an older Hyprland
@@ -253,7 +261,7 @@ let
               lock = null;
               screenOff = null;
             };
-          };
+          } // lib.optionalAttrs (fontSize != null) { font.size = fontSize; };
         };
         wayland.windowManager.hyprland = {
           enable = true;
@@ -273,7 +281,7 @@ let
   };
 in
 pkgs.testers.nixosTest {
-  name = "vogix-desktop-hyprland";
+  name = "vogix-desktop-hyprland" + lib.optionalString (fontSize != null) "-font-${toString fontSize}";
 
   nodes = {
     lua = node { dialect = "lua"; networkManager = true; };
@@ -289,6 +297,14 @@ pkgs.testers.nixosTest {
     import shlex
     import time
     from typing import Any, Callable
+
+    # A surface tuned at N px is N at the shipped type root and scales with
+    # the run's (Metrics.px); a layer's width is whole pixels.
+    RUN_FONT, SHIPPED_FONT = ${toString runFont}, ${toString shippedFont}
+
+    def tuned(px: float) -> Callable[[dict], bool]:
+        want = px * RUN_FONT / SHIPPED_FONT
+        return lambda s: abs(s["w"] - want) <= 1
 
     Rect = tuple[int, int, int, int]
     failures: list[str] = []
@@ -777,26 +793,26 @@ pkgs.testers.nixosTest {
         x, y, cw, ch = d.widget("left", "audio-out-picker")
         # The cell's body opens the device list (its glyph toggles mute).
         d.click(x + cw // 2, y + ch * 5 // 6)
-        panel = d.await_layer(lambda s: s["w"] == 380, 5, "audio-out panel")
+        panel = d.await_layer(tuned(380), 5, "audio-out panel")
         d.m.screenshot("panel-from-rail")
         assert panel["x"] == left + 8, f"panel x {panel['x']}: not beside the left rail ({left + 8})"
         low, high = top + 8, h - bottom - 8 - panel["h"]
         want = min(max(round(y + ch / 2 - panel["h"] / 2), low), high)
         assert abs(panel["y"] - want) <= 1, f"panel y {panel['y']}: not centred on the cell ({want})"
         d.run("vogix desktop panel --close")
-        d.await_no_layer(lambda s: s["w"] == 380, 5, "panel closed")
+        d.await_no_layer(tuned(380), 5, "panel closed")
         d.run("vogix desktop panel audio-out")
-        panel = d.await_layer(lambda s: s["w"] == 380, 5, "verb-opened panel")
+        panel = d.await_layer(tuned(380), 5, "verb-opened panel")
         assert panel["x"] + 380 == w - right - 8 and panel["y"] == top + 8, \
             f"verb-opened panel at {panel['x']},{panel['y']}"
         d.run("vogix desktop panel --close")
-        d.await_no_layer(lambda s: s["w"] == 380, 5, "panel closed")
+        d.await_no_layer(tuned(380), 5, "panel closed")
 
 
     def gate_notification_placement(d: Desktop) -> None:
         w, bars = d.width, d.bar_sizes()
         d.run("notify-send -a vogix-test -t 60000 Placement 'a card on the desktop'")
-        card = d.await_layer(lambda s: s["w"] == 440, 10, "notification column")
+        card = d.await_layer(tuned(440), 10, "notification column")
         d.m.screenshot("notification")
         assert card["y"] >= bars["top"] + 8, f"card top {card['y']} overlaps the top bar"
         assert card["x"] + 440 <= w - bars["right"] - 8, f"card right {card['x'] + 440} overlaps the right rail"
@@ -810,11 +826,11 @@ pkgs.testers.nixosTest {
         d.run("systemd-run --user --collect --unit=vogix-test-notify-action sh -c "
               "'notify-send -a vogix-test -t 60000 -A default=Open --wait Acting \"click the card\" "
               "> /tmp/vogix-notify-action.out'")
-        card = d.await_layer(lambda s: s["w"] == 440, 10, "the acting card")
+        card = d.await_layer(tuned(440), 10, "the acting card")
         d.click(card["x"] + 100, card["y"] + card["h"] - 30)
         d.poll("cat /tmp/vogix-notify-action.out", lambda o: o.strip() == "default", 5,
                "a click on the card body invokes its default action")
-        d.await_no_layer(lambda s: s["w"] == 440, 5, "the card closes after its action")
+        d.await_no_layer(tuned(440), 5, "the card closes after its action")
 
 
     def gate_notification_activation_token(d: Desktop) -> None:
@@ -831,7 +847,7 @@ pkgs.testers.nixosTest {
         d.run("systemd-run --user --collect --unit=vogix-test-notify-token sh -c "
               "'notify-send -a vogix-test -t 60000 -A default=Open --wait Token \"click the card\" "
               "> /tmp/vogix-notify-token.out'")
-        card = d.await_layer(lambda s: s["w"] == 440, 10, "the acting card")
+        card = d.await_layer(tuned(440), 10, "the acting card")
         d.click(card["x"] + 100, card["y"] + card["h"] - 30)
         d.poll("cat /tmp/vogix-notify-token.out", lambda o: o.strip() == "default", 5,
                "the click invoked the default action")
@@ -848,7 +864,7 @@ pkgs.testers.nixosTest {
         invoked_at, invoked_id = signal_id("ActionInvoked")
         assert token_at < invoked_at, "ActivationToken came after ActionInvoked"
         assert token_id == invoked_id, f"ActivationToken for {token_id}, ActionInvoked for {invoked_id}"
-        d.await_no_layer(lambda s: s["w"] == 440, 5, "the card closes after its action")
+        d.await_no_layer(tuned(440), 5, "the card closes after its action")
 
 
     def gate_tray_menu(d: Desktop) -> None:
