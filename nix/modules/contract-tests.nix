@@ -170,6 +170,27 @@ let
     (assertEq "yazi: the flavor is flavors/vogix.yazi/flavor.toml" "flavors/vogix.yazi/flavor.toml" ((apps.yazi or { }).themeFile or ""))
   ];
 
+  # ── Discord / Vencord (#48): `--<name>: <colour> !important;` lines in the theme css ──
+  vencordCss = colors: let r = render "vencord" colors; in if builtins.isString r then r else "";
+  cssVariable = css: name:
+    let row = lib.findFirst (l: lib.hasPrefix "--${name}:" (lib.trim l)) "" (lib.splitString "\n" css);
+    in lib.trim (lib.removeSuffix "!important;" (lib.removePrefix "--${name}:" (lib.trim row)));
+  vencordDark = vencordCss darkColors;
+  vencordTests = [
+    (assertEq "vencord: background-primary is background (night)" (hexAt 0) (cssVariable vencordDark "background-primary"))
+    (assertEq "vencord: background-primary is background (day)" (lightAt 0) (cssVariable (vencordCss lightColors) "background-primary"))
+    (assertEq "vencord: background-secondary is background_surface" (hexAt 1) (cssVariable vencordDark "background-secondary"))
+    (assertEq "vencord: text-normal is foreground_text" (hexAt 5) (cssVariable vencordDark "text-normal"))
+    (assertEq "vencord: text-link is link" (hexAt 13) (cssVariable vencordDark "text-link"))
+    (assertEq "vencord: brand-500 is active" (hexAt 12) (cssVariable vencordDark "brand-500"))
+    (check "vencord: the theme carries Vencord's @name header" (lib.hasInfix "@name vogix" vencordDark))
+    (assertEq "vencord: the theme is themes/vogix.theme.css" "themes/vogix.theme.css" ((apps.vencord or { }).configFile or ""))
+    (assertEq "vesktop: the same theme as Vencord" vencordDark (render "vesktop" darkColors))
+    (assertEq "vesktop: the theme is themes/vogix.theme.css" "themes/vogix.theme.css" ((apps.vesktop or { }).configFile or ""))
+    (assertEq "vencord: configDir names Vencord's capitalised directory" "Vencord" ((apps.vencord or { }).configDir or ""))
+    (check "vesktop: its own directory, not vencord's configDir" (!((apps.vesktop or { }) ? configDir)))
+  ];
+
   # ── tmux (#14): `set -g <option> "<style>"` lines in vogix.conf ──
   tmuxConf = colors: let r = render "tmux" colors; in if builtins.isString r then r else "";
   tmuxOption = conf: name:
@@ -346,6 +367,7 @@ let
     ++ helixTests
     ++ yaziTests
     ++ tmuxTests
+    ++ vencordTests
     ++ fishTests
     ++ starshipTests
     ++ fzfTests
@@ -353,7 +375,8 @@ let
     ++ dircolorsTests
     ++ reloadMethodTests
     ++ terminalPaletteTests
-    ++ mediaTests;
+    ++ mediaTests
+    ++ viewerTests;
 
   # ── Blender (#90) and Spicetify (#60) (AP10): the roles in each app's own format ──
   mediaRole = colors: name: colors.${name} or colors.${builtins.replaceStrings [ "_" ] [ "-" ] name};
@@ -372,6 +395,24 @@ let
           && lib.hasInfix "main = ${bare (mediaRole colors "background")}\n" (spicetifyIni colors)))
       (check "spicetify: text is foreground_text"
         (lib.hasInfix "text = ${bare (mediaRole colors "foreground_text")}\n" (spicetifyIni colors)))
+    ])
+    [ darkColors lightColors ];
+
+  # ── Viewers (AP8): zathura (#18), mpv (#46), feh (#73) carry the roles' colours ──
+  textOf = app: colors: let r = render app colors; in if builtins.isString r then r else "";
+  carries = app: colors: line: lib.hasInfix line (textOf app colors);
+  viewerTests = lib.concatMap
+    (colors: [
+      (check "zathura: default-bg is background"
+        (carries "zathura" colors "set default-bg \"${mediaRole colors "background"}\""))
+      (check "zathura: default-fg is foreground_text"
+        (carries "zathura" colors "set default-fg \"${mediaRole colors "foreground_text"}\""))
+      (check "mpv: osd-color is foreground_text"
+        (carries "mpv" colors "osd-color=\"${mediaRole colors "foreground_text"}\""))
+      (check "mpv: background-color is background"
+        (carries "mpv" colors "background-color=\"${mediaRole colors "background"}\""))
+      (check "feh: the feh theme's image-bg is background"
+        (carries "feh" colors "feh --image-bg ${mediaRole colors "background"}"))
     ])
     [ darkColors lightColors ];
 

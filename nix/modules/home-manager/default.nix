@@ -221,13 +221,16 @@ let
           else if cfg.machineConsole && appModule.reloadWritesVtPalette or false then { method = "none"; }
           else appModule.reloadMethod or null;
         dataDir = if appModule != null then appModule.dataDir or null else null;
+        # The app's directory under ~/.config: its name unless the module
+        # names another (Vencord's is capitalised)
+        configDirName = if appModule != null then appModule.configDir or app else app;
         # Full path to the config file symlink
         configPath =
           if dataDir != null
           then "${config.xdg.dataHome}/${dataDir}/${configFileName}"
-          else "${config.xdg.configHome}/${app}/${configFileName}";
+          else "${config.xdg.configHome}/${configDirName}/${configFileName}";
         themeFilePath =
-          if themeFileName != null then "${config.xdg.configHome}/${app}/${themeFileName}" else null;
+          if themeFileName != null then "${config.xdg.configHome}/${configDirName}/${themeFileName}" else null;
       in
       optionalString (appModule != null && reloadMethod != null) ''
         [apps."${app}"]
@@ -400,6 +403,8 @@ in
           power = { inherit (cfg.desktop.power) enable; };
           weather = { inherit (cfg.desktop.weather) enable location; };
           nightlight = { inherit (cfg.desktop.nightlight) temperature; };
+          # A store path, so the sandboxed `vogix desktop check` reads it (SENS1v).
+          sensors.manifest = if cfg.desktop.sensors.manifest == null then null else "${cfg.desktop.sensors.manifest}";
           # The window chrome Hyprland draws (CH1 tokens, the owner's override applied), for the shell (CH1b).
           chrome = { radius = acfg.decoration.rounding; gapInner = acfg.gaps.inner; gapOuter = acfg.gaps.outer; focusBorder = acfg.borderSize; };
           idle = { inherit (cfg.desktop.idle) screensaver dim lock screenOff suspend; };
@@ -705,7 +710,7 @@ in
             dataDir = if appModule != null then appModule.dataDir or null else null;
             configDir = if dataDir != null
               then "${config.xdg.dataHome}/${dataDir}"
-              else "${config.xdg.configHome}/${app}";
+              else "${config.xdg.configHome}/${if appModule != null then appModule.configDir or app else app}";
             stateDir = "${config.xdg.stateHome}/vogix/current-theme/${app}";
             # A multi-file app (baud) names every file it generates
             appFiles = if appModule != null then appModule.files or null else null;
@@ -752,6 +757,14 @@ in
         ) themedApps}
       '';
     }
+
+    # Discord through Vesktop (#48): with the user's programs.vesktop on,
+    # turn vogix's theme on. A plain list definition, not mkDefault: it joins
+    # the user's own enabledThemes instead of losing to them, and
+    # vogix.vesktop.enable = false turns it off.
+    (mkIf (lib.elem "vesktop" themedApps && config.programs.vesktop.enable) {
+      programs.vesktop.vencord.settings.enabledThemes = [ "vogix.theme.css" ];
+    })
 
     # GTK and Qt system-wide (#148). Home Manager owns gtk.css and
     # qt5ct.conf/qt6ct.conf; vogix owns only the files they import, so each
@@ -844,6 +857,37 @@ in
     (mkIf (lib.elem "tmux" themedApps && config.programs.tmux.enable) {
       programs.tmux.extraConfig = lib.mkBefore ''source-file -q "${config.xdg.configHome}/tmux/vogix.conf"'';
     })
+    # zathura and mpv (AP8): Home Manager owns zathurarc and mpv.conf; each
+    # includes vogix's file (zathura before the user's extraConfig; mpv through
+    # programs.mpv.includes, which Home Manager writes after the user's config,
+    # then the user's own values for vogix's four keys, so the user's keys win).
+    (mkIf (lib.elem "zathura" themedApps && config.programs.zathura.enable) {
+      programs.zathura.extraConfig = lib.mkBefore "include vogix";
+    })
+    (mkIf (lib.elem "mpv" themedApps && config.programs.mpv.enable) (
+      let
+        # The user's own values for vogix.conf's keys, in Home Manager's mpv.conf
+        # form (%length%value, a list as repeated keys), read back after vogix's.
+        userColors = lib.filterAttrs
+          (key: _: lib.elem key [ "osd-color" "osd-outline-color" "osd-back-color" "background-color" ])
+          config.programs.mpv.config;
+        mpvValue = value:
+          let rendered = if builtins.isBool value then (if value then "yes" else "no") else toString value;
+          in "%${toString (builtins.stringLength rendered)}%${rendered}";
+      in
+      {
+        programs.mpv.includes = [ "${config.xdg.configHome}/mpv/vogix.conf" ]
+          ++ lib.optional (userColors != { }) "${config.xdg.configHome}/mpv/user-colors.conf";
+        xdg.configFile."mpv/user-colors.conf" = mkIf (userColors != { }) {
+          text = lib.generators.toKeyValue
+            {
+              mkKeyValue = lib.generators.mkKeyValueDefault { mkValueString = mpvValue; } "=";
+              listsAsDuplicateKeys = true;
+            }
+            userColors;
+        };
+      }
+    ))
     (mkIf (lib.elem "gtk-3.0" themedApps || lib.elem "gtk-4.0" themedApps) {
       gtk = {
         # adw-gtk3's GTK3 stylesheet reads libadwaita's named colours

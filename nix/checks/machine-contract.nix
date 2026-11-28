@@ -271,6 +271,19 @@ let
     [ (grubFor { t = "yoga"; }) (grubFor { t = "desert"; }) ]
   && grubThemeText (grubFor { t = "yoga"; }) != grubThemeText (grubFor { t = "desert"; });
 
+  # mpv (AP8): vogix's include comes after the user's mpv.conf, so the user's own
+  # values for vogix's four keys come back in a second include after it. No such
+  # key set, no second include.
+  mpvFilesFor = mpv: (host { extra.home-manager.users.t.programs.mpv = { enable = true; } // mpv; }).config.home-manager.users.t.xdg.configFile;
+  mpvIncludes = files: builtins.filter (lib.hasPrefix "include=") (lib.splitString "\n" files."mpv/mpv.conf".text);
+  mpvOwn = mpvFilesFor { config = { osd-color = "#ff0000"; background-color = [ "#000000" "#111111" ]; volume = 50; }; };
+  mpvPlain = mpvFilesFor { config.volume = 50; };
+  mpvUserKeysWin =
+    mpvIncludes mpvOwn == [ "include=/home/t/.config/mpv/vogix.conf" "include=/home/t/.config/mpv/user-colors.conf" ]
+    && (mpvOwn."mpv/user-colors.conf".text or "") == "background-color=%7%#000000\nbackground-color=%7%#111111\nosd-color=%7%#ff0000\n"
+    && mpvIncludes mpvPlain == [ "include=/home/t/.config/mpv/vogix.conf" ]
+    && !(mpvPlain ? "mpv/user-colors.conf");
+
   # maxProtocol and the server port reach machine.json.
   tuned = readJson (host {
     extra = {
@@ -381,6 +394,7 @@ let
     assert splashOwned || throw "vogix.plymouth does not make plymouth's theme the vogix package painted from the machine owner's palette";
     assert grubOwned || throw "a host that boots GRUB does not get a GRUB theme painted from the machine owner's palette";
     assert grubOff || throw "vogix themes GRUB on a host that did not turn vogix.grub on";
+    assert mpvUserKeysWin || throw "a user's own mpv osd and background colours do not come back in a second include after vogix's";
     assert endpointFollows || throw "vogix.openrgb.client.maxProtocol or the OpenRGB server port does not reach machine.json";
     assert unitsFollowDevices || throw "the machine owner units do not exist exactly when they have something to own";
     assert vtPaletteOwned || throw "a user's console app writes the VT palette vogix-machine owns, or cannot where vogix-machine does not own it";

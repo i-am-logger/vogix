@@ -11,6 +11,7 @@ mod input;
 mod machine;
 mod reload;
 mod scheme;
+mod sensors;
 mod shader;
 mod state;
 mod symlink;

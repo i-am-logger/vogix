@@ -30,6 +30,7 @@ Singleton {
         property LockSettings lock: LockSettings {}
         property MeterSettings meters: MeterSettings {}
         property NightlightSettings nightlight: NightlightSettings {}
+        property SensorsSettings sensors: SensorsSettings {}
         property NotificationSettings notifications: NotificationSettings {}
         property OsdSettings osd: OsdSettings {}
         property var plugins: []

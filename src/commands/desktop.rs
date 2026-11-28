@@ -214,8 +214,10 @@ fn check(config: Option<&str>) -> Result<()> {
     .and_then(|s| serde_json::from_str::<Value>(&s).ok())
     .and_then(|t| t.get("semantic").cloned());
 
-    let report = validate(&doc, semantic.as_ref());
+    let mut report = validate(&doc, semantic.as_ref());
+    let sensors = check_sensors(&doc, &mut report.errors)?;
     if report.errors.is_empty() {
+        println!("{sensors}");
         println!(
             "desktop.json OK — {} surfaces, {} tokens, {} bar widgets, {} custom cells, {} menu commands, every slot {}",
             report.surfaces,
@@ -238,6 +240,60 @@ fn check(config: Option<&str>) -> Result<()> {
             "desktop.json failed validation with {} error(s)",
             report.errors.len()
         )))
+    }
+}
+
+/// The sensors manifest desktop.json names (SENS1v), read and typed: its
+/// errors join the check's, and with no option set it says so rather than
+/// guessing a path. Returns the line the check prints.
+fn check_sensors(doc: &Value, errors: &mut Vec<String>) -> Result<String> {
+    let path = match crate::sensors::manifest_path(doc) {
+        Ok(path) => path,
+        Err(VogixError::SensorsNotConfigured) => {
+            return Ok(format!(
+                "sensors: {}; sensor cells stay hidden",
+                VogixError::SensorsNotConfigured
+            ));
+        }
+        Err(other) => return Err(other),
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(source) => {
+            errors.push(
+                VogixError::SensorsManifestRead {
+                    path: path.to_owned(),
+                    source,
+                }
+                .to_string(),
+            );
+            return Ok(String::new());
+        }
+    };
+    match crate::sensors::parse(path, &text) {
+        Ok(manifest) => {
+            let parts: Vec<String> = manifest
+                .parts
+                .iter()
+                .map(|part| {
+                    format!(
+                        "{:?} {} ({})",
+                        part.kind,
+                        part.hwmon.name(),
+                        part.sensors.len()
+                    )
+                })
+                .collect();
+            Ok(format!(
+                "sensors manifest {} OK — {}",
+                path.display(),
+                parts.join(", ")
+            ))
+        }
+        Err(error) => {
+            errors.push(error.to_string());
+            Ok(String::new())
+        }
     }
 }
 

@@ -1423,5 +1423,8 @@
     "gapInner": 10,
     "gapOuter": 10,
     "focusBorder": 3
+  },
+  "sensors": {
+    "manifest": null
   }
 }

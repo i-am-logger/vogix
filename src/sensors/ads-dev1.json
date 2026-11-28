@@ -1,0 +1,135 @@
+{
+  "parts": [
+    {
+      "hwmon": "amdgpu",
+      "kind": "graphics",
+      "limits": {},
+      "sensors": [
+        {
+          "channel": "temp1",
+          "label": "edge",
+          "quantity": "temperature"
+        },
+        {
+          "channel": "temp2",
+          "label": "junction",
+          "quantity": "temperature"
+        },
+        {
+          "channel": "temp3",
+          "label": "mem",
+          "quantity": "temperature"
+        },
+        {
+          "channel": "power1",
+          "label": "PPT",
+          "quantity": "power"
+        }
+      ]
+    },
+    {
+      "hwmon": "corsairpsu",
+      "kind": "power-supply",
+      "limits": {
+        "ratedPowerWatts": 1200
+      },
+      "sensors": [
+        {
+          "channel": "temp1",
+          "label": "vrm temp",
+          "quantity": "temperature"
+        },
+        {
+          "channel": "temp2",
+          "label": "case temp",
+          "quantity": "temperature"
+        },
+        {
+          "channel": "power1",
+          "label": "power total",
+          "quantity": "power"
+        },
+        {
+          "channel": "power2",
+          "label": "power +12v",
+          "quantity": "power"
+        },
+        {
+          "channel": "power3",
+          "label": "power +5v",
+          "quantity": "power"
+        },
+        {
+          "channel": "power4",
+          "label": "power +3.3v",
+          "quantity": "power"
+        },
+        {
+          "channel": "in0",
+          "label": "v_in",
+          "quantity": "voltage"
+        },
+        {
+          "channel": "in1",
+          "label": "v_out +12v",
+          "quantity": "voltage"
+        },
+        {
+          "channel": "in2",
+          "label": "v_out +5v",
+          "quantity": "voltage"
+        },
+        {
+          "channel": "in3",
+          "label": "v_out +3.3v",
+          "quantity": "voltage"
+        },
+        {
+          "channel": "curr2",
+          "label": "curr +12v",
+          "quantity": "current"
+        },
+        {
+          "channel": "curr3",
+          "label": "curr +5v",
+          "quantity": "current"
+        },
+        {
+          "channel": "curr4",
+          "label": "curr +3.3v",
+          "quantity": "current"
+        },
+        {
+          "channel": "fan1",
+          "label": "psu fan",
+          "quantity": "fan"
+        }
+      ]
+    },
+    {
+      "hwmon": "k10temp",
+      "kind": "processor",
+      "limits": {},
+      "sensors": [
+        {
+          "channel": "temp1",
+          "label": "Tctl",
+          "quantity": "temperature"
+        }
+      ]
+    },
+    {
+      "hwmon": "nvme",
+      "kind": "storage",
+      "limits": {},
+      "sensors": [
+        {
+          "channel": "temp1",
+          "label": "Composite",
+          "quantity": "temperature"
+        }
+      ]
+    }
+  ],
+  "schema": 1
+}

@@ -16,6 +16,7 @@ SpectrumSettings 1.0 SpectrumSettings.qml
 VuSettings 1.0 VuSettings.qml
 MeterSettings 1.0 MeterSettings.qml
 NightlightSettings 1.0 NightlightSettings.qml
+SensorsSettings 1.0 SensorsSettings.qml
 NotificationSettings 1.0 NotificationSettings.qml
 OsdSettings 1.0 OsdSettings.qml
 ToggleSettings 1.0 ToggleSettings.qml
