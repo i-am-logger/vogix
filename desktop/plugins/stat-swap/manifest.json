@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-swap",
+  "name": "Stat swap",
+  "version": "1.0.0",
+  "description": "Swap-in-use cell; hidden on hosts with no swap at all.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatSwap.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat swap",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

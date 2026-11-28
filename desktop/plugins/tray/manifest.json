@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.tray",
+  "name": "Tray",
+  "version": "1.0.0",
+  "description": "The status-notifier tray: one icon per item; left click activates, middle click secondary-activates, right click toggles the item's own menu (activates an item that has none).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "TrayWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Tray",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

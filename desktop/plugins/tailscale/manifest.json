@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.tailscale",
+  "name": "Tailscale",
+  "version": "1.0.0",
+  "description": "The TS cell: peers online/total and how long the current tailnet connection has lasted (\\\"4/7 12D\\\"; \\\"≥\\\" marks a connection the shell found already up, so its true start is earlier).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "TailscaleWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Tailscale",
+    "category": "network",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "tailscale"
+  ],
+  "keepLoaded": false
+}

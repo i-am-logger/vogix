@@ -21,8 +21,8 @@ import "lib/mounts.js" as Mounts
 Singleton {
     id: root
 
-    readonly property int histLen: (Config.doc.meters ?? {}).history ?? 64
-    readonly property int sampleMs: (Config.doc.meters ?? {}).sampleMs ?? 100
+    readonly property int histLen: Config.meters.history || 64
+    readonly property int sampleMs: Config.meters.sampleMs || 100
 
     // A busy counter is a near-instantaneous reading: at idle, amdgpu's
     // gpu_busy_percent swings between single digits and 100 from one read
@@ -216,6 +216,17 @@ Singleton {
 
     property real cpu: 0        // 0..1
     property real memory: 0     // 0..1
+    // Where memory and swap are read from. desktop-smoke's screenshot run
+    // points it at a fixed file, so its memory shots don't follow the build
+    // machine (P1b3); a change starts the history again.
+    property string meminfoPath: "/proc/meminfo"
+    // Where uptime is read from; the screenshot run pins it the same way.
+    property string uptimePath: "/proc/uptime"
+    onUptimePathChanged: uptimeFile.reload()
+    onMeminfoPathChanged: {
+        root.memoryHistory = [];
+        memFile.reload();
+    }
     property real swap: 0       // 0..1
     property bool hasSwap: false
     property bool hasTemp: false
@@ -251,7 +262,7 @@ Singleton {
     // names them: absolute mount points, measured by df, plus the literal
     // "swap", which answers from the meminfo figures sampled above rather
     // than probing the same numbers a second way.
-    readonly property list<string> gaugePoints: (Config.doc.meters ?? {}).mounts ?? ["/"]
+    readonly property list<string> gaugePoints: Config.meters.mounts
 
     // The df targets. "/" is always among them — `disk` derives from it
     // whether or not the config asks for a root gauge.
@@ -362,6 +373,7 @@ Singleton {
 
     // The fast tick — cpu/net at meters.sampleMs (default 10 Hz), so the
     // readouts move like instruments, not like a status page.
+    // Timer (poll): the cpu and network counters (/proc/stat, /proc/net/dev), read at meters.sampleMs
     Timer {
         interval: root.sampleMs
         running: root.cpuWanted || root.netWanted
@@ -381,6 +393,7 @@ Singleton {
     // sysfs GPU sources sample here — 1 Hz is their natural rate (memory's
     // three-digit percentage does not move faster), and nvidia-smi streams
     // at the same period.
+    // Timer (poll): the 1 Hz history samples and the 1 Hz sources (meminfo, diskstats, GPU sysfs)
     Timer {
         interval: 1000
         running: root.cpuWanted || root.memoryWanted || root.netWanted
@@ -405,12 +418,14 @@ Singleton {
 
     // Uptime is read once a minute, just after the minute turns over: the
     // cell shows whole minutes, so a faster read changes nothing on screen.
+    // Timer (timeout): the next whole minute of uptime (the cell shows whole minutes)
     Timer {
         id: uptimeTick
         repeat: false
         onTriggered: uptimeFile.reload()
     }
 
+    // Timer (poll): the hwmon temperature and fan sensors, every 3 s
     Timer {
         interval: 3000
         running: (root.tempWanted && root.tempPath !== "") || (root.fansWanted && root.fans.length > 0)
@@ -425,6 +440,7 @@ Singleton {
         }
     }
 
+    // Timer (poll): mount usage (df), every 30 s
     Timer {
         interval: 30000
         running: root.mountsWanted
@@ -459,7 +475,7 @@ Singleton {
 
     FileView {
         id: memFile
-        path: "/proc/meminfo"
+        path: root.meminfoPath
         watchChanges: false
         preload: true
         onLoaded: {
@@ -542,7 +558,7 @@ Singleton {
 
     FileView {
         id: uptimeFile
-        path: "/proc/uptime"
+        path: root.uptimePath
         watchChanges: false
         preload: true
         onLoaded: {

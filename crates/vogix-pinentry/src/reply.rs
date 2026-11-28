@@ -29,6 +29,14 @@ pub enum WireError {
     Syntax,
     /// A line past 1000 bytes (`GPG_ERR_ASS_LINE_TOO_LONG`, 263).
     LineTooLong,
+    /// A PIN longer than the page holds (`GPG_ERR_ASS_TOO_MUCH_DATA`, 273): the
+    /// agent asks again with "PIN too long" (gnupg `agent/call-pinentry.c:1586-1588`).
+    TooMuchData,
+    /// The agent interrupted the question (`GPG_ERR_FULLY_CANCELED`, 198), as
+    /// upstream answers its SIGINT (pinentry `tty/pinentry-tty.c:386-391`).
+    FullyCanceled,
+    /// No front end can ask (`GPG_ERR_NO_PIN_ENTRY`, 85).
+    NoPinEntry,
 }
 
 impl WireError {
@@ -43,6 +51,9 @@ impl WireError {
             Self::UnknownCommand => "536871187",
             Self::Syntax => "536871188",
             Self::LineTooLong => "536871175",
+            Self::TooMuchData => "83886353",
+            Self::FullyCanceled => "83886278",
+            Self::NoPinEntry => "83886165",
         }
     }
 
@@ -58,6 +69,9 @@ impl WireError {
             Self::UnknownCommand => "Unknown IPC command <User defined source 1>",
             Self::Syntax => "IPC syntax error <User defined source 1>",
             Self::LineTooLong => "Line passed to IPC too long <User defined source 1>",
+            Self::TooMuchData => "Too much data for IPC layer <Pinentry>",
+            Self::FullyCanceled => "Operation fully cancelled <Pinentry>",
+            Self::NoPinEntry => "No pinentry <Pinentry>",
         }
     }
 

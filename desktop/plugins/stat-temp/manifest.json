@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-temp",
+  "name": "Stat temp",
+  "version": "1.0.0",
+  "description": "CPU temperature cell; absent entirely on boards with no usable hwmon sensor (SysStat.hasTemp degrade).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatTemp.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat temp",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

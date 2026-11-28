@@ -32,13 +32,10 @@ rustPlatform.buildRustPackage {
       ../../templates
       # Every example in it is parsed by a CLI test.
       ../../docs/cli.md
-      # The shell sources the desktop and CLI tests pin: the widget
-      # registry and the components it names, the section, the panels
-      # service, the registry service and shell.qml
-      ../../desktop/Bar/widgets
+      # The shell sources the desktop and CLI tests pin: the section,
+      # the panels service and shell.qml
       ../../desktop/Bar/Section.qml
       ../../desktop/Services/Panels.qml
-      ../../desktop/Services/WidgetRegistry.qml
       ../../desktop/shell.qml
       # The default desktop.json the home-manager module renders, pinned
       ../../nix/modules/desktop/desktop-json.pin.json

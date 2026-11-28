@@ -39,6 +39,12 @@ const ACCEPTED_OPTIONS: &[&[u8]] = &[
 /// (a status, the PIN, OK), GETINFO's two, so this never fills.
 const EFFECTS: usize = 4;
 
+/// How much of SETDESC the dialog holds; a longer one is cut visibly.
+const DESCRIPTION_LIMIT: usize = 512;
+
+/// How much of OPTION display the machine keeps.
+const DISPLAY_LIMIT: usize = 128;
+
 /// This process's id, which the greeting and GETINFO report.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ProcessId(u32);
@@ -121,6 +127,12 @@ pub enum Answer {
     Confirmed,
     /// The confirm's `NotOk` button was pressed.
     NotConfirmed,
+    /// The PIN was longer than the page holds; refused, never cut.
+    TooLong,
+    /// The agent interrupted the question (its SIGINT).
+    Interrupted,
+    /// No front end can ask: none for this mode, or the terminal was refused.
+    Unavailable,
 }
 
 /// One input to the machine.
@@ -181,7 +193,7 @@ impl Effects {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Dialog {
     /// SETDESC: what is asking, and why.
-    description: Text<512>,
+    description: Text<DESCRIPTION_LIMIT>,
     /// SETPROMPT.
     prompt: Text<64>,
     /// SETTITLE.
@@ -209,7 +221,7 @@ pub struct Dialog {
 impl Dialog {
     /// What is asking, and why.
     #[must_use]
-    pub const fn description(&self) -> &Text<512> {
+    pub const fn description(&self) -> &Text<DESCRIPTION_LIMIT> {
         &self.description
     }
 
@@ -264,7 +276,7 @@ struct Options {
     /// ttytype.
     tty_type: Text<64>,
     /// display.
-    display: Text<128>,
+    display: Text<DISPLAY_LIMIT>,
 }
 
 /// Whether the connection is still open.
@@ -445,6 +457,15 @@ impl Machine {
         self.dialog.error = Text::EMPTY;
         match (question, answer) {
             (Question::None, _) => {}
+            (Question::Pin | Question::Confirm(_), Answer::Unavailable) => {
+                self.reply(Reply::Error(WireError::NoPinEntry));
+            }
+            (Question::Pin | Question::Confirm(_), Answer::Interrupted) => {
+                self.reply(Reply::Error(WireError::FullyCanceled));
+            }
+            (Question::Pin | Question::Confirm(Buttons::Two), Answer::TooLong) => {
+                self.reply(Reply::Error(WireError::TooMuchData));
+            }
             (Question::Pin, Answer::Entered | Answer::Confirmed) => {
                 if self.dialog.repeat == Repeat::Twice {
                     self.reply(Reply::Status(Status::PinRepeated));
@@ -509,6 +530,13 @@ impl Machine {
     #[must_use]
     pub const fn tty_name(&self) -> &Text<256> {
         &self.options.tty_name
+    }
+
+    /// The display gpg-agent gave, for the mode rule: with one, a front end
+    /// that draws is asked for, and this build has none yet.
+    #[must_use]
+    pub const fn display(&self) -> &Text<DISPLAY_LIMIT> {
+        &self.options.display
     }
 
     /// The tty name, tty type and display gpg-agent gave, for GETINFO ttyinfo.

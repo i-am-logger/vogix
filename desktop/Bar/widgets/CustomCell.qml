@@ -14,13 +14,12 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     // Injected by Section after load: "custom/<name>".
     property string widgetName: ""
 
     readonly property bool vertical: axis?.vertical ?? false
     readonly property string cellName: widgetName.startsWith("custom/") ? widgetName.slice(7) : ""
-    readonly property var def: (Config.doc.custom ?? {})[cellName] ?? ({})
+    readonly property var def: Config.custom[cellName] ?? ({})
     readonly property var runner: Custom.runner(cellName)
     readonly property bool failed: (runner?.failure ?? "") !== ""
     readonly property string level: failed ? "danger" : (runner?.level ?? "normal")

@@ -10,8 +10,8 @@ import qs.Vogix
 ColumnLayout {
     id: root
 
-    readonly property var sink: Audio.sink?.audio ?? null
-    readonly property var source: Pipewire.defaultAudioSource?.audio ?? null
+    readonly property PwNodeAudio sink: Audio.sink?.audio ?? null
+    readonly property PwNodeAudio source: Pipewire.defaultAudioSource?.audio ?? null
 
     spacing: Metrics.px(10)
 

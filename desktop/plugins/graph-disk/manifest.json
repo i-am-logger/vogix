@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.graph-disk",
+  "name": "Graph disk",
+  "version": "1.0.0",
+  "description": "Disk THROUGHPUT history (usage sits in the DISK stat cell — it barely moves; I/O is the live instrument).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "GraphDisk.qml"
+  },
+  "barWidget": {
+    "displayName": "Graph disk",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

@@ -162,6 +162,17 @@ _:
 
 See [docs/app-module-template.nix](app-module-template.nix) for a complete application module template.
 
+### GTK and Qt
+
+vogix writes `gtk-3.0/vogix.css` and `gtk-4.0/vogix.css`. Each version's `gtk.css` imports the theme's stylesheet
+(adw-gtk3) and then `vogix.css`; Home Manager writes that `gtk.css` when its gtk module and the version's sub-module
+are on, and vogix writes it otherwise. Qt apps get the palette through qt5ct/qt6ct (`vogix-colors.conf`).
+
+**Stylix:** don't combine Stylix's GTK target with vogix. Stylix sets both `gtk.css` files itself, with a `source`
+that replaces Home Manager's text, so vogix's import is dropped. The only sign is Stylix's warning that
+`gtk.gtk3.extraCss` and `gtk.gtk4.extraCss` have no effect (stylix `modules/gtk/hm.nix`). To keep vogix's GTK
+colours, set `stylix.targets.gtk.enable = false`.
+
 ### Browsers
 
 Browsers have no module of their own. They take their colours from the GTK theme (the gtk-3.0 module):

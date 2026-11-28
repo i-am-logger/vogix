@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.media",
+  "name": "Media",
+  "version": "1.0.0",
+  "description": "The MEDIA cell: transport for the active Mpris player — previous, play/pause, next — and no track text.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "MediaWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Media",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [
+    "mpris"
+  ],
+  "keepLoaded": false
+}

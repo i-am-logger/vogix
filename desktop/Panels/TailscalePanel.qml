@@ -12,7 +12,6 @@ import qs.Vogix
 ColumnLayout {
     id: root
 
-    Component.onCompleted: Tailscale.refresh()
 
     spacing: Metrics.px(10)
 

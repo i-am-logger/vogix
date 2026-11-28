@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-net",
+  "name": "Stat net",
+  "version": "1.0.0",
+  "description": "Network throughput cell: ▲upload ▼download, humanized, widths reserved so rate flapping never reflows the bar.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatNet.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat net",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [],
+  "keepLoaded": false
+}

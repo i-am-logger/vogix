@@ -9,8 +9,8 @@ import Quickshell.Services.Pipewire
 Singleton {
     id: root
 
-    readonly property var sink: Pipewire.defaultAudioSink
-    readonly property var source: Pipewire.defaultAudioSource
+    readonly property PwNode sink: Pipewire.defaultAudioSink
+    readonly property PwNode source: Pipewire.defaultAudioSource
     property bool primed: false
 
     // The devices pipewire will accept as a default. `type` and the name

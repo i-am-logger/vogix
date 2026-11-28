@@ -52,7 +52,7 @@ Singleton {
         return root.micActive ? "on" : "off";
     }
 
-    readonly property real floorDb: ((Config.doc.meters ?? {}).vu ?? {}).floorDb ?? -40
+    readonly property real floorDb: Config.meters.vu.floorDb
 
     // Public state, 0..1 in the dB window, quantized. The output is
     // STEREO (L/R per channel); outLevel/outCap are the max of the two
@@ -179,6 +179,7 @@ Singleton {
         onPeakChanged: root._heard(2, root._norm(peak))
     }
 
+    // Timer (frame): the meters' 30 fps ballistics while audio plays, until they settle
     Timer {
         // The 30 fps ballistics tick (NOT a FrameAnimation: that fires at
         // the display's full refresh rate — 160 Hz here — and the decay

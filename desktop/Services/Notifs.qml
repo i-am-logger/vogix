@@ -24,7 +24,7 @@ Singleton {
     property bool dnd: false
     property int nextKey: 1
 
-    readonly property var conf: Config.doc.notifications ?? ({})
+    readonly property NotificationSettings conf: Config.notifications
     readonly property bool enabled: conf.enable ?? true
 
     function ruleFor(appName) {
@@ -64,7 +64,7 @@ Singleton {
                 // this shell inherits); spec -1 = server default.
                 timeout: critical ? 0
                     : (rule.timeout ?? (n.expireTimeout > 0 ? n.expireTimeout
-                        : (n.expireTimeout === 0 ? 0 : (root.conf.defaultTimeout ?? 5000)))),
+                        : (n.expireTimeout === 0 ? 0 : (root.conf.defaultTimeout || 5000)))),
                 at: Date.now(),
                 live: true,
                 // Plain copies: the live NotificationAction objects stay on

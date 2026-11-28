@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.battery",
+  "name": "Battery",
+  "version": "1.0.0",
+  "description": "Battery percent + charge state (hidden on desktops); click opens the power panel.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BatteryWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Battery",
+    "category": "power",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "upower"
+  ],
+  "keepLoaded": false
+}

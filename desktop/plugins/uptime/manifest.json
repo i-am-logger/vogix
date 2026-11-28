@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.uptime",
+  "name": "Uptime",
+  "version": "1.0.0",
+  "description": "System uptime cell — how long the machine has been up, in the HUD's terse form (2D4H / 6H56M / 12M).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "UptimeWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Uptime",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

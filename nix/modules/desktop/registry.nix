@@ -1,33 +1,42 @@
-# The bar widget registry the shell renders from, read as data: the names a
-# layout may place and which bar orientation each renders on. Two sources
-# while widgets move into plugins (V2 §2): the first-party plugins'
-# manifests (plugins.nix; each placed by its short layout name) and the
-# legacy table desktop/Bar/widgets/registry.json for the widgets not moved
-# yet. The shell's Section, these options and `vogix desktop check` read
-# the same facts.
+# The bar widget names a layout may place, and which bar orientation each
+# renders on, read from the first-party plugins' manifests (plugins.nix). A
+# plugin is placed by its short layout name, or by each of its variants'
+# names when it declares variants (`barWidget.variants`; its bare name is not
+# placeable then). The shell's PluginRegistry, these options and `vogix
+# desktop check` read the same manifests, through desktop.json.
 let
-  inherit (builtins) all attrNames elem fromJSON readFile filter listToAttrs mapAttrs;
-  legacy = (fromJSON (readFile ../../../desktop/Bar/widgets/registry.json)).widgets;
+  inherit (builtins) all attrNames concatMap elem filter length listToAttrs map match;
   plugins = import ./plugins.nix;
-  fromPlugins = mapAttrs (_: m: { plugin = m.id; } // (if m.barWidget ? orientation then { inherit (m.barWidget) orientation; } else { })) plugins.bar;
-  widgets = legacy // fromPlugins;
+  # Layout name → { plugin, orientation?, variant? }.
+  entry = m: name: extra: {
+    inherit name;
+    value = { plugin = m.id; } // (if m.barWidget ? orientation then { inherit (m.barWidget) orientation; } else { }) // extra;
+  };
+  widgets = listToAttrs (concatMap
+    (m:
+      if m.barWidget ? variants
+      then map (v: entry m v { variant = v; }) (attrNames m.barWidget.variants)
+      else [ (entry m m.layout { }) ])
+    (map (layout: plugins.bar.${layout}) (attrNames plugins.bar)));
   names = attrNames widgets;
+  # Every placeable name, repeats kept: a variant name may not repeat another
+  # plugin's layout or variant name (listToAttrs would keep only one).
+  allNames = concatMap (m: if m.barWidget ? variants then attrNames m.barWidget.variants else [ m.layout ])
+    (map (layout: plugins.bar.${layout}) (attrNames plugins.bar));
+  repeated = filter (n: length (filter (x: x == n) allNames) > 1) names;
   orientations = [ "horizontal" "vertical" ];
-  # The one bar orientation a widget renders on; null, it renders on both.
   orientationOf = n: widgets.${n}.orientation or null;
-  # A short name never contains a dot, so it can never be taken for a
-  # plugin id (`vogix.<name>`, or a third-party id).
-  dotted = filter (n: builtins.match ".*\\..*" n != null) names;
-  clashes = filter (n: legacy ? ${n}) (attrNames fromPlugins);
+  # A layout name never contains a dot, so it can never be taken for a plugin id.
+  dotted = filter (n: match ".*\\..*" n != null) names;
 in
 assert all (n: orientationOf n == null || elem (orientationOf n) orientations) names
-  || throw "desktop/Bar/widgets/registry.json: an orientation is neither \"horizontal\" nor \"vertical\"";
-assert clashes == [ ] || throw "a plugin's layout name is also in desktop/Bar/widgets/registry.json: ${toString clashes}";
+  || throw "desktop/plugins: a barWidget.orientation is neither \"horizontal\" nor \"vertical\"";
+assert repeated == [ ] || throw "desktop/plugins: a layout or variant name is used twice: ${toString repeated}";
 assert dotted == [ ] || throw "a bar layout name holds a '.', so it could be read as a plugin id: ${toString dotted}";
 {
   inherit widgets names;
-  # The names a bar of each orientation may place: every widget the
-  # registry does not confine to the other one.
+  # The names a bar of each orientation may place: every widget not confined
+  # to the other one.
   placeable = listToAttrs (map
     (o: {
       name = o;

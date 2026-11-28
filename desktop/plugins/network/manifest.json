@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.network",
+  "name": "Network",
+  "version": "1.0.0",
+  "description": "Primary network state: ethernet/wifi icon, muted when disconnected, a warning-colored network-off glyph when the shell has no NetworkManager backend (so an unknown state never reads as \\\"disconnected\\\"); click opens the network panel.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "NetworkWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Network",
+    "category": "network",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "networkmanager"
+  ],
+  "keepLoaded": false
+}

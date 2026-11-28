@@ -37,7 +37,7 @@ Singleton {
     property var fileRows: []
     property string calcResult: ""
 
-    readonly property var config: Config.doc.launcher ?? ({})
+    readonly property LauncherSettings config: Config.launcher
 
     function modeEnabled(m: string): bool {
         return ((config.modes ?? {})[m] ?? {}).enable ?? true;
@@ -315,6 +315,7 @@ Singleton {
 
     // ---- plumbing -----------------------------------------------------
 
+    // Timer (debounce): one search per 150 ms pause in typing
     Timer {
         id: debounce
         interval: 150

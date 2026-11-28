@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.tailscale-glyph",
+  "name": "Tailscale glyph",
+  "version": "1.0.0",
+  "description": "Tailnet link glyph for the status column: success-colored while connected, warning while connecting or offline, muted while stopped, logged out or without its daemon; absent on hosts without tailscale.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "TailscaleGlyph.qml"
+  },
+  "barWidget": {
+    "displayName": "Tailscale glyph",
+    "category": "network",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "tailscale"
+  ],
+  "keepLoaded": false
+}

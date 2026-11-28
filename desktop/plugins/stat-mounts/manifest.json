@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-mounts",
+  "name": "Stat mounts",
+  "version": "1.0.0",
+  "description": "The capacity row: one break-title cell per gauge meters.mounts names, so /nix, /persist and swap read as the same instrument as MEM and CPU rather than as a second kind of thing.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatMounts.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat mounts",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

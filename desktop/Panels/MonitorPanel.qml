@@ -9,7 +9,6 @@ import qs.Services
 import qs.Vogix
 
 ColumnLayout {
-    Component.onCompleted: Brightness.refresh()
 
     spacing: Metrics.px(10)
 

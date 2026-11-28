@@ -13,7 +13,12 @@
 # - imports vogix.css exactly once: two owners merge their lines into one
 #   file, so the import shows twice;
 # - imports it after any theme stylesheet Home Manager imports, so the
-#   theme's colours never override vogix's.
+#   theme's colours never override vogix's;
+# - imports a theme stylesheet before it, unless Home Manager's GTK3
+#   settings.ini already names the theme: a plain GTK3 or GTK4 app keeps
+#   GTK's built-in colours under vogix.css alone, and takes vogix's only
+#   through adw-gtk3's stylesheet (AP2/AP2b render checks, research/AP2.md in
+#   the logger workspace).
 { pkgs
 , home-manager
 , self
@@ -80,10 +85,15 @@ let
       themeFirst = !(lib.hasInfix themeStylesheetMarker text)
         || lib.hasInfix themeStylesheetMarker beforeVogix;
       where = "${caseName}: ${directory}/gtk.css";
+      # GTK3 under Home Manager's gtk module gets the theme from settings.ini
+      # (gtk-theme-name); every other gtk.css must import it itself.
+      needsThemeImport = directory == "gtk-4.0" || !(config.gtk.enable && config.gtk.gtk3.enable);
     in
     if !present then [ "${where} has no owner, so vogix.css is never read" ]
     else lib.optional (imports != 1) "${where} imports vogix.css ${toString imports} times, not once:\n${text}"
-      ++ lib.optional (imports == 1 && !themeFirst) "${where} imports a theme stylesheet after vogix.css:\n${text}";
+      ++ lib.optional (imports == 1 && !themeFirst) "${where} imports a theme stylesheet after vogix.css:\n${text}"
+      ++ lib.optional (imports == 1 && needsThemeImport && !(lib.hasInfix themeStylesheetMarker beforeVogix))
+      "${where} imports no theme stylesheet before vogix.css, so a plain GTK app keeps GTK's own colours:\n${text}";
 
   cases = lib.concatLists (lib.mapAttrsToList
     (settingsName: gtkSettings: lib.mapAttrsToList

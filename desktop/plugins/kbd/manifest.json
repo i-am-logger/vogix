@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.kbd",
+  "name": "Kbd",
+  "version": "1.0.0",
+  "description": "The LANG cell: every configured layout, the active one — by the index Hyprland reports — lit bright and bold, the rest dim.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "KbdWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Kbd",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

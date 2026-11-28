@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.cpu",
+  "name": "Cpu",
+  "version": "1.0.0",
+  "description": "CPU load gauge, urgent when pinned.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "CpuWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Cpu",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

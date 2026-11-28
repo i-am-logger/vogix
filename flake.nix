@@ -69,7 +69,7 @@
       # Every vogix-licensed (CC BY-NC-SA 4.0) package a pkgs instantiation
       # may evaluate — ONE list, used by every allowUnfreePredicate here and
       # mirrored by consumers (mynixos my.system.allowedUnfreePackages).
-      unfreePackageNames = [ "vogix" "vogix-desktop-qml" "vogix-sddm-theme" "vogix-plymouth" ];
+      unfreePackageNames = [ "vogix" "vogix-pinentry" "vogix-desktop-qml" "vogix-sddm-theme" "vogix-plymouth" ];
     in
     {
       # NixOS module (console colors, security wrappers, hardware)
@@ -99,6 +99,8 @@
           # is why this replaced the devenv/crate2nix build (crate2nix's per-crate
           # vendor could not find a workspace root for the inherited version).
           vogix-unwrapped = pkgs.callPackage ./nix/packages/vogix.nix { };
+          # The pinentry crate, from the same source and vendored dependencies.
+          vogix-pinentry = pkgs.callPackage ./nix/packages/vogix-pinentry.nix { inherit vogix-unwrapped; };
           # Wrap to add shell completions (kept out of the build derivation).
           vogix = pkgs.runCommand "vogix-${vogix-unwrapped.version}"
             {
@@ -157,7 +159,7 @@
           vogix-sddm-theme = pkgs.callPackage ./nix/packages/vogix-sddm-theme.nix { };
         in
         {
-          inherit vogix vogix-desktop-qml vogix-lock vogix-launcher vogix-sddm-theme;
+          inherit vogix vogix-desktop-qml vogix-lock vogix-launcher vogix-sddm-theme vogix-pinentry;
           # The OpenRGB server vogix.openrgb runs (nix/packages/openrgb.nix).
           openrgb = self.lib.openrgbPatched pkgs;
           # `vogix display export-nix`'s real output for the two-monitor fixture the
@@ -661,6 +663,18 @@
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
 
+          # A panel shows state, it never loads it on show (screen-reflects-state; QG3).
+          desktop-no-load-on-show = import ./nix/checks/desktop-no-load-on-show.nix { inherit pkgs; };
+
+          # `property var` in desktop QML may only fall (QG2).
+          desktop-var-ratchet = import ./nix/checks/desktop-var-ratchet.nix { inherit pkgs; };
+
+          # Every desktop Timer states its kind and why (QG4).
+          desktop-timer-reasons = import ./nix/checks/desktop-timer-reasons.nix { inherit pkgs; };
+
+          # desktop.json's keys and Config's typed records stay equal (QG2b).
+          desktop-config-keys = import ./nix/checks/desktop-config-keys.nix { inherit pkgs; };
+
           # The focused-window border is >= 3:1 against the background in every
           # built-in theme, night and day (spec 17, HB1).
           border-contrast = import ./nix/checks/border-contrast.nix {
@@ -673,6 +687,14 @@
           unsafe-count = import ./nix/checks/unsafe-count.nix { inherit pkgs; };
 
           # gtk.css has one owner, Home Manager or vogix, for every way a
+          # lazygit's config.yml step: made when missing, never touched (#9b).
+          lazygit-config-file = import ./nix/checks/lazygit-config-file.nix { inherit pkgs; };
+
+          # starship.toml has one owner (#15E, nix/checks/starship-config-owner.nix).
+          starship-config-owner = import ./nix/checks/starship-config-owner.nix {
+            inherit pkgs home-manager self;
+          };
+
           # profile sets Home Manager's gtk options (#148,
           # nix/checks/gtk-css-owner.nix). Checked at instantiation.
           gtk-css-owner = import ./nix/checks/gtk-css-owner.nix {
@@ -721,6 +743,12 @@
               chmod -R u+w qsqml
               find qsqml -name '*.qmltypes' -print0 \
                 | xargs -0 perl -0pi -e 's/\n *Component \{\s*isTypeOpaque: true[^{}]*\}//g'
+              # FileView.adapter is published as type "FileViewAdapter" while the
+              # component is declared "qs::io::FileViewAdapter" (quickshell 0.3.2
+              # quickshell-io.qmltypes), so qmllint cannot type a JsonAdapter
+              # assigned to it. Name the property's type as declared.
+              find qsqml -name 'quickshell-io.qmltypes' -print0 \
+                | xargs -0 perl -pi -e 's/type: "FileViewAdapter"/type: "qs::io::FileViewAdapter"/g'
               qsQml=$PWD/qsqml
               find $qml -name '*.qml' -print0 | xargs -0 qmllint \
                 -I "$qsQml" -I "$mmQml" -I "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml" -I "$PWD/lintroot" \

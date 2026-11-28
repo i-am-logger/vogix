@@ -5,34 +5,12 @@ pragma ComponentBehavior: Bound
 // power-profiles-daemon has answered, highlighting the profile it reports.
 import QtQuick
 import QtQuick.Layouts
-import Quickshell.Io
 import qs.Panels
 import qs.Services
 import qs.Vogix
 
 ColumnLayout {
     id: root
-
-    readonly property list<string> profiles: ["power-saver", "balanced", "performance"]
-
-    // The daemon's own answer: what `powerprofilesctl get` printed. It
-    // prints a profile name only when the daemon answered (a failure goes
-    // to stderr, a missing binary prints nothing), so a known name IS the
-    // availability signal.
-    property string profile: ""
-    readonly property bool profilesAvailable: profiles.includes(profile)
-
-    property string uname: ""
-
-    Component.onCompleted: {
-        profileProc.running = true;
-        unameProc.running = true;
-    }
-
-    function setProfile(p: string): void {
-        setProc.command = ["powerprofilesctl", "set", p];
-        setProc.running = true;
-    }
 
     spacing: Metrics.px(10)
 
@@ -72,11 +50,11 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        visible: root.profilesAvailable
+        visible: PowerProfile.profilesAvailable
         spacing: Metrics.px(10)
 
         Repeater {
-            model: root.profiles
+            model: PowerProfile.profiles
 
             PanelLabel {
                 id: profRow
@@ -84,14 +62,14 @@ ColumnLayout {
                 required property string modelData
 
                 text: profRow.modelData
-                color: root.profile === profRow.modelData
+                color: PowerProfile.profile === profRow.modelData
                     ? Tokens.color("popup", "accent")
                     : Tokens.color("popup", "muted")
 
                 MouseArea {
                     anchors.fill: parent
-                    enabled: !setProc.running
-                    onClicked: root.setProfile(profRow.modelData)
+                    enabled: !PowerProfile.setting
+                    onClicked: PowerProfile.set(profRow.modelData)
                 }
             }
         }
@@ -99,7 +77,7 @@ ColumnLayout {
 
     PanelLabel {
         Layout.fillWidth: true
-        visible: !root.profilesAvailable
+        visible: !PowerProfile.profilesAvailable
         text: "Power profiles unavailable: power-profiles-daemon is not running"
         color: Tokens.color("popup", "muted")
         wrapMode: Text.Wrap
@@ -107,34 +85,9 @@ ColumnLayout {
 
     PanelLabel {
         Layout.fillWidth: true
-        text: root.uname
+        text: PowerProfile.uname
         color: Tokens.color("popup", "muted")
         wrapMode: Text.Wrap
     }
 
-    Process {
-        id: profileProc
-        command: ["powerprofilesctl", "get"]
-        stdout: StdioCollector {
-            onStreamFinished: root.profile = text.trim()
-        }
-    }
-
-    // The highlight follows the daemon, never the click: whatever the set
-    // did (a refused profile included), the row re-reads the result.
-    Process {
-        id: setProc
-        onRunningChanged: {
-            if (!running)
-                profileProc.running = true;
-        }
-    }
-
-    Process {
-        id: unameProc
-        command: ["uname", "-snrm"]
-        stdout: StdioCollector {
-            onStreamFinished: root.uname = text.trim()
-        }
-    }
 }

@@ -11,7 +11,7 @@ Singleton {
     id: root
 
     property bool on: false
-    readonly property int temperature: (Config.doc.nightlight ?? {}).temperature ?? 4000
+    readonly property int temperature: Config.nightlight.temperature || 4000
 
     function set(state: bool): string {
         root.on = state;

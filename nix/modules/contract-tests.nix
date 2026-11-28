@@ -183,6 +183,81 @@ let
       (tmuxOption (tmuxConf darkColors) "window-status-current-style"))
   ];
 
+  # ── fish (#33): `fish_color_<role> <hex without #>` lines ──
+  fishTheme = colors: let r = render "fish" colors; in if builtins.isString r then r else "";
+  fishColor = theme: name:
+    let row = lib.findFirst (l: lib.hasPrefix "${name} " l) "" (lib.splitString "\n" theme);
+    in lib.removePrefix "${name} " row;
+  bare = lib.removePrefix "#";
+  fishTests = [
+    (assertEq "fish: fish_color_normal is foreground_text (night)" (bare (hexAt 5)) (fishColor (fishTheme darkColors) "fish_color_normal"))
+    (assertEq "fish: fish_color_normal is foreground_text (day)" (bare (lightAt 5)) (fishColor (fishTheme lightColors) "fish_color_normal"))
+    (assertEq "fish: fish_color_error is danger" (bare (hexAt 11)) (fishColor (fishTheme darkColors) "fish_color_error"))
+    (assertEq "fish: fish_color_selection is on background_selection" "--background=${bare (hexAt 2)}" (fishColor (fishTheme darkColors) "fish_color_selection"))
+  ];
+
+  # ── Starship (#15): palette = "vogix" re-colours every module's colour names ──
+  starshipSettings = colors: let r = render "starship" colors; in if builtins.isAttrs r then r else { };
+  starshipColor = colors: name: ((starshipSettings colors).palettes.vogix or { }).${name} or "";
+  starshipTests = [
+    (assertEq "starship: palette is vogix" "vogix" ((starshipSettings darkColors).palette or ""))
+    (assertEq "starship: red is danger" (hexAt 11) (starshipColor darkColors "red"))
+    (assertEq "starship: green is success" (hexAt 8) (starshipColor darkColors "green"))
+    (assertEq "starship: cyan is active (night)" (hexAt 12) (starshipColor darkColors "cyan"))
+    (assertEq "starship: cyan is active (day)" (lightAt 12) (starshipColor lightColors "cyan"))
+  ];
+
+  # ── fzf (#38): one `--color=name:#hex,…` line ──
+  fzfLine = colors: let r = render "fzf" colors; in if builtins.isString r then r else "";
+  fzfColor = colors: name:
+    let
+      spec = lib.removePrefix "--color=" (lib.trim (fzfLine colors));
+      pair = lib.findFirst (p: lib.hasPrefix "${name}:" p) "" (lib.splitString "," spec);
+    in
+    lib.removePrefix "${name}:" pair;
+  fzfTests = [
+    (assertEq "fzf: bg is background (night)" (hexAt 0) (fzfColor darkColors "bg"))
+    (assertEq "fzf: bg is background (day)" (lightAt 0) (fzfColor lightColors "bg"))
+    (assertEq "fzf: fg is foreground_text" (hexAt 5) (fzfColor darkColors "fg"))
+    (assertEq "fzf: bg+ is background_selection" (hexAt 2) (fzfColor darkColors "bg+"))
+  ];
+
+  # ── lazygit (#9): gui.theme in vogix.yml (JSON) ──
+  lazygitTheme = colors:
+    let r = render "lazygit" colors;
+    in if builtins.isString r && r != "" then (builtins.fromJSON r).gui.theme else { };
+  lazygitColor = colors: key: builtins.head ((lazygitTheme colors).${key} or [ "" ]);
+  lazygitTests = [
+    (assertEq "lazygit: activeBorderColor is active (night)" (hexAt 12) (lazygitColor darkColors "activeBorderColor"))
+    (assertEq "lazygit: activeBorderColor is active (day)" (lightAt 12) (lazygitColor lightColors "activeBorderColor"))
+    (assertEq "lazygit: selectedLineBgColor is background_selection" (hexAt 2) (lazygitColor darkColors "selectedLineBgColor"))
+    (assertEq "lazygit: text on the cherry-pick fill is the readable candidate"
+      (appLib.readableOn (hexAt 14) [ (hexAt 0) (hexAt 7) ])
+      (lazygitColor darkColors "cherryPickedCommitFgColor"))
+  ];
+
+  # ── bash LS_COLORS (#34): each dircolors code's ANSI index is its role ──
+  dircolors = if builtins.pathExists ./lib/dircolors.nix then import ./lib/dircolors.nix { inherit lib; } else { };
+  consoleSlots = (import ./lib/console-palette.nix { inherit lib; }).slots.vogix16;
+  sgrForegroundBase = 30;
+  sgrBrightForegroundBase = 90;
+  normalAnsiCount = 8;
+  roleOfCode = code:
+    if code == "" then ""
+    else
+      let
+        sgr = lib.toInt (lib.last (lib.splitString ";" code));
+        ansi = if sgr >= sgrBrightForegroundBase then sgr - sgrBrightForegroundBase + normalAnsiCount else sgr - sgrForegroundBase;
+      in
+      builtins.elemAt consoleSlots ansi;
+  dircolorsTests = [
+    (assertEq "dircolors: directories are link" "link" (roleOfCode (dircolors.DIR or "")))
+    (assertEq "dircolors: executables are success" "success" (roleOfCode (dircolors.EXEC or "")))
+    (assertEq "dircolors: symlinks are active" "active" (roleOfCode (dircolors.LINK or "")))
+    (assertEq "dircolors: archives are warning" "warning" (roleOfCode (dircolors.".tar" or "")))
+    (assertEq "dircolors: backups are foreground_comment" "foreground_comment" (roleOfCode (dircolors.".bak" or "")))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -243,7 +318,12 @@ let
     ++ toolkitTests
     ++ helixTests
     ++ yaziTests
-    ++ tmuxTests;
+    ++ tmuxTests
+    ++ fishTests
+    ++ starshipTests
+    ++ fzfTests
+    ++ lazygitTests
+    ++ dircolorsTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

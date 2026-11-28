@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.privacy",
+  "name": "Privacy",
+  "version": "1.0.0",
+  "description": "Capture indicators: appear ONLY while something is recording — a mic glyph for live audio capture, a screen glyph while a screencast runs.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "PrivacyWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Privacy",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

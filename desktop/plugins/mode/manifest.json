@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.mode",
+  "name": "Mode",
+  "version": "1.0.0",
+  "description": "The input engine's current mode (the mode-visibility surface the border color already carries; the bar is its second reader).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "ModeIndicator.qml"
+  },
+  "barWidget": {
+    "displayName": "Mode",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "start",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

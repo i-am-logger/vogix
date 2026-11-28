@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.bluetooth",
+  "name": "Bluetooth",
+  "version": "1.0.0",
+  "description": "Bluetooth: hidden without an adapter; accent while something is connected; click opens the bluetooth panel.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BluetoothWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Bluetooth",
+    "category": "network",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "bluetooth"
+  ],
+  "keepLoaded": false
+}

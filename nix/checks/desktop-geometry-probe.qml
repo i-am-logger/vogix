@@ -5,7 +5,7 @@ pragma ComponentBehavior: Bound
 // data source fed (desktop-geometry-feed.nix). The real Section loads the
 // real widgets, backed by the real singletons, in real windows: one per
 // bar edge, at that bar's size, holding every widget the registry
-// (WidgetRegistry) and the plugin registry (PluginRegistry) let that edge
+// (PluginRegistry: layout and variant names) lets that edge
 // place. Three checks, one verdict (the
 // exit status):
 //
@@ -33,13 +33,24 @@ import "Bar"
 ShellRoot {
     id: root
 
-    readonly property list<string> names: Object.keys(WidgetRegistry.widgets).concat(Object.keys(PluginRegistry.bar))
+    // The screenshot run (P1b3) reads memory from a fixed file, so the memory
+    // widgets' shots don't follow the build machine.
+    Component.onCompleted: {
+        const meminfo = Quickshell.env("VOGIX_SHOTS_MEMINFO") ?? "";
+        if (meminfo !== "")
+            SysStat.meminfoPath = meminfo;
+        const uptime = Quickshell.env("VOGIX_SHOTS_UPTIME") ?? "";
+        if (uptime !== "")
+            SysStat.uptimePath = uptime;
+    }
+
+    readonly property list<string> names: Object.keys(PluginRegistry.bar)
     readonly property list<string> edges: Object.keys(Config.bars ?? {})
 
     // The registry names a bar of this orientation may place.
     function placeable(vertical: bool): list<string> {
         const orientation = vertical ? "vertical" : "horizontal";
-        return root.names.filter(n => ((WidgetRegistry.widgets[n] ?? PluginRegistry.bar[n]).orientation ?? orientation) === orientation);
+        return root.names.filter(n => (PluginRegistry.bar[n].orientation ?? orientation) === orientation);
     }
 
     // Every edge's section: { edge, size, vertical, section }.
@@ -166,6 +177,28 @@ ShellRoot {
         }
     }
 
+    // Each variant's widget with the property values it was created with
+    // (`VARIANT <edge> <name> <key>=<value>`), so desktop-smoke can see a
+    // variant's values reach its widget (P1b1).
+    // Every widget a section loads was created with that section's axis
+    // (P1b2: Section passes it as an initial property; no duck typing).
+    function checkAxes(s: var): void {
+        for (const w of root.loaded(s.edge, s.section, false)) {
+            if (w.item["axis"] !== s.section.axis) {
+                console.error("AXIS", s.edge, w.name, "missing: the widget did not get its section's axis");
+                root.failures++;
+            }
+        }
+    }
+
+    function reportVariants(s: var): void {
+        for (const w of root.loaded(s.edge, s.section, false)) {
+            const properties = PluginRegistry.bar[w.name]?.properties ?? {};
+            for (const key in properties)
+                console.info("VARIANT", s.edge, w.name, `${key}=${w.item[key]}`);
+        }
+    }
+
     function measureFit(s: var): void {
         for (const w of root.loaded(s.edge, s.section, false)) {
             const across = s.vertical ? w.item.width : w.item.height;
@@ -253,6 +286,8 @@ ShellRoot {
             for (const s of root.sections) {
                 root.measureCanvases(s, true);
                 root.measureFit(s);
+                root.reportVariants(s);
+                root.checkAxes(s);
             }
             // A frame of audio data. No tap is held here, so Cava's
             // ballistics do not run and the spectrums draw the frame

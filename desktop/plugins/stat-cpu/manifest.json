@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-cpu",
+  "name": "Stat cpu",
+  "version": "1.0.0",
+  "description": "CPU load cell, colored by the meters.thresholds.cpu pair.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatCpu.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat cpu",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

@@ -61,7 +61,7 @@ let
   pin = builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json);
   # The widgets the screenshot run grabs and compares to nix/checks/goldens/
   # (P1h): the ones moved into plugins, whose look the move must keep.
-  shotWidgets = [ "clock" "workspaces" "audio" ];
+  shotWidgets = registry.names;
   # The output scales the shots are taken at: 1080p's 1 first (decision 0193).
   shotScales = [ "1" "1.25" ];
   registry = import ../modules/desktop/registry.nix;
@@ -715,12 +715,17 @@ pkgs.runCommand "vogix-desktop-smoke"
   # has no output scale of its own, so QT_SCALE_FACTOR stands in for
   # Hyprland's; it is not the compositor's scale. The probe pins the
   # clock's time, so its shots read the same each run.
+  # Memory as a fixed file (P1b3), so the memory widgets' shots don't
+  # follow the build machine's /proc/meminfo.
+  printf 'MemTotal: 16000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n' > $TMPDIR/shots-meminfo
+  # Uptime too: the build machine's would move the uptime cell's minutes.
+  printf '93784.00 0.00\n' > $TMPDIR/shots-uptime
   for scale in ${lib.concatStringsSep " " shotScales}; do
     mkdir -p $TMPDIR/shots/scale-$scale
     waiting "the screenshot probe at scale $scale to exit"
     feed_run env VOGIX_SHELL_RUN=qs-shots-$scale.log VOGIX_SHOTS=$TMPDIR/shots/scale-$scale \
       VOGIX_SHOTS_WIDGETS=${lib.escapeShellArg (lib.concatStringsSep " " shotWidgets)} \
-      QT_SCALE_FACTOR=$scale \
+      QT_SCALE_FACTOR=$scale VOGIX_SHOTS_MEMINFO=$TMPDIR/shots-meminfo VOGIX_SHOTS_UPTIME=$TMPDIR/shots-uptime \
       ${desktopEnv} qs -p $TMPDIR/geometry > $TMPDIR/qs-shots-$scale.log 2>&1
     echo "SHOTS-EXIT $scale $?" >> $R
     end_run qs-shots-$scale.log
@@ -950,6 +955,11 @@ pkgs.runCommand "vogix-desktop-smoke"
     || { echo "Hyprland's request socket was asked:" $(sort -u $TMPDIR/feed/hypr-requests.log); exit 1; }
   grep -q 'GEOMETRY bottom oscilloscope [1-9][0-9.]*x[1-9][0-9.]*$' $TMPDIR/qs-geometry.log
   grep -q 'FIT bottom media [0-9]' $TMPDIR/qs-geometry.log
+  # A variant's values reach its widget as it is created (P1b1): spectrum-left
+  # draws the left channel, spectrum-mini both.
+  grep -q 'VARIANT bottom spectrum-left channel=left$' $TMPDIR/qs-geometry.log \
+    || { echo "spectrum-left's widget did not get channel=left:" $(grep VARIANT $TMPDIR/qs-geometry.log); exit 1; }
+  grep -q 'VARIANT top spectrum-mini channel=all$' $TMPDIR/qs-geometry.log
   # The window title from hyprctl; the mode label from input.json, then
   # the bare mode once input.json cannot be read; the texture on both
   # restored cards, and the times they arrived at in the first run; the

@@ -9,6 +9,10 @@ import qs.Vogix
 Item {
     id: root
 
+    // The bar this cell sits on: Section creates every bar widget with it
+    // (P1b2). Null when the cell is used inside another widget.
+    property BarAxis axis: null
+
     property string title: ""
     property color frameColor: Tokens.color("meter", "frame")
     property color titleColor: Tokens.color("meter", "label")

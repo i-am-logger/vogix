@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.graph-mem",
+  "name": "Graph mem",
+  "version": "1.0.0",
+  "description": "Memory history — untitled beside the MEM stat cell; link-colored.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "GraphMem.qml"
+  },
+  "barWidget": {
+    "displayName": "Graph mem",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

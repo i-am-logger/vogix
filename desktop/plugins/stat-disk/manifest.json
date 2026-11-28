@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-disk",
+  "name": "Stat disk",
+  "version": "1.0.0",
+  "description": "Root-filesystem usage cell (30 s df).",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatDisk.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat disk",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

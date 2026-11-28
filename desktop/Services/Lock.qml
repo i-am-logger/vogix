@@ -15,8 +15,8 @@ import qs.Vogix
 Singleton {
     id: root
 
-    readonly property var conf: Config.doc.lock ?? ({})
-    readonly property string pamService: conf.pamService ?? "vogix-lock"
+    readonly property LockSettings conf: Config.lock
+    readonly property string pamService: conf.pamService || "vogix-lock"
     property bool pamPresent: false
 
     // WlSessionLock's lockStateChanged is not reliable across versions:

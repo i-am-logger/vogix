@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.mic-rail",
+  "name": "Mic rail",
+  "version": "1.0.0",
+  "description": "The rail's MIC panel: capture level with dB below; the title lights urgent while something is actually recording.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "MicRail.qml"
+  },
+  "barWidget": {
+    "displayName": "Mic rail",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {},
+    "orientation": "vertical"
+  },
+  "requires": [
+    "pipewire"
+  ],
+  "keepLoaded": false
+}

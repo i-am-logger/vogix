@@ -57,11 +57,6 @@ Singleton {
         }
     }
 
-    // A sample now, for a panel that just opened.
-    function refresh(): void {
-        if (root._restored)
-            statusProc.running = true;
-    }
 
     function _apply(report): void {
         root.link = report.link;
@@ -81,6 +76,7 @@ Singleton {
 
     // Sampling starts once the previous shell's record has been read, so
     // the first observation is judged against it.
+    // Timer (poll): tailscale status, every 30 s
     Timer {
         interval: 30000
         running: root._restored

@@ -25,6 +25,15 @@ testLib.mkTest "theme-switching" ''
   app_sections = re.findall(r'\[apps\.([^\]]+)\]', manifest_content)
   app_sections = [app.strip('"') for app in app_sections]
 
+  # A config holds a day colour as #rrggbb, or as bare rrggbb (fish's .theme)
+  def has_light_color(config, palette):
+      text = config.lower()
+      return any(c in text or c.lstrip("#") in text for c in palette)
+
+  assert has_light_color("fish_color_normal a89c90", ["#a89c90"]), "TS1 fixture: bare hex not matched"
+  assert has_light_color("bg=#A89C90", ["#a89c90"]), "TS1 fixture: #hex not matched"
+  assert not has_light_color("fish_color_normal 101010", ["#a89c90"]), "TS1 fixture: a config with no light colour passed"
+
   # GTK and Qt system-wide (#148): named, so a module that drops out of
   # discovery fails here instead of silently leaving the loop below
   for toolkit_app in ["gtk-3.0", "gtk-4.0", "qt6ct", "qt5ct"]:
@@ -104,10 +113,72 @@ testLib.mkTest "theme-switching" ''
   tmux_user = machine.succeed("su - vogix -c 'tmux show -gv pane-border-style'").strip()
   assert tmux_user == "fg=default", f"the user's tmux line lost to vogix: {tmux_user}"
 
+  # fish (#33): an interactive fish picks the vogix theme
+  assert "fish" in app_sections, f"fish is not a themed app: {app_sections}"
+  fish_normal_cmd = "su - vogix -c 'fish -i -c \"echo \\$fish_color_normal > ~/fish-normal\" </dev/null >/dev/null 2>&1; cat ~/fish-normal'"
+  fish_normal_before = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
+  assert re.fullmatch(r"[0-9a-fA-F]{6}", fish_normal_before), f"fish shows no vogix colour: {fish_normal_before}"
+
+  # Starship (#15): HM's STARSHIP_CONFIG is vogix's merged file, the user's
+  # setting survives in it, and a prompt module prints the palette in truecolour
+  assert "starship" in app_sections, f"starship is not a themed app: {app_sections}"
+  hm_vars = machine.succeed("su - vogix -c 'cat /etc/profiles/per-user/vogix/etc/profile.d/hm-session-vars.sh ~/.nix-profile/etc/profile.d/hm-session-vars.sh 2>/dev/null; true'")
+  assert "/.config/starship/starship.toml" in hm_vars, f"STARSHIP_CONFIG is not vogix's file: {hm_vars}"
+  machine.fail("su - vogix -c 'test -e ~/.local/state/home-manager/gcroots/current-home/home-files/.config/starship/starship.toml'")
+  starship_conf = machine.succeed("su - vogix -c 'cat ~/.config/starship/starship.toml'")
+  assert "add_newline = false" in starship_conf, f"the user's starship setting was lost: {starship_conf}"
+  starship_cmd = "su - vogix -c 'STARSHIP_CONFIG=$HOME/.config/starship/starship.toml starship module directory'"
+  starship_before = machine.succeed(starship_cmd)
+  assert "38;2;" in starship_before, f"starship printed no truecolour: {starship_before!r}"
+
+  # fzf (#38): fzf in a terminal paints the theme's background, and Home
+  # Manager's session variables point FZF_DEFAULT_OPTS_FILE at vogix's file
+  assert "fzf" in app_sections, f"fzf is not a themed app: {app_sections}"
+  def fzf_paint():
+      machine.succeed("su - vogix -c 'tmux new-session -d -s fzf -x 40 -y 5 \"printf a | FZF_DEFAULT_OPTS_FILE=$HOME/.config/fzf/vogix-colors fzf\"'")
+      machine.sleep(2)
+      screen = machine.succeed("su - vogix -c 'tmux capture-pane -p -e -t fzf; tmux kill-session -t fzf'")
+      return sorted(set(re.findall(r"48;2;[0-9]+;[0-9]+;[0-9]+", screen)))
+  fzf_before = fzf_paint()
+  assert fzf_before, "fzf painted no truecolour background"
+  assert "/.config/fzf/vogix-colors" in hm_vars, f"FZF_DEFAULT_OPTS_FILE is not vogix's file: {hm_vars}"
+
+  # lazygit (#9): lazygit in a terminal paints the theme in truecolour, and
+  # Home Manager's LG_CONFIG_FILE lists vogix.yml before the user's config.yml
+  assert "lazygit" in app_sections, f"lazygit is not a themed app: {app_sections}"
+  machine.succeed("su - vogix -c 'mkdir -p ~/lazygit-repo && cd ~/lazygit-repo && git init -q'")
+  def lazygit_paint():
+      machine.succeed("su - vogix -c 'tmux new-session -d -s lg -x 100 -y 30 \"cd ~/lazygit-repo && LG_CONFIG_FILE=$HOME/.config/lazygit/vogix.yml,$HOME/.config/lazygit/config.yml lazygit\"'")
+      machine.sleep(3)
+      screen = machine.succeed("su - vogix -c 'tmux capture-pane -p -e -t lg; tmux kill-session -t lg'")
+      return sorted(set(re.findall(r"38;2;[0-9]+;[0-9]+;[0-9]+", screen)))
+  lazygit_before = lazygit_paint()
+  assert lazygit_before, "lazygit painted no truecolour"
+  lg_files = re.search(r'LG_CONFIG_FILE="([^"]*)"', hm_vars)
+  assert lg_files and lg_files.group(1).split(",") == [f"/home/vogix/.config/lazygit/{f}" for f in ("vogix.yml", "config.yml")], \
+      f"LG_CONFIG_FILE does not list vogix.yml before config.yml: {lg_files and lg_files.group(1)}"
+
+  # bash LS_COLORS (#34): Home Manager's ~/.dir_colors carries vogix's role
+  # codes, bash's LS_COLORS is built from it, and ls paints a directory with
+  # its di code
+  status, dir_colors = machine.execute("su - vogix -c 'cat ~/.dir_colors'")
+  assert status == 0, "no ~/.dir_colors: Home Manager's dircolors is not on"
+  tar_code = re.search(r"^\.tar ([0-9;]+)$", dir_colors, re.M)
+  ls_colors = machine.succeed("su - vogix -c 'bash -ic \"echo \\$LS_COLORS\" 2>/dev/null'").strip()
+  assert tar_code and f"*.tar={tar_code.group(1)}" in ls_colors, f"bash's LS_COLORS is not vogix's: {ls_colors[:160]}"
+  di = re.search(r"(?:^|:)di=([0-9;]+)", ls_colors)
+  ls_out = machine.succeed("su - vogix -c 'mkdir -p ~/ls-check/directory && bash -ic \"ls --color=always ~/ls-check\" 2>/dev/null'")
+  assert di and f"\x1b[{di.group(1)}m" in ls_out, f"ls did not paint the directory with di: {ls_out!r}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
   machine.wait_until_succeeds(f"su - vogix -c 'tmux show -gv pane-active-border-style' | grep -vxF {tmux_active_before}", timeout=30)
+  fish_normal_after = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
+  assert fish_normal_after != fish_normal_before, f"a new fish kept the old colour: {fish_normal_after}"
+  assert machine.succeed(starship_cmd) != starship_before, "starship kept the old colour after the switch"
+  assert fzf_paint() != fzf_before, "fzf painted the old background after the switch"
+  assert lazygit_paint() != lazygit_before, "lazygit painted the old colours after the switch"
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)
@@ -204,7 +275,7 @@ testLib.mkTest "theme-switching" ''
           # An app draws in some of the day palette, not always base00
           # (fcitx5's panel is background_surface)
           if "#" in config_after:
-              assert any(c in config_after.lower() for c in light_palette), \
+              assert has_light_color(config_after, light_palette), \
                   f"{app_name}: Expected a light color after switch"
           print(f"  ✓ {app_name}: config changed and has correct light colors")
 

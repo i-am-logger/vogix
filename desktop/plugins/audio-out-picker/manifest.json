@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.audio-out-picker",
+  "name": "Audio out picker",
+  "version": "1.0.0",
+  "description": "The output-device cell: which sink the desktop is playing through.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "AudioOutPicker.qml"
+  },
+  "barWidget": {
+    "displayName": "Audio out picker",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "pipewire"
+  ],
+  "keepLoaded": false
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.update",
+  "name": "Update",
+  "version": "1.0.0",
+  "description": "System-update state, the NixOS way: visible only while the booted system generation differs from the current one — an update was applied and a reboot finishes it.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "UpdateWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Update",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

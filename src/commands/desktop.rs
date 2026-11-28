@@ -321,32 +321,6 @@ fn check_surfaces(doc: &Value, semantic: Option<&Value>, report: &mut CheckRepor
     }
 }
 
-/// The shell's legacy bar widget registry (desktop/Bar/widgets/registry.json),
-/// the widgets not yet moved into plugins (those desktop.json's `plugins`
-/// lists). Section.qml resolves names through the same file and the Nix
-/// layout options take their name type from it. It is compiled in, so this
-/// check always agrees with the shell it ships beside.
-const WIDGET_REGISTRY_JSON: &str = include_str!("../../desktop/Bar/widgets/registry.json");
-
-#[derive(Debug, serde::Deserialize)]
-struct WidgetRegistry {
-    widgets: std::collections::BTreeMap<String, RegisteredWidget>,
-}
-
-#[derive(Debug, serde::Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct RegisteredWidget {
-    /// The component in desktop/Bar/widgets that renders the name (the
-    /// registry tests hold it to an existing file; the check itself needs
-    /// only the name and its orientation).
-    #[cfg_attr(not(test), expect(dead_code, reason = "read by the registry tests"))]
-    component: String,
-    /// The one bar orientation the widget renders on; absent, it renders
-    /// on both.
-    #[serde(default)]
-    orientation: Option<Orientation>,
-}
-
 /// A bar's orientation: top and bottom are horizontal, left and right
 /// vertical.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
@@ -375,22 +349,27 @@ impl std::fmt::Display for Orientation {
     }
 }
 
-fn widget_registry() -> &'static WidgetRegistry {
-    static REGISTRY: std::sync::LazyLock<WidgetRegistry> = std::sync::LazyLock::new(|| {
-        serde_json::from_str(WIDGET_REGISTRY_JSON)
-            .expect("desktop/Bar/widgets/registry.json is compiled in and pinned by a test")
-    });
-    &REGISTRY
+/// What a name in a bar layout resolves to, from the document's plugin
+/// registry (`plugins`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Placeable {
+    /// A bar plugin's layout name, or one of its variants' names, with the
+    /// one orientation it renders on (None: both).
+    Widget(Option<Orientation>),
+    /// The bare layout name of a plugin with variants, which places only by
+    /// a variant's name: the names it offers instead.
+    VariantsOnly(Vec<String>),
 }
 
-/// The bar widgets the document's plugin registry (`plugins`) provides:
-/// each bar plugin's layout name and the one orientation it renders on
-/// (None: both). An entry missing a string `layout`, or with an
-/// orientation other than "horizontal" or "vertical", is an error.
+/// The names the document's plugin registry (`plugins`) lets a bar place.
+/// A plugin without `variants` places by its `layout`; one with variants
+/// places by each variant's name, and its bare layout name is refused. An
+/// entry missing a string `layout`, or with an orientation other than
+/// "horizontal" or "vertical", is an error.
 fn plugin_bar_widgets(
     doc: &Value,
     report: &mut CheckReport,
-) -> std::collections::BTreeMap<String, Option<Orientation>> {
+) -> std::collections::BTreeMap<String, Placeable> {
     let mut widgets = std::collections::BTreeMap::new();
     let plugins = doc.get("plugins").and_then(|p| p.as_array());
     for (i, plugin) in plugins.into_iter().flatten().enumerate() {
@@ -419,7 +398,20 @@ fn plugin_bar_widgets(
                 }
             },
         };
-        widgets.insert(layout.to_string(), orientation);
+        match plugin.get("variants").and_then(|v| v.as_object()) {
+            None => {
+                widgets.insert(layout.to_string(), Placeable::Widget(orientation));
+            }
+            Some(variants) => {
+                for variant in variants.keys() {
+                    widgets.insert(variant.clone(), Placeable::Widget(orientation));
+                }
+                widgets.insert(
+                    layout.to_string(),
+                    Placeable::VariantsOnly(variants.keys().cloned().collect()),
+                );
+            }
+        }
     }
     widgets
 }
@@ -539,19 +531,18 @@ fn check_bar_widgets(doc: &Value, report: &mut CheckReport) {
                         ));
                     }
                 } else {
-                    let only = match (widget_registry().widgets.get(name), plugins.get(name)) {
-                        (Some(w), _) => Some(w.orientation),
-                        (None, Some(o)) => Some(*o),
-                        (None, None) => None,
-                    };
-                    match only {
+                    match plugins.get(name) {
                         None => report.errors.push(format!(
                             "bars.{edge}.layout.{section}: unknown widget '{name}'"
                         )),
-                        Some(Some(only)) if only != orientation => report.errors.push(format!(
+                        Some(Placeable::VariantsOnly(variants)) => report.errors.push(format!(
+                            "bars.{edge}.layout.{section}: '{name}' places only as one of its variants: {}",
+                            variants.join(", ")
+                        )),
+                        Some(Placeable::Widget(Some(only))) if *only != orientation => report.errors.push(format!(
                             "bars.{edge}.layout.{section}: '{name}' is {only}-only and cannot render on a {orientation} bar"
                         )),
-                        Some(_) => {}
+                        Some(Placeable::Widget(_)) => {}
                     }
                 }
             }
@@ -1142,49 +1133,42 @@ mod tests {
         assert!(SECTION_QML.contains("widgets/CustomCell.qml"));
     }
 
-    /// Every registry entry names a component that exists, and its
-    /// orientation is spelled the way the registry's readers look it up (an
-    /// unknown field or value fails the parse, so a misspelt one cannot
-    /// read as "renders on both").
+    /// Section.qml resolves every name through desktop.json's plugins
+    /// (PluginRegistry) rather than a list of its own, and creates a variant's
+    /// widget with its properties, so the shell cannot drift from this check.
     #[test]
-    fn the_widget_registry_names_existing_components() {
-        let registry = widget_registry();
-        assert!(!registry.widgets.is_empty());
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("desktop/Bar/widgets");
-        for (name, w) in &registry.widgets {
-            let file = dir.join(format!("{}.qml", w.component));
-            assert!(file.is_file(), "{name}: {} does not exist", file.display());
-        }
-        assert_eq!(
-            registry.widgets["window"].orientation,
-            Some(Orientation::Horizontal)
-        );
-        assert_eq!(
-            registry.widgets["vu-rail"].orientation,
-            Some(Orientation::Vertical)
-        );
-        assert_eq!(registry.widgets["menu"].orientation, None);
-    }
-
-    /// Section.qml resolves every name through the registry rather than a
-    /// list of its own, so the shell cannot drift from this check.
-    #[test]
-    fn the_section_resolves_names_through_the_registry() {
-        const REGISTRY_QML: &str = include_str!("../../desktop/Services/WidgetRegistry.qml");
-        assert!(REGISTRY_QML.contains("Qt.resolvedUrl(\"../Bar/widgets/registry.json\")"));
-        assert!(SECTION_QML.contains("WidgetRegistry.widgets[name] ?? PluginRegistry.bar[name]"));
+    fn the_section_resolves_names_through_the_plugin_registry() {
+        assert!(SECTION_QML.contains("PluginRegistry.bar[name]"));
         assert!(SECTION_QML.contains("entry.orientation"));
+        assert!(
+            SECTION_QML.contains("slot.setSource(slot.resolved.source, slot.resolved.properties)")
+        );
+        assert!(
+            !SECTION_QML.contains("WidgetRegistry"),
+            "Section.qml reads the legacy registry again"
+        );
         assert!(
             !SECTION_QML.contains("case \""),
             "Section.qml carries its own widget names again"
         );
+        // Every widget gets its bar's axis as an initial property (P1b2), not
+        // written into the item after it loads.
+        assert!(SECTION_QML.contains("Object.assign({ axis: root.axis }, entry.properties)"));
+        assert!(
+            !SECTION_QML.contains("item[key]"),
+            "Section.qml writes into the loaded item again (duck typing)"
+        );
     }
 
+    /// The shipped plugins (the pinned default document's `plugins`) place by
+    /// name on the bars their orientation allows.
     #[test]
     fn unknown_and_misplaced_widgets_fail_the_check() {
+        let plugins = default_doc()["plugins"].clone();
         let doc = |edge: &str, name: &str| {
             serde_json::json!({
                 "schema": 3,
+                "plugins": plugins,
                 "bars": { edge: { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
             })
@@ -1204,6 +1188,31 @@ mod tests {
             validate(&doc("bottom", "vu-rail"), None).errors,
             [
                 "bars.bottom.layout.start: 'vu-rail' is vertical-only and cannot render on a horizontal bar"
+            ]
+        );
+    }
+
+    /// A plugin with variants places by each variant's name; its bare layout
+    /// name fails, listing the variants (P1b1, architect rider 3).
+    #[test]
+    fn a_plugin_with_variants_places_only_by_variant_name() {
+        let plugins = serde_json::json!([{ "id": "vogix.spectrum", "layout": "spectrum",
+            "kinds": ["bar-widget"], "orientation": null,
+            "variants": { "spectrum-left": { "channel": "left" }, "spectrum-mini": { "channel": "all" } } }]);
+        let doc = |name: &str| {
+            serde_json::json!({
+                "schema": 3,
+                "plugins": plugins,
+                "bars": { "bottom": { "enable": true, "size": 32,
+                    "layout": { "start": [name], "center": [], "end": [] } } }
+            })
+        };
+        assert!(validate(&doc("spectrum-left"), None).errors.is_empty());
+        assert!(validate(&doc("spectrum-mini"), None).errors.is_empty());
+        assert_eq!(
+            validate(&doc("spectrum"), None).errors,
+            [
+                "bars.bottom.layout.start: 'spectrum' places only as one of its variants: spectrum-left, spectrum-mini"
             ]
         );
     }
@@ -1246,12 +1255,13 @@ mod tests {
             ]
         );
         let bad = serde_json::json!([{ "id": "vogix.x", "kinds": ["bar-widget"] },
+            { "id": "vogix.ok", "layout": "ok", "kinds": ["bar-widget"], "orientation": null },
             { "id": "vogix.y", "layout": "y", "kinds": ["bar-widget"], "orientation": "diagonal" }]);
         assert_eq!(
-            validate(&doc("top", "menu", bad), None).errors,
+            validate(&doc("top", "ok", bad), None).errors,
             [
                 "plugins.0: a bar plugin without a string `layout`",
-                "plugins.1: orientation \"diagonal\" is neither \"horizontal\" nor \"vertical\""
+                "plugins.2: orientation \"diagonal\" is neither \"horizontal\" nor \"vertical\""
             ]
         );
     }

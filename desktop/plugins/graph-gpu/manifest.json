@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.graph-gpu",
+  "name": "Graph gpu",
+  "version": "1.0.0",
+  "description": "GPU busy history (SysStat's source: nvidia-smi, amdgpu busy percent or Intel idle residency) — absent entirely on hosts with none.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "GraphGpu.qml"
+  },
+  "barWidget": {
+    "displayName": "Graph gpu",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

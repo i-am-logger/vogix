@@ -101,6 +101,13 @@ let
   # Apps that will be themed
   themedApps = builtins.filter (isAppEnabled config cfg) availableApps;
 
+  # The theme stylesheet each GTK version's gtk.css imports before vogix.css
+  # when vogix writes it (AP2, AP2b)
+  gtkThemes = {
+    "gtk-3.0" = config.gtk.theme;
+    "gtk-4.0" = config.gtk.gtk4.theme;
+  };
+
   # Shell test that empties _vogix_palette (so the OSC push is skipped) in a
   # terminal whose palette a themed app writes: by TERM_PROGRAM, or
   # alacritty's own variable
@@ -324,14 +331,16 @@ in
         shippedPlugins = (import ../desktop/plugins.nix).manifests;
         unknownPlugins = builtins.filter (id: !(shippedPlugins ? ${id})) (builtins.attrNames cfg.desktop.plugins);
         pluginOverride = id: cfg.desktop.plugins.${id} or { enable = true; settings = { }; placement = { section = null; group = null; }; };
+        # Layout name → plugin id, variant names included (registry.nix).
+        layoutPlugin = builtins.mapAttrs (_: w: w.plugin) (import ../desktop/registry.nix).widgets;
         # A bar that places a plugin turned off fails here, at evaluation,
         # naming where (P1C), not only when `vogix desktop check` builds the
         # document.
         placedOff = lib.concatMap
           (edge: lib.concatMap
-            (section: map (name: "bars.${edge}.layout.${section}: '${name}' (${shippedPlugins."vogix.${name}".id})")
+            (section: map (name: "bars.${edge}.layout.${section}: '${name}' (${layoutPlugin.${name}})")
               (builtins.filter
-                (name: shippedPlugins ? "vogix.${name}" && !(pluginOverride "vogix.${name}").enable)
+                (name: layoutPlugin ? ${name} && !(pluginOverride layoutPlugin.${name}).enable)
                 cfg.desktop.bars.${edge}.layout.${section}))
             [ "start" "center" "end" ])
           [ "top" "bottom" "left" "right" ];
@@ -350,6 +359,10 @@ in
                   entry = m.entryPoints;
                   orientation = m.barWidget.orientation or null;
                   inherit (o) settings placement;
+                  # Each variant's layout name and the properties its widget takes
+                  # (absent: the plugin has none and places by `layout`).
+                } // lib.optionalAttrs (m.barWidget ? variants) {
+                  inherit (m.barWidget) variants;
                 })
               (builtins.filter (id: (pluginOverride id).enable) (builtins.attrNames shippedPlugins));
 
@@ -687,6 +700,8 @@ in
 
             # Config file symlink
             _configFile="${configDir}/${configFileName}"
+            # A nested configFile (fish themes/vogix.theme) needs its own parent
+            $DRY_RUN_CMD mkdir -p "$(dirname "$_configFile")"
             _configTarget="${stateDir}/${configFileName}"
             if [ -L "$_configFile" ] || [ ! -e "$_configFile" ]; then
               $DRY_RUN_CMD ln -sfT "$_configTarget" "$_configFile"
@@ -719,17 +734,82 @@ in
     # sub-module both on (gtk3.nix/gtk4.nix `mkIf (cfg.enable && cfgN.enable)`);
     # then it owns gtk.css and imports vogix.css. In every other case vogix
     # writes gtk.css as only that import, so the file always has exactly one
-    # owner (checks.gtk-css-owner).
+    # owner (checks.gtk-css-owner). It imports that version's theme
+    # stylesheet first (gtk.theme for GTK3, gtk.gtk4.theme for GTK4), as Home
+    # Manager does for GTK4: a plain GTK3 or GTK4 app takes vogix's colours
+    # only through adw-gtk3's stylesheet (AP2, AP2b).
     {
       xdg.configFile = lib.mkMerge (lib.mapAttrsToList
         (dir: homeManagerWritesIt: mkIf (lib.elem dir themedApps && !homeManagerWritesIt) {
-          "${dir}/gtk.css".text = ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
+          "${dir}/gtk.css".text =
+            let theme = gtkThemes.${dir}; in
+            lib.optionalString (theme != null && theme.package != null)
+              (
+                ''@import url("file://${theme.package}/share/themes/${theme.name}/${dir}/gtk.css");'' + "\n"
+              )
+            + ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
         })
         {
           "gtk-3.0" = config.gtk.enable && config.gtk.gtk3.enable;
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # bash (#34): LS_COLORS by role through Home Manager's dircolors
+    # (lib/dircolors.nix). vogix's palette push themes the ANSI colours these
+    # codes name, so no switch rewrites them. Home Manager sets GNU's own codes
+    # at mkDefault, so vogix's keys sit one step above it and below a plain
+    # definition: the user's own keys still win.
+    (mkIf (config.programs.bash.enable or false) (
+      let aboveHomeManagerDefaults = 900;
+      in {
+        programs.dircolors = {
+          enable = lib.mkDefault true;
+          settings = lib.mapAttrs (_: lib.mkOverride aboveHomeManagerDefaults) (import ../lib/dircolors.nix { inherit lib; });
+        };
+      }
+    ))
+    # lazygit (#9): LG_CONFIG_FILE lists vogix.yml before the user's
+    # config.yml (lazygit merges them in order, field by field), so the user's
+    # keys win. lazygit needs every listed file, so an empty config.yml is made
+    # when none exists, never overwritten. A user-set LG_CONFIG_FILE wins, with
+    # a warning. Shells already open keep their old environment until login.
+    (mkIf (lib.elem "lazygit" themedApps && (config.programs.lazygit.enable or false)) (
+      let
+        lazygitDirectory = "${config.xdg.configHome}/lazygit";
+        lazygitFiles = "${lazygitDirectory}/vogix.yml,${lazygitDirectory}/config.yml";
+      in
+      {
+        home.sessionVariables.LG_CONFIG_FILE = lib.mkDefault lazygitFiles;
+        warnings = lib.optional (config.home.sessionVariables.LG_CONFIG_FILE != lazygitFiles)
+          "vogix can't theme lazygit: LG_CONFIG_FILE is set";
+        home.activation.vogixLazygitConfig = lib.hm.dag.entryAfter [ "linkGeneration" ]
+          ((import ../lib/lazygit-config-file.nix).ensure lazygitDirectory);
+        home.activation.vogixLazygitConfigRelease = mkIf (config.programs.lazygit.settings != { })
+          (lib.hm.dag.entryBefore [ "checkLinkTargets" ] ((import ../lib/lazygit-config-file.nix).release lazygitDirectory));
+      }
+    ))
+    # fzf (#38): fzf reads FZF_DEFAULT_OPTS_FILE before Home Manager's
+    # FZF_DEFAULT_OPTS, so the user's own colours still win.
+    (mkIf (lib.elem "fzf" themedApps) {
+      home.sessionVariables.FZF_DEFAULT_OPTS_FILE = lib.mkDefault "${config.xdg.configHome}/fzf/vogix-colors";
+    })
+    # Starship (#15): Home Manager's STARSHIP_CONFIG points at vogix's merged
+    # file (the user's settings + the palette) and its own file there is off,
+    # so the file has one owner. A configPath the user set wins, with a warning.
+    (mkIf (lib.elem "starship" themedApps && (config.programs.starship.enable or false)) (
+      let vogixStarship = "${config.xdg.configHome}/starship/starship.toml";
+      in {
+        programs.starship.configPath = lib.mkDefault vogixStarship;
+        home.file.${vogixStarship}.enable = lib.mkDefault false;
+        warnings = lib.optional (config.programs.starship.configPath != vogixStarship)
+          "vogix can't theme starship: programs.starship.configPath is set";
+      }
+    ))
+    # fish (#33): Home Manager owns config.fish; every interactive fish picks
+    # the vogix theme first, so the user's own later lines win.
+    (mkIf (lib.elem "fish" themedApps && (config.programs.fish.enable or false)) {
+      programs.fish.interactiveShellInit = lib.mkBefore "fish_config theme choose vogix";
+    })
     # tmux (AP14b): Home Manager owns tmux.conf; it sources vogix.conf after
     # its settings and plugins and before the user's own extraConfig lines.
     (mkIf (lib.elem "tmux" themedApps && config.programs.tmux.enable) {
@@ -742,6 +822,10 @@ in
           name = "adw-gtk3";
           package = pkgs.adw-gtk3;
         };
+        # GTK4 follows gtk.theme on every home.stateVersion. From 26.05 Home
+        # Manager's own default is null, and a plain GTK4 app then keeps
+        # GTK's built-in colours (AP2's render check).
+        gtk4.theme = lib.mkDefault config.gtk.theme;
         gtk3.extraCss = mkIf (lib.elem "gtk-3.0" themedApps) (lib.mkBefore ''
           @import url("file://${config.xdg.configHome}/gtk-3.0/vogix.css");
         '');

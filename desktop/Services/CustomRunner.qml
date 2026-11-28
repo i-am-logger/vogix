@@ -287,6 +287,7 @@ Scope {
         }
     }
 
+    // Timer (poll): the custom cell's own interval (intervalSec), counted from its last result
     Timer {
         id: due
         onTriggered: root.trigger()

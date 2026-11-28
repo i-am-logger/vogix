@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.audio-in-picker",
+  "name": "Audio in picker",
+  "version": "1.0.0",
+  "description": "The input-device cell: which source the desktop is listening on, and whether that source is open at all.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "AudioInPicker.qml"
+  },
+  "barWidget": {
+    "displayName": "Audio in picker",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "pipewire"
+  ],
+  "keepLoaded": false
+}
