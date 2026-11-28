@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 /// A v1 scale: a stored colour and its `-bright`.
 #[derive(Clone, Copy)]
-enum Scale {
+pub(super) enum Scale {
     Background,
     Danger,
     Success,
@@ -57,7 +57,7 @@ impl Scale {
 /// A level on a scale, in the design system's default ±10 steps: below 0 it
 /// runs toward `background`, above 0 toward the scale's bright.
 #[derive(Clone, Copy)]
-struct Level {
+pub(super) struct Level {
     steps: i8,
 }
 
@@ -72,6 +72,25 @@ const HEADING: Level = Level { steps: 5 };
 const FOCUSED: Level = Level { steps: -2 };
 /// The key the selection colour is stored under, beside base00..base0F.
 pub(super) const SELECTION_KEY: &str = "selection";
+
+/// The derived levels theme.json carries beside the slots (PE2k), each a
+/// role's level below 0 in every theme: the pinentry Gate's border, its corner
+/// brackets and its Caps Lock chip border (architect-myoslabs, pe2-review.md).
+pub(super) const DERIVED_LEVELS: [(&str, Scale, Level); 3] = [
+    ("foreground_minus_5", Scale::Foreground, Level { steps: -5 }),
+    ("foreground_minus_3", Scale::Foreground, Level { steps: -3 }),
+    ("warning_minus_4", Scale::Warning, Level { steps: -4 }),
+];
+
+/// A level below 0 of `from`: |steps|/10 of the way toward `background`, as the
+/// reference's `level` computes it; `None` when either colour is not hex.
+pub(super) fn below(from: &str, background: &str, level: Level) -> Option<String> {
+    Some(mix(
+        hex_to_oklab(from)?,
+        hex_to_oklab(background)?,
+        f64::from(level.steps.unsigned_abs()) / STEPS,
+    ))
+}
 
 /// Where one vogix16 slot's colour comes from.
 enum Source {

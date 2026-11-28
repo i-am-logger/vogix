@@ -14,6 +14,7 @@ mod vogix16;
 
 use crate::errors::{Result, VogixError};
 use crate::scheme::Scheme;
+use design_system_v1::Scale;
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
@@ -21,9 +22,14 @@ use std::path::Path;
 /// Load colors from a theme file based on the scheme type
 ///
 /// Returns a HashMap of color names to hex values (e.g., "base00" -> "#1e1e2e")
-/// vogix's derived semantic keys, beside praxis's 16 (SEL1; nix/modules/lib/vogix16.nix
-/// `derivedSemanticKeys` mirrors it).
-pub const DERIVED_SEMANTIC_KEYS: [&str; 1] = [design_system_v1::SELECTION_KEY];
+/// vogix's derived semantic keys, beside praxis's 16 (SEL1, PE2k;
+/// nix/modules/lib/vogix16.nix `derivedSemanticKeys` mirrors it).
+pub const DERIVED_SEMANTIC_KEYS: [&str; 4] = [
+    design_system_v1::SELECTION_KEY,
+    design_system_v1::DERIVED_LEVELS[0].0,
+    design_system_v1::DERIVED_LEVELS[1].0,
+    design_system_v1::DERIVED_LEVELS[2].0,
+];
 
 pub fn load_theme_colors<P: AsRef<Path>>(
     path: P,
@@ -38,6 +44,12 @@ pub fn load_theme_colors<P: AsRef<Path>>(
         Scheme::Base16 | Scheme::Base24 => base16_24::load(&content, path),
         Scheme::Ansi16 => ansi16::load(&content, path),
     }?;
+    add_derived_keys(&mut colors, scheme);
+    Ok(colors)
+}
+
+/// vogix's derived keys (DERIVED_SEMANTIC_KEYS) for a scheme's colour map.
+pub(crate) fn add_derived_keys(colors: &mut HashMap<String, String>, scheme: Scheme) {
     // Every theme has the one selection colour (SEL1); without design-system
     // levels it is the scheme's own active slot.
     let active_slot = match scheme {
@@ -50,5 +62,27 @@ pub fn load_theme_colors<P: AsRef<Path>>(
     {
         colors.insert(design_system_v1::SELECTION_KEY.to_owned(), active);
     }
-    Ok(colors)
+    // The derived levels (PE2k) in every scheme, from the slots that hold the
+    // design system's roles: the same mix as a v1 theme's levels.
+    let role_slot = |scale: Scale| match (scheme, scale) {
+        (Scheme::Vogix16, Scale::Foreground) => Some("foreground_text"),
+        (Scheme::Vogix16, Scale::Warning) => Some("warning"),
+        (Scheme::Vogix16, Scale::Background) => Some("background"),
+        (Scheme::Base16 | Scheme::Base24, Scale::Foreground) => Some("base05"),
+        (Scheme::Base16 | Scheme::Base24, Scale::Warning) => Some("base0A"),
+        (Scheme::Base16 | Scheme::Base24, Scale::Background) => Some("base00"),
+        (Scheme::Ansi16, Scale::Foreground) => Some("color07"),
+        (Scheme::Ansi16, Scale::Warning) => Some("color03"),
+        (Scheme::Ansi16, Scale::Background) => Some("color00"),
+        _ => None,
+    };
+    let background = role_slot(Scale::Background).and_then(|slot| colors.get(slot).cloned());
+    for (key, scale, level) in design_system_v1::DERIVED_LEVELS {
+        let from = role_slot(scale).and_then(|slot| colors.get(slot).cloned());
+        if let (Some(from), Some(background)) = (from.as_deref(), background.as_deref())
+            && let Some(hex) = design_system_v1::below(from, background, level)
+        {
+            colors.insert(key.to_owned(), hex);
+        }
+    }
 }
