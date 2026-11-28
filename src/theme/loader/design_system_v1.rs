@@ -66,6 +66,12 @@ const SURFACE: Level = Level { steps: 1 };
 const SELECTION: Level = Level { steps: -8 };
 const BORDER: Level = Level { steps: -2 };
 const HEADING: Level = Level { steps: 5 };
+/// The one selection colour, active[-2] (SEL1): the root mode's focused border and
+/// the workspace pill (the owner: "two selections here and two different colors do
+/// not make sense"; designer-myoslabs, 2026-11-28).
+const FOCUSED: Level = Level { steps: -2 };
+/// The key the selection colour is stored under, beside base00..base0F.
+pub(super) const SELECTION_KEY: &str = "selection";
 
 /// Where one vogix16 slot's colour comes from.
 enum Source {
@@ -124,25 +130,36 @@ pub(super) fn to_vogix16(
             colors[key].trim_start_matches('#').to_lowercase()
         ))
     };
+    // A level: toward background below 0, toward the scale's bright above, as `level` does
+    let leveled = |scale: Scale, level: Level| -> Result<String, String> {
+        let from = stored(scale.key())?;
+        let toward = if level.steps < 0 {
+            stored(Scale::Background.key())?
+        } else {
+            stored(&scale.bright_key())?
+        };
+        Ok(mix(
+            from,
+            toward,
+            f64::from(level.steps.unsigned_abs()) / STEPS,
+        ))
+    };
     TABLE
         .iter()
         .map(|(slot, source)| {
             let hex = match source {
                 Source::Stored(scale) => copied(scale.key())?,
                 Source::Bright(scale) => copied(&scale.bright_key())?,
-                Source::Leveled(scale, level) => {
-                    let from = stored(scale.key())?;
-                    let toward = if level.steps < 0 {
-                        stored(Scale::Background.key())?
-                    } else {
-                        stored(&scale.bright_key())?
-                    };
-                    mix(from, toward, f64::from(level.steps.unsigned_abs()) / STEPS)
-                }
+                Source::Leveled(scale, level) => leveled(*scale, *level)?,
             };
             Ok((slot.to_string(), hex))
         })
-        .collect()
+        .collect::<Result<HashMap<_, _>, _>>()
+        .and_then(|mut slots| {
+            let selection = leveled(Scale::Active, FOCUSED)?;
+            slots.insert(SELECTION_KEY.to_owned(), selection);
+            Ok(slots)
+        })
 }
 
 // ── colour math, as scripts/vogix.py computes it ─────────────────────────────

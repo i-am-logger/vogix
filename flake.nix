@@ -705,6 +705,11 @@
           };
 
           # design-system v1 files load as vogix16 slots; old ones unchanged (V2A).
+          # One selection colour at active[-2] in every v1 variant (SEL1).
+          selection-colour = import ./nix/checks/selection-colour.nix {
+            inherit pkgs;
+            vogix16Themes = inputs.vogix16-themes;
+          };
           design-system-v1 = import ./nix/checks/design-system-v1.nix {
             inherit pkgs;
             vogix16Themes = inputs.vogix16-themes;

@@ -12,7 +12,7 @@ let
 
   # Import vogix16-specific utilities (semantic color mapping)
   vogix16Lib = import ../lib/vogix16.nix { inherit lib; };
-  inherit (vogix16Lib) semanticColors base16FromAnsi16;
+  inherit (vogix16Lib) semanticColors derivedSemanticColors base16FromAnsi16;
 
   backgroundsLib = import ../backgrounds { inherit lib pkgs; };
   inherit (backgroundsLib) mkGeneratedBackground;
@@ -197,7 +197,7 @@ let
             let
               rawColors = variantData.colors;
               scheme = theme.scheme or "vogix16";
-              colors = if scheme == "vogix16" then semanticColors rawColors else rawColors;
+              colors = if scheme == "vogix16" then semanticColors rawColors // derivedSemanticColors rawColors else rawColors;
               themeVariantName = "${themeName}-${variantName}";
 
               # ── Backgrounds (desktop users only) ──
@@ -263,7 +263,7 @@ let
               # follows the desktop's light/dark itself): this variant for
               # its own polarity, the theme's default variant for the other,
               # and this variant again when the theme has none.
-              colorsOf = v: if scheme == "vogix16" then semanticColors v.colors else v.colors;
+              colorsOf = v: if scheme == "vogix16" then semanticColors v.colors // derivedSemanticColors v.colors else v.colors;
               paletteFor = polarity:
                 if polarity == meta.polarity then colors
                 else

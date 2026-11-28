@@ -160,5 +160,9 @@ in
   missingRoles = colors: builtins.filter (k: !(colors ? ${k})) roleKeys;
 
   # A complete v1 role table → { base00 … base0F }
-  toVogix16 = colors: lib.mapAttrs (_: slotOf colors) table;
+  # Beside the 16 slots, the one selection colour active[-2] (SEL1): the root
+  # mode's focused border and the workspace pill.
+  toVogix16 = colors: lib.mapAttrs (_: slotOf colors) table // {
+    selection = slotOf colors { scale = "active"; level = -2; };
+  };
 }

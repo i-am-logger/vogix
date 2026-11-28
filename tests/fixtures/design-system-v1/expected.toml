@@ -18,6 +18,7 @@ base0C = "#5ec8d8"
 base0D = "#6aa0e6"
 base0E = "#c98be0"
 base0F = "#a89c90"
+selection = "#55a3af"
 
 [yoga-day]
 base00 = "#f7f4ee"
@@ -36,6 +37,7 @@ base0C = "#157a8c"
 base0D = "#1f5fa6"
 base0E = "#8b3fb0"
 base0F = "#51463e"
+selection = "#50929f"
 
 [cyber-night]
 base00 = "#051a21"
@@ -54,6 +56,7 @@ base0C = "#0acdd4"
 base0D = "#2fdbe1"
 base0E = "#a7edec"
 base0F = "#d3e5ea"
+selection = "#0fa5ac"
 
 [cyber-day]
 base00 = "#d3f0f3"
@@ -72,3 +75,4 @@ base0C = "#02574a"
 base0D = "#176355"
 base0E = "#002d69"
 base0F = "#051f33"
+selection = "#387469"

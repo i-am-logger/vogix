@@ -171,12 +171,12 @@ rec {
   # (those are reserved for real conditions). Covers every mode any
   # shipped paradigm can enter. Deliberately NOT inside `modes` — that
   # attrset carries binding overlays only (its shape is pinned by a test).
-  # The root mode `app` is the focused window's border in the selection colour
-  # `active`, like the current workspace (spec 17, 40 C1a; level −2 comes with
-  # design-system levels, SEL1); `desktop` is told apart in `foreground_heading`
+  # The root mode `app` is the focused window's border in the one selection
+  # colour `selection`, active[-2], like the current workspace (spec 17, 40 C1a;
+  # SEL1); `desktop` is told apart in `foreground_heading`
   # (designer-myoslabs, 2026-11-28).
   modeColors = {
-    app = { slot = "active"; label = "app"; };
+    app = { slot = "selection"; label = "app"; };
     desktop = { slot = "foreground_heading"; label = "desktop"; };
     move = { slot = "link"; label = "move"; };
     resize = { slot = "highlight"; label = "resize"; };

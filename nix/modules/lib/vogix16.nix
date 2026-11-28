@@ -76,8 +76,15 @@ let
     lib.mapAttrs' (name: slot: lib.nameValuePair slot (toSnake name))
       (semanticColors (lib.genAttrs baseSlots (s: s)));
 
-  # The 16 snake_case semantic keys, sorted (attrNames is sorted).
-  semanticKeys = builtins.attrNames (semanticColorsSnake (lib.genAttrs baseSlots (s: s)));
+  # vogix's derived semantic keys, beside praxis's 16 (SEL1; src/theme/loader/mod.rs
+  # DERIVED_SEMANTIC_KEYS mirrors it).
+  derivedSemanticKeys = [ "selection" ];
+  # Their colours: active[-2] when the importer carries it (a design-system v1
+  # theme), the scheme's plain active otherwise. Defined once, here.
+  derivedSemanticColors = baseColors: { selection = baseColors.selection or baseColors.base0C; };
+  # praxis's 16 snake_case semantic keys and the derived ones, sorted.
+  semanticKeys = lib.sort (a: b: a < b)
+    (builtins.attrNames (semanticColorsSnake (lib.genAttrs baseSlots (s: s))) ++ derivedSemanticKeys);
 
   # base16/base24 -> semantic. WRITTEN DOWN, not derived from `semanticColors`:
   # vogix16 assigns its own MEANING to slots (base08 = success), while base16's
@@ -98,6 +105,9 @@ let
     warning = baseColors.base0A; # base16 yellow
     success = baseColors.base0B; # base16 green
     active = baseColors.base0C; # base16 cyan
+    # The one selection colour (SEL1): active[-2] for a design-system v1 theme,
+    # plain active for any other.
+    inherit (derivedSemanticColors baseColors) selection;
     link = baseColors.base0D; # base16 blue
     highlight = baseColors.base0E; # base16 magenta
     special = baseColors.base0F; # base16 brown
@@ -143,6 +153,8 @@ in
   inherit
     baseSlots
     base16FromAnsi16
+    derivedSemanticColors
+    derivedSemanticKeys
     semanticColors
     semanticColorsSnake
     semanticFromAnsi16

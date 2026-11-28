@@ -281,6 +281,11 @@ fn check_surfaces(doc: &Value, semantic: Option<&Value>, report: &mut CheckRepor
     let keys: Vec<String> = Vogix16Semantic::variants()
         .iter()
         .map(|s| s.key().to_string())
+        .chain(
+            crate::theme::loader::DERIVED_SEMANTIC_KEYS
+                .iter()
+                .map(|key| (*key).to_string()),
+        )
         .collect();
 
     let Some(surfaces) = doc.get("surfaces").and_then(|s| s.as_object()) else {

@@ -39,6 +39,12 @@ base0F = "#7a5c42"
     .unwrap();
 
     let colors = load_theme_colors(file.path(), Scheme::Vogix16).unwrap();
+    // Every scheme carries the one selection colour, its own active without design-system levels (SEL1).
+    assert_eq!(
+        colors.get("selection"),
+        colors.get("active"),
+        "selection on Vogix16"
+    );
 
     // Check base colors
     assert_eq!(colors.get("base00"), Some(&"#262626".to_string()));
@@ -82,6 +88,12 @@ palette:
     .unwrap();
 
     let colors = load_theme_colors(file.path(), Scheme::Base16).unwrap();
+    // Every scheme carries the one selection colour, its own active without design-system levels (SEL1).
+    assert_eq!(
+        colors.get("selection"),
+        colors.get("base0C"),
+        "selection on Base16"
+    );
 
     assert_eq!(colors.get("base00"), Some(&"#1e1e2e".to_string()));
     assert_eq!(colors.get("base05"), Some(&"#cdd6f4".to_string()));
@@ -128,6 +140,12 @@ palette:
     .unwrap();
 
     let colors = load_theme_colors(file.path(), Scheme::Base24).unwrap();
+    // Every scheme carries the one selection colour, its own active without design-system levels (SEL1).
+    assert_eq!(
+        colors.get("selection"),
+        colors.get("base0C"),
+        "selection on Base24"
+    );
 
     // Base24 has all base16 colors plus base10-base17
     assert_eq!(colors.get("base00"), Some(&"#1e1e2e".to_string()));
@@ -176,6 +194,12 @@ white = "#ffffff"
     .unwrap();
 
     let colors = load_theme_colors(file.path(), Scheme::Ansi16).unwrap();
+    // Every scheme carries the one selection colour, its own active without design-system levels (SEL1).
+    assert_eq!(
+        colors.get("selection"),
+        colors.get("color06"),
+        "selection on Ansi16"
+    );
 
     // Primary colors
     assert_eq!(colors.get("background"), Some(&"#282a36".to_string()));
@@ -237,6 +261,12 @@ red = "#ff5555"
     .unwrap();
 
     let colors = load_theme_colors(file.path(), Scheme::Ansi16).unwrap();
+    // Every scheme carries the one selection colour, its own active without design-system levels (SEL1).
+    assert_eq!(
+        colors.get("selection"),
+        colors.get("color06"),
+        "selection on Ansi16"
+    );
 
     assert_eq!(colors.get("background"), Some(&"#282a36".to_string()));
     assert_eq!(colors.get("color00"), Some(&"#21222c".to_string()));
