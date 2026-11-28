@@ -2,10 +2,12 @@
 #
 # Generates Hyprland appearance settings from programs.vogix.appearance.*
 # Consumed by the home-manager module.
-{ lib }:
+{ lib, chrome ? import ./chrome.nix }:
 
 let
   defaults = import ./defaults.nix { };
+  # A chrome token in Hyprland's logical px (chrome.nix types each by its unit).
+  px = token: token.px or (throw "appearance: chrome token ${builtins.toJSON token} has no px");
   optionsModule = import ./options.nix { inherit lib; };
   luaLib = import ../lib/hypr-lua.nix { inherit lib; };
   inherit (luaLib) parseBezier parseAnimationRule;
@@ -21,16 +23,16 @@ let
       };
 
       general = {
-        gaps_in = acfg.gaps.inner or defaults.gaps.inner;
-        gaps_out = acfg.gaps.outer or defaults.gaps.outer;
-        border_size = acfg.borderSize or defaults.borderSize;
+        gaps_in = acfg.gaps.inner or (px chrome.gap.inner);
+        gaps_out = acfg.gaps.outer or (px chrome.gap.outer);
+        border_size = acfg.borderSize or (px chrome.border.focus);
       };
 
       decoration = {
         active_opacity = acfg.decoration.activeOpacity or defaults.decoration.activeOpacity;
         inactive_opacity = acfg.decoration.inactiveOpacity or defaults.decoration.inactiveOpacity;
         fullscreen_opacity = acfg.decoration.fullscreenOpacity or defaults.decoration.fullscreenOpacity;
-        rounding = acfg.decoration.rounding or defaults.decoration.rounding;
+        rounding = acfg.decoration.rounding or (px chrome.window.radius);
         dim_inactive = acfg.decoration.dimInactive or defaults.decoration.dimInactive;
         dim_strength = acfg.decoration.dimStrength or defaults.decoration.dimStrength;
 
@@ -68,16 +70,16 @@ let
         animations.enabled = acfg.animations.enable or defaults.animations.enable;
 
         general = {
-          gaps_in = acfg.gaps.inner or defaults.gaps.inner;
-          gaps_out = acfg.gaps.outer or defaults.gaps.outer;
-          border_size = acfg.borderSize or defaults.borderSize;
+          gaps_in = acfg.gaps.inner or (px chrome.gap.inner);
+          gaps_out = acfg.gaps.outer or (px chrome.gap.outer);
+          border_size = acfg.borderSize or (px chrome.border.focus);
         };
 
         decoration = {
           active_opacity = acfg.decoration.activeOpacity or defaults.decoration.activeOpacity;
           inactive_opacity = acfg.decoration.inactiveOpacity or defaults.decoration.inactiveOpacity;
           fullscreen_opacity = acfg.decoration.fullscreenOpacity or defaults.decoration.fullscreenOpacity;
-          rounding = acfg.decoration.rounding or defaults.decoration.rounding;
+          rounding = acfg.decoration.rounding or (px chrome.window.radius);
           dim_inactive = acfg.decoration.dimInactive or defaults.decoration.dimInactive;
           dim_strength = acfg.decoration.dimStrength or defaults.decoration.dimStrength;
 
@@ -100,5 +102,5 @@ let
 
 in
 {
-  inherit optionsModule defaults mkHyprlandConfig mkHyprlandLuaConfig;
+  inherit optionsModule defaults chrome mkHyprlandConfig mkHyprlandLuaConfig;
 }

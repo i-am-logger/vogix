@@ -4,6 +4,33 @@ use super::*;
 use std::io::Write;
 use tempfile::NamedTempFile;
 
+/// The Gate's derived levels (PE2k) are the design system's own levels of the
+/// palette's roles: foreground[-5], foreground[-3] and warning[-4], as
+/// vogix-design-system scripts/vogix.py `level` computes them.
+fn assert_derived_levels(colors: &HashMap<String, String>, want: [&str; 3], scheme: &str) {
+    for (key, hex) in DERIVED_SEMANTIC_KEYS[1..].iter().zip(want) {
+        assert_eq!(
+            colors.get(*key).map(String::as_str),
+            Some(hex),
+            "{key} on {scheme}"
+        );
+    }
+}
+
+/// A design-system v1 theme carries them too, through the real load path.
+#[test]
+fn a_design_system_v1_theme_carries_the_derived_levels() {
+    let mut file = NamedTempFile::new().unwrap();
+    write!(
+        file,
+        "{}",
+        include_str!("../../../tests/fixtures/design-system-v1/yoga/night.toml")
+    )
+    .unwrap();
+    let colors = load_theme_colors(file.path(), Scheme::Vogix16).unwrap();
+    assert_derived_levels(&colors, ["#615a55", "#7d746c", "#926b37"], "yoga night");
+}
+
 #[test]
 fn test_load_theme_file_not_found() {
     let result = load_theme_colors("/nonexistent/path.toml", Scheme::Vogix16);
@@ -45,6 +72,7 @@ base0F = "#7a5c42"
         colors.get("active"),
         "selection on Vogix16"
     );
+    assert_derived_levels(&colors, ["#605c58", "#7a746e", "#5c4232"], "Vogix16");
 
     // Check base colors
     assert_eq!(colors.get("base00"), Some(&"#262626".to_string()));
@@ -94,6 +122,7 @@ palette:
         colors.get("base0C"),
         "selection on Base16"
     );
+    assert_derived_levels(&colors, ["#6f738a", "#9399b3", "#998d7a"], "Base16");
 
     assert_eq!(colors.get("base00"), Some(&"#1e1e2e".to_string()));
     assert_eq!(colors.get("base05"), Some(&"#cdd6f4".to_string()));
@@ -146,6 +175,7 @@ palette:
         colors.get("base0C"),
         "selection on Base24"
     );
+    assert_derived_levels(&colors, ["#6f738a", "#9399b3", "#998d7a"], "Base24");
 
     // Base24 has all base16 colors plus base10-base17
     assert_eq!(colors.get("base00"), Some(&"#1e1e2e".to_string()));
@@ -200,6 +230,7 @@ white = "#ffffff"
         colors.get("color06"),
         "selection on Ansi16"
     );
+    assert_derived_levels(&colors, ["#848588", "#b1b1b1", "#969c67"], "Ansi16");
 
     // Primary colors
     assert_eq!(colors.get("background"), Some(&"#282a36".to_string()));
@@ -274,4 +305,39 @@ red = "#ff5555"
     // Missing colors should not be in the map
     assert!(!colors.contains_key("color02"));
     assert!(!colors.contains_key("cursor_bg"));
+}
+
+/// The background below 0 sinks toward the palette's near extreme, half way at
+/// -steps (DSY1V): every background scale vector of the design system's
+/// conformance vectors (tests/fixtures/design-system-v1/background-levels.json),
+/// hex for hex, at -steps..+steps.
+#[test]
+fn background_levels_are_the_design_system_vectors() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/design-system-v1/background-levels.json"
+    ))
+    .unwrap();
+    let vectors = fixture["vectors"].as_array().unwrap();
+    assert_eq!(vectors.len(), 12);
+    for vector in vectors {
+        let colors: HashMap<String, String> =
+            serde_json::from_value(vector["colors"].clone()).unwrap();
+        let polarity = design_system_v1::Polarity::parse(vector["polarity"].as_str().unwrap());
+        let steps = u8::try_from(vector["steps"].as_u64().unwrap()).unwrap();
+        let top = i8::try_from(steps).unwrap();
+        let got: Vec<String> = (top.checked_neg().unwrap()..=top)
+            .map(|j| {
+                design_system_v1::level(
+                    &colors,
+                    design_system_v1::Scale::Background,
+                    j,
+                    steps,
+                    polarity,
+                )
+                .unwrap()
+            })
+            .collect();
+        let want: Vec<String> = serde_json::from_value(vector["levels"].clone()).unwrap();
+        assert_eq!(got, want, "{} ±{steps}", vector["palette"]);
+    }
 }

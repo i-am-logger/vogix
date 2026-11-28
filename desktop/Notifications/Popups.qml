@@ -22,10 +22,12 @@ import "../Services/lib/notifs.js" as NotifsLib
 PanelWindow {
     id: root
 
-    readonly property var eligible: Notifs.popups.filter(p => Notifs.visibleUnderDnd(p))
-    readonly property var visiblePopups:
-        eligible.slice(-(Config.notifications.maxVisible || 5))
-    readonly property int queued: eligible.length - visiblePopups.length
+    // Alerts above cards, merged cards counted on their head, at most
+    // maxVisible (lib/notifs.js stackOf); quiet holds the rest back.
+    readonly property var stack: NotifsLib.stackOf(Notifs.popups.filter(p => Notifs.shows(p)),
+        Config.notifications.maxVisible)
+    readonly property var visiblePopups: stack.shown
+    readonly property int queued: stack.hidden
 
     // exclusionMode Ignore places the column from the raw screen edge, so
     // every bar's live thickness (0 when off or parked) is an inset: the

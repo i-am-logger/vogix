@@ -76,7 +76,7 @@ let
 
   # The golden line — the SAME string the Rust template test pins (without
   # the trailing newline the file layer adds on both sides).
-  golden = ''{"backgrounds":[],"palette":{"base00":"#101010","base01":"#111111","base02":"#121212","base03":"#131313","base04":"#141414","base05":"#151515","base06":"#161616","base07":"#171717","base08":"#181818","base09":"#191919","base0A":"#1a1a1a","base0B":"#1b1b1b","base0C":"#1c1c1c","base0D":"#1d1d1d","base0E":"#1e1e1e","base0F":"#1f1f1f"},"polarity":"dark","schema":1,"scheme":"vogix16","semantic":{"active":"#1c1c1c","background":"#101010","background_selection":"#121212","background_surface":"#111111","danger":"#1b1b1b","foreground_border":"#141414","foreground_bright":"#171717","foreground_comment":"#131313","foreground_heading":"#161616","foreground_text":"#151515","highlight":"#1e1e1e","link":"#1d1d1d","notice":"#1a1a1a","selection":"#1c1c1c","special":"#1f1f1f","success":"#181818","warning":"#191919"},"theme":"goldtest","variant":"night"}'';
+  golden = ''{"backgrounds":[],"palette":{"base00":"#101010","base01":"#111111","base02":"#121212","base03":"#131313","base04":"#141414","base05":"#151515","base06":"#161616","base07":"#171717","base08":"#181818","base09":"#191919","base0A":"#1a1a1a","base0B":"#1b1b1b","base0C":"#1c1c1c","base0D":"#1d1d1d","base0E":"#1e1e1e","base0F":"#1f1f1f"},"polarity":"dark","schema":1,"scheme":"vogix16","semantic":{"active":"#1c1c1c","background":"#101010","background_selection":"#121212","background_surface":"#111111","danger":"#1b1b1b","foreground_border":"#141414","foreground_bright":"#171717","foreground_comment":"#131313","foreground_heading":"#161616","foreground_minus_3":"#131313","foreground_minus_5":"#121212","foreground_text":"#151515","highlight":"#1e1e1e","link":"#1d1d1d","notice":"#1a1a1a","selection":"#1c1c1c","special":"#1f1f1f","success":"#181818","warning":"#191919","warning_minus_4":"#151515"},"theme":"goldtest","variant":"night"}'';
 
   perScheme = name: doc: [
     (check "${name}: valid JSON with schema 1" (doc.schema == 1))
@@ -352,7 +352,28 @@ let
     ++ lazygitTests
     ++ dircolorsTests
     ++ reloadMethodTests
-    ++ terminalPaletteTests;
+    ++ terminalPaletteTests
+    ++ mediaTests;
+
+  # ── Blender (#90) and Spicetify (#60) (AP10): the roles in each app's own format ──
+  mediaRole = colors: name: colors.${name} or colors.${builtins.replaceStrings [ "_" ] [ "-" ] name};
+  blenderPreset = colors:
+    let r = render "blender" colors;
+    in if builtins.isAttrs r then r.files."4.5/scripts/presets/interface_theme/vogix.xml" or "" else "";
+  spicetifyIni = colors: let r = render "spicetify" colors; in if builtins.isString r then r else "";
+  mediaTests = lib.concatMap
+    (colors: [
+      (check "blender: the 3D view background is background"
+        (lib.hasInfix "gradient=\"${mediaRole colors "background"}\"" (blenderPreset colors)))
+      (check "blender: widget text is foreground_text"
+        (lib.hasInfix "text=\"${mediaRole colors "foreground_text"}\"" (blenderPreset colors)))
+      (check "spicetify: [vogix] main is background"
+        (lib.hasInfix "[vogix]" (spicetifyIni colors)
+          && lib.hasInfix "main = ${bare (mediaRole colors "background")}\n" (spicetifyIni colors)))
+      (check "spicetify: text is foreground_text"
+        (lib.hasInfix "text = ${bare (mediaRole colors "foreground_text")}\n" (spicetifyIni colors)))
+    ])
+    [ darkColors lightColors ];
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

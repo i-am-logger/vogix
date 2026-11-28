@@ -20,6 +20,7 @@ mod list;
 pub mod machine;
 mod modes;
 pub mod refresh;
+mod reminders;
 pub mod session;
 pub mod shader;
 mod status;

@@ -110,7 +110,13 @@ fn run(command: &DesktopCommands, shell: &mut dyn Shell) -> Result<()> {
         DesktopCommands::StayAwake { state } => {
             print_reply(shell, &switch_call("stayawake", state))
         }
-        DesktopCommands::Remind { command } => print_reply(shell, &remind_call(command, now_ms())),
+        DesktopCommands::Remind { command } => match remind_call(command, now_ms()) {
+            Some(call) => print_reply(shell, &call),
+            None => match command {
+                RemindCommands::Watch { file } => super::reminders::watch(file),
+                _ => Ok(()),
+            },
+        },
         DesktopCommands::Custom { command } => custom(shell, command),
         DesktopCommands::Keyboard => print_reply(shell, &IpcCall::new("keyboard", "status")),
         DesktopCommands::Gallery { close } => print_reply(
@@ -156,15 +162,17 @@ fn switch_call(target: &'static str, state: &SwitchCommands) -> IpcCall {
     )
 }
 
-/// A reminder is handed to the shell as the wall-clock ms it fires at.
-fn remind_call(command: &RemindCommands, now_ms: u64) -> IpcCall {
-    match command {
+/// A reminder is handed to the shell as the wall-clock ms it fires at. `watch`
+/// is no shell call: it runs here, beside the shell (QG4b).
+fn remind_call(command: &RemindCommands, now_ms: u64) -> Option<IpcCall> {
+    Some(match command {
         RemindCommands::Add { text, delay_ms } => IpcCall::new("reminders", "add")
             .arg(text)
             .arg(now_ms.saturating_add(*delay_ms).to_string()),
         RemindCommands::List => IpcCall::new("reminders", "list"),
         RemindCommands::Clear => IpcCall::new("reminders", "clear"),
-    }
+        RemindCommands::Watch { .. } => return None,
+    })
 }
 
 fn custom(shell: &mut dyn Shell, command: &CustomCommands) -> Result<()> {
@@ -1702,13 +1710,16 @@ mod tests {
             .into_iter()
             .flat_map(|(argv, _)| drive(&argv, answer).1)
             .collect();
-        calls.push(remind_call(
-            &RemindCommands::Add {
-                text: "t".into(),
-                delay_ms: 1,
-            },
-            0,
-        ));
+        calls.push(
+            remind_call(
+                &RemindCommands::Add {
+                    text: "t".into(),
+                    delay_ms: 1,
+                },
+                0,
+            )
+            .expect("add is a shell call"),
+        );
         calls.push(picker_call(false, "id", "prompt"));
         calls.push(picker_call(true, "id", "prompt"));
         for c in &calls {

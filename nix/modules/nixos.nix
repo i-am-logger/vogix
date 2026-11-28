@@ -98,6 +98,10 @@ in
       enable = mkEnableOption "the vogix plymouth boot splash (text-only script theme from the machine owner's palette)";
     };
 
+    grub = {
+      enable = mkEnableOption "the vogix GRUB boot menu theme (a text-only gfxmenu theme from the machine owner's palette)";
+    };
+
     input.systemDaemon = {
       enable = mkEnableOption ''
         the input engine as the `vogix-input` system user, the only account in
@@ -227,6 +231,23 @@ in
           themePackages = [ theme ];
           theme = lib.mkDefault "vogix";
         };
+      }
+    ))
+
+    # The boot menu: with vogix.grub on, GRUB gets a text-only theme from the
+    # machine owner's palette, the link before the splash in the
+    # boot→greeter→session continuity. Only from a real palette (no
+    # fallback colours); mkDefault, so a host's own GRUB theme wins.
+    # Only the theme: its desktop-color paints the whole
+    # menu, and nixpkgs' GRUB module defaults backgroundColor itself.
+    (mkIf (cfg.grub.enable && hmVogixCfg != null) (
+      let
+        semantic = lib.mapAttrs'
+          (n: lib.nameValuePair (builtins.replaceStrings [ "-" ] [ "_" ] n))
+          hmVogixCfg.colors;
+      in
+      {
+        boot.loader.grub.theme = lib.mkDefault (pkgs.callPackage ../packages/vogix-grub.nix { colors = semantic; });
       }
     ))
 

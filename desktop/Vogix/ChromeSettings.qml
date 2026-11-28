@@ -1,0 +1,11 @@
+// desktop.json's chrome (CH1b): the window chrome Hyprland draws, from the CH1
+// tokens with the owner's override applied, in logical px.
+// nix/checks/desktop-config-keys.nix keeps the keys and the pin equal.
+import Quickshell.Io
+
+JsonObject {
+    property int radius
+    property int gapInner
+    property int gapOuter
+    property int focusBorder
+}

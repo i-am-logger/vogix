@@ -20,3 +20,92 @@ function defaultAction(actions) {
 function iconSource(card) {
     return card.image || card.appIcon || card.desktopIcon || "";
 }
+
+// ── classes, lifetimes, quiet, grouping (05-notifications.md: urgency is the shape) ──
+
+// The freedesktop urgency levels (notification spec, "Urgency Levels").
+var Urgency = Object.freeze({ Low: 0, Normal: 1, Critical: 2 });
+
+// Where a notification came from: an app over D-Bus, or vogix's own services
+// inside the shell. Only the shell's own posts are `system`, so no app can
+// claim the system edge.
+var Origin = Object.freeze({ Bus: "bus", Shell: "shell" });
+
+// The four classes: feed (one line), card, alert (latched), system.
+var Class = Object.freeze({ Feed: "feed", Card: "card", Alert: "alert", System: "system" });
+
+// Where a notification goes: the popup stack, or history only.
+var Route = Object.freeze({ Stack: "stack", History: "history" });
+
+// A lifetime of 0: the popup stays until it is acted on or dismissed.
+var Latched = 0;
+
+
+// Critical is an alert whoever sent it; then vogix's own posts are system;
+// then low urgency or the transient hint makes a feed line.
+function classOf(urgency, transient, origin) {
+    if (urgency === Urgency.Critical)
+        return Class.Alert;
+    if (origin === Origin.Shell)
+        return Class.System;
+    if (urgency === Urgency.Low || transient)
+        return Class.Feed;
+    return Class.Card;
+}
+
+// How long a popup lives. An alert is latched. A per-app rule wins, then the
+// sender's own timeout (0 = never), then the class's: desktop.json's feed lifetime, the
+// card lifetime for cards and system.
+function lifetimeOf(cls, senderTimeout, ruleTimeout, cardLifetime, feedLifetime) {
+    if (cls === Class.Alert)
+        return Latched;
+    if (ruleTimeout !== undefined && ruleTimeout !== null)
+        return ruleTimeout;
+    if (senderTimeout >= 0)
+        return senderTimeout;
+    return cls === Class.Feed ? feedLifetime : cardLifetime;
+}
+
+// Quiet (do-not-disturb, or a fullscreen window) sends feed lines and cards
+// to history; alerts and rule-exempt apps still come through.
+function routeOf(cls, quiet, bypass) {
+    if (!quiet || cls === Class.Alert || bypass)
+        return Route.Stack;
+    return Route.History;
+}
+
+// History keeps everything but a transient notification (the spec: it
+// "by-pass[es] the server's persistence"), and keeps a feed line only when
+// its sender cleared the transient hint, which is how an app asks.
+function keepsInHistory(cls, transientHint) {
+    if (transientHint === true)
+        return false;
+    return cls !== Class.Feed || transientHint === false;
+}
+
+// The card a new card from the same app merges into: the newest group head
+// of that app that arrived within desktop.json's group window, or null; a
+// window of 0 never merges.
+function groupHeadFor(popups, appName, cls, now, groupWindow) {
+    if (cls !== Class.Card || groupWindow === 0)
+        return null;
+    const heads = (popups || []).filter(p => !p.group && p.class === Class.Card && p.appName === appName
+        && now - p.at <= groupWindow);
+    return heads.length > 0 ? heads[heads.length - 1] : null;
+}
+
+// What the stack shows: group heads only, each with its count; alerts above
+// the rest; at most maxVisible, newest kept; `hidden` is the "+N".
+function stackOf(popups, maxVisible) {
+    const all = popups || [];
+    const heads = all.filter(p => !p.group).map(p => Object.assign({}, p, {
+        count: 1 + all.filter(m => m.group === p.key).length
+    }));
+    const alerts = heads.filter(p => p.class === Class.Alert);
+    const rest = heads.filter(p => p.class !== Class.Alert);
+    const keptAlerts = alerts.slice(Math.max(0, alerts.length - maxVisible));
+    const room = maxVisible - keptAlerts.length;
+    const keptRest = rest.slice(Math.max(0, rest.length - room));
+    const shown = keptAlerts.concat(keptRest);
+    return { shown: shown, hidden: heads.length - shown.length };
+}

@@ -20,6 +20,7 @@ NotificationSettings 1.0 NotificationSettings.qml
 OsdSettings 1.0 OsdSettings.qml
 ToggleSettings 1.0 ToggleSettings.qml
 WeatherSettings 1.0 WeatherSettings.qml
+ChromeSettings 1.0 ChromeSettings.qml
 LauncherMode 1.0 LauncherMode.qml
 LauncherModes 1.0 LauncherModes.qml
 LauncherSettings 1.0 LauncherSettings.qml

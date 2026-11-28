@@ -29,6 +29,10 @@ Singleton {
     readonly property bool secure: sessionLock.secure
     property bool _locked: false
 
+    // The display daemon refuses a change while locked; it reads the lock itself
+    // when it starts, so a restarted daemon needs no resend (D1b).
+    onLockedChanged: Quickshell.execDetached(["vogix", "display", root.locked ? "locked" : "unlocked"])
+
     // Auth state shared by every per-screen surface.
     property string authMessage: ""
     property bool authError: false
@@ -38,6 +42,10 @@ Singleton {
     function lock(): string {
         if (!(conf.enable ?? true))
             return "refused: lock disabled in desktop.json";
+        // Read the PAM file now, not only at start (F10): if it went away since,
+        // a lock that engaged could never be unlocked.
+        pamFile.reload();
+        pamFile.waitForJob();
         if (!root.pamPresent) {
             console.warn("vogix: refusing to lock — /etc/pam.d/" + root.pamService
                 + " is not configured (an unlockable screen is worse than an unlocked one)");
@@ -63,6 +71,7 @@ Singleton {
     }
 
     FileView {
+        id: pamFile
         path: "/etc/pam.d/" + root.pamService
         watchChanges: false
         onLoaded: root.pamPresent = true

@@ -390,7 +390,7 @@ in
             inherit (cfg.desktop.meters) history sampleMs mounts thresholds;
           };
           notifications = {
-            inherit (cfg.desktop.notifications) enable defaultTimeout maxVisible appRules;
+            inherit (cfg.desktop.notifications) enable defaultTimeout feedLifetime groupWindow maxVisible appRules;
           };
           osd = { inherit (cfg.desktop.osd) enable timeout; };
           polkit = { inherit (cfg.desktop.polkit) enable; };
@@ -400,6 +400,8 @@ in
           power = { inherit (cfg.desktop.power) enable; };
           weather = { inherit (cfg.desktop.weather) enable location; };
           nightlight = { inherit (cfg.desktop.nightlight) temperature; };
+          # The window chrome Hyprland draws (CH1 tokens, the owner's override applied), for the shell (CH1b).
+          chrome = { radius = acfg.decoration.rounding; gapInner = acfg.gaps.inner; gapOuter = acfg.gaps.outer; focusBorder = acfg.borderSize; };
           idle = { inherit (cfg.desktop.idle) screensaver dim lock screenOff suspend; };
           surfaces = mergedSurfaces;
         };

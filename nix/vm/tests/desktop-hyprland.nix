@@ -176,6 +176,12 @@ let
       password = "vogix";
     };
 
+    # F8: starting a system unit asks the shell's polkit agent, as vogix.
+    security.polkit = {
+      enable = true;
+      adminIdentities = [ "unix-user:vogix" ];
+    };
+
     # greetd starts the session as it does on the hosts; the initial
     # session logs the user straight in.
     programs.hyprland.enable = true;
@@ -215,10 +221,19 @@ let
       enable = true;
       unmanaged = [ "*" ];
     };
-    systemd.services = lib.mkIf networkManager {
-      NetworkManager.wantedBy = lib.mkForce [ ];
-      NetworkManager-wait-online.wantedBy = lib.mkForce [ ];
-    };
+    systemd.services = lib.mkMerge [
+      (lib.mkIf networkManager {
+        NetworkManager.wantedBy = lib.mkForce [ ];
+        NetworkManager-wait-online.wantedBy = lib.mkForce [ ];
+      })
+      # F8: a unit only an admin may start; the gate checks it ran.
+      {
+        vogix-f8-marker = {
+          serviceConfig.Type = "oneshot";
+          script = "touch /run/vogix-f8-ran";
+        };
+      }
+    ];
 
     environment.systemPackages = [
       pkgs.dbus
@@ -986,6 +1001,62 @@ pkgs.testers.nixosTest {
         assert d.run(active).strip() == "1", "the workspace moved across the lock"
 
 
+    def gate_polkit_over_fullscreen(d: Desktop) -> None:
+        # F8: Hyprland shows only the Overlay layer above a fullscreen window,
+        # and the dialog's exclusive focus takes the keys either way, so on a
+        # lower layer the password goes into a field the user can't see.
+        # The unit start runs through Hyprland's exec, inside the session the agent
+        # registered for (`su -` would open another, with no agent).
+        marker = "/run/vogix-f8-ran"
+        dialog = lambda s: s["namespace"] == "vogix-polkit"
+        d.m.succeed(f"rm -f {marker}")
+        d.dispatch('hl.dsp.exec_cmd("foot")', "exec foot")
+        d.poll("hyprctl -j activewindow | jq -r .class", lambda o: o.strip() == "foot", 15, "foot focused")
+        pid = d.run("hyprctl -j activewindow | jq .pid").strip()
+        try:
+            d.dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })', "fullscreen 0")
+            d.poll("hyprctl -j activewindow | jq .fullscreen", lambda o: o.strip() not in ("0", "false"), 10,
+                   "foot fullscreen")
+            cmd = "systemctl start vogix-f8-marker.service > /tmp/vogix-f8-systemctl.log 2>&1"
+            d.dispatch(f"hl.dsp.exec_cmd('{cmd}')", f"exec {cmd}")
+            try:
+                shown = d.await_layer(dialog, 20, "the polkit dialog maps")
+            except Exception as e:
+                why = d.m.execute("cat /tmp/vogix-f8-systemctl.log; journalctl --no-pager -o cat -u polkit.service | tail -n 15; "
+                                  "journalctl --no-pager -o cat _UID=1000 | grep -i polkit | tail -n 15")[1]
+                raise Exception(f"{e}\n--- systemctl, polkitd and the agent:\n{why}")
+            assert shown["level"] == 3, (
+                f"the polkit dialog is on layer level {shown['level']}, not Overlay (3): "
+                "a fullscreen window hides it while it takes the keys")
+            d.m.send_chars(PASSWORD + "\n")
+            d.m.wait_until_succeeds(f"test -e {marker}", timeout=20)
+        finally:
+            d.m.execute("pkill -x systemctl; rm -f /run/vogix-f8-ran")
+            d.m.execute(f"kill {pid}")
+            d.await_no_layer(dialog, 20, "the polkit dialog closes")
+
+
+    def gate_lock_rechecks_pam(d: Desktop) -> None:
+        # F10: the lock reads its PAM file when it locks, not once at start;
+        # with the file gone since, PAM falls back to `other` (deny), so a lock
+        # that engaged could never be unlocked. Control after: it locks again.
+        pam = "/etc/pam.d/vogix-lock"
+        target = d.m.succeed(f"readlink {pam}").strip()
+        d.m.succeed(f"rm {pam}")
+        try:
+            reply = d.attempt("vogix desktop lock")
+            time.sleep(2)
+            status = d.run("vogix desktop lock status").strip()
+            assert status == "unlocked", (
+                f"the lock engaged with {pam} removed ({status}): {reply.strip()}")
+        finally:
+            d.m.succeed(f"ln -sfn {target} {pam}")
+            if d.run("vogix desktop lock status").strip() != "unlocked":
+                d.unlock()
+        d.lock()
+        d.unlock()
+
+
     def gate_display_runtime(d: Desktop) -> None:
         # D1 acceptance, through the daemon and CLI: `set` applies, an
         # unconfirmed change reverts within the 15 s window, a confirmed one
@@ -1000,6 +1071,19 @@ pkgs.testers.nixosTest {
             return lambda o: abs(json.loads(o)[0]["scale"] - scale) < 0.01
 
         d.poll("vogix display list", lambda o: name in o, 10, f"display list names {name}")
+        # D1b: the lock surface tells the daemon once per change, and a daemon
+        # restarted while locked reads the lock itself, so a set waits for unlock.
+        d.lock()
+        d.poll("grep -c 'session locked' ~/display-serve.log", lambda o: o == "1", 10,
+               "the lock surface sends locked once")
+        d.run("pkill -f 'vogix display [s]erve'; while pgrep -f 'vogix display [s]erve' > /dev/null; do sleep 0.1; done")
+        d.run("setsid -f vogix display serve > ~/display-serve.log 2>&1 < /dev/null")
+        d.poll("vogix display list", lambda o: name in o, 20, "the restarted daemon answers")
+        status, out = d.m.execute(d.user(f"vogix display set {name} --scale {target:g} 2>&1"))
+        assert status != 0 and "locked" in out, f"a daemon restarted while locked applied a set: {status} {out}"
+        d.unlock()
+        d.poll("grep -c 'session unlocked' ~/display-serve.log", lambda o: o == "1", 10,
+               "the lock surface sends unlocked once")
         d.run(f"vogix display set {name} --scale {target:g}")
         d.poll("hyprctl -j monitors", scale_is(target), 5, f"display set gives {name} scale {target:g}")
         d.poll("hyprctl -j monitors", scale_is(nix_scale), 20, "an unconfirmed change reverts within the window")
@@ -1099,6 +1183,8 @@ pkgs.testers.nixosTest {
     gate("lua display-monitor-eval", lambda: gate_display_monitor_eval(lua_desktop))
     gate("lua display-runtime", lambda: gate_display_runtime(lua_desktop))
     gate("lua border-follows-theme", lambda: gate_border_follows_theme(lua_desktop))
+    gate("lua polkit-over-fullscreen", lambda: gate_polkit_over_fullscreen(lua_desktop))
+    gate("lua lock-rechecks-pam", lambda: gate_lock_rechecks_pam(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''

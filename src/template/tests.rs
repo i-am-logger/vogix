@@ -296,7 +296,7 @@ fn test_hex_to_rgb_filter_lowercase() {
 /// nix/modules/contract-tests.nix pins the Nix side to the identical string
 /// (without the trailing newline the file layer adds on both sides).
 const THEME_JSON_GOLDEN: &str = concat!(
-    r##"{"backgrounds":[],"palette":{"base00":"#101010","base01":"#111111","base02":"#121212","base03":"#131313","base04":"#141414","base05":"#151515","base06":"#161616","base07":"#171717","base08":"#181818","base09":"#191919","base0A":"#1a1a1a","base0B":"#1b1b1b","base0C":"#1c1c1c","base0D":"#1d1d1d","base0E":"#1e1e1e","base0F":"#1f1f1f"},"polarity":"dark","schema":1,"scheme":"vogix16","semantic":{"active":"#1c1c1c","background":"#101010","background_selection":"#121212","background_surface":"#111111","danger":"#1b1b1b","foreground_border":"#141414","foreground_bright":"#171717","foreground_comment":"#131313","foreground_heading":"#161616","foreground_text":"#151515","highlight":"#1e1e1e","link":"#1d1d1d","notice":"#1a1a1a","selection":"#1c1c1c","special":"#1f1f1f","success":"#181818","warning":"#191919"},"theme":"goldtest","variant":"night"}"##,
+    r##"{"backgrounds":[],"palette":{"base00":"#101010","base01":"#111111","base02":"#121212","base03":"#131313","base04":"#141414","base05":"#151515","base06":"#161616","base07":"#171717","base08":"#181818","base09":"#191919","base0A":"#1a1a1a","base0B":"#1b1b1b","base0C":"#1c1c1c","base0D":"#1d1d1d","base0E":"#1e1e1e","base0F":"#1f1f1f"},"polarity":"dark","schema":1,"scheme":"vogix16","semantic":{"active":"#1c1c1c","background":"#101010","background_selection":"#121212","background_surface":"#111111","danger":"#1b1b1b","foreground_border":"#141414","foreground_bright":"#171717","foreground_comment":"#131313","foreground_heading":"#161616","foreground_minus_3":"#131313","foreground_minus_5":"#121212","foreground_text":"#151515","highlight":"#1e1e1e","link":"#1d1d1d","notice":"#1a1a1a","selection":"#1c1c1c","special":"#1f1f1f","success":"#181818","warning":"#191919","warning_minus_4":"#151515"},"theme":"goldtest","variant":"night"}"##,
     "\n"
 );
 
@@ -345,13 +345,11 @@ fn theme_json_template_matches_nix_generator_bytes() {
             (key.to_string(), format!("#{b}{b}{b}"))
         })
         .collect();
-    // The runtime map carries vogix's derived keys too (load_theme_colors): a
-    // theme without design-system levels takes plain active (SEL1).
+    // The runtime map carries vogix's derived keys too, as load_theme_colors
+    // adds them: plain active for selection without design-system levels (SEL1),
+    // and the Gate's levels (PE2k).
     let mut colors = colors;
-    let active = colors["active"].clone();
-    for key in crate::theme::loader::DERIVED_SEMANTIC_KEYS {
-        colors.insert(key.to_owned(), active.clone());
-    }
+    crate::theme::loader::add_derived_keys(&mut colors, crate::scheme::Scheme::Vogix16);
     let rendered = render_template_string(THEME_JSON_TEMPLATE, &colors, &golden_meta()).unwrap();
     assert_eq!(rendered, THEME_JSON_GOLDEN);
 }

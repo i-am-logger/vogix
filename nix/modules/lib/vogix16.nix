@@ -78,10 +78,35 @@ let
 
   # vogix's derived semantic keys, beside praxis's 16 (SEL1; src/theme/loader/mod.rs
   # DERIVED_SEMANTIC_KEYS mirrors it).
-  derivedSemanticKeys = [ "selection" ];
-  # Their colours: active[-2] when the importer carries it (a design-system v1
-  # theme), the scheme's plain active otherwise. Defined once, here.
-  derivedSemanticColors = baseColors: { selection = baseColors.selection or baseColors.base0C; };
+  derivedSemanticKeys = [ "selection" ] ++ builtins.attrNames derivedLevels;
+  # The pinentry Gate's levels (PE2k; design_system_v1.rs DERIVED_LEVELS mirrors
+  # it): each holds that level of its role in every theme, from the slots that
+  # hold the scheme's foreground_text, warning and background, by the design
+  # system's own `level`.
+  derivedLevels = {
+    foreground_minus_5 = { scale = "foreground"; level = -5; };
+    foreground_minus_3 = { scale = "foreground"; level = -3; };
+    warning_minus_4 = { scale = "warning"; level = -4; };
+  };
+  vogix16RoleSlots = { foreground = "base05"; warning = "base09"; background = "base00"; };
+  base16RoleSlots = { foreground = "base05"; warning = "base0A"; background = "base00"; };
+  designSystemV1 = import ./design-system-v1.nix { inherit lib; };
+  levelsFrom = roleSlots: baseColors: lib.mapAttrs
+    (_: derived: designSystemV1.level
+      {
+        ${derived.scale} = baseColors.${roleSlots.${derived.scale}};
+        background = baseColors.${roleSlots.background};
+      }
+      derived.scale
+      derived.level 10
+      null)
+    derivedLevels;
+  # Their colours: selection is active[-2] when the importer carries it (a
+  # design-system v1 theme), the scheme's plain active otherwise; the levels are
+  # computed for every theme. Defined once, here.
+  derivedSemanticColors = baseColors: {
+    selection = baseColors.selection or baseColors.base0C;
+  } // levelsFrom vogix16RoleSlots baseColors;
   # praxis's 16 snake_case semantic keys and the derived ones, sorted.
   semanticKeys = lib.sort (a: b: a < b)
     (builtins.attrNames (semanticColorsSnake (lib.genAttrs baseSlots (s: s))) ++ derivedSemanticKeys);
@@ -108,6 +133,7 @@ let
     # The one selection colour (SEL1): active[-2] for a design-system v1 theme,
     # plain active for any other.
     inherit (derivedSemanticColors baseColors) selection;
+    inherit (levelsFrom base16RoleSlots baseColors) foreground_minus_5 foreground_minus_3 warning_minus_4;
     link = baseColors.base0D; # base16 blue
     highlight = baseColors.base0E; # base16 magenta
     special = baseColors.base0F; # base16 brown

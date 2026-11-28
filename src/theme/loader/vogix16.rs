@@ -17,10 +17,12 @@ use std::collections::HashMap;
 use std::path::Path;
 
 /// Internal struct for parsing vogix16 TOML files.
-/// Only `colors` is needed; serde ignores other fields in the TOML.
+/// `colors` and the polarity; serde ignores other fields in the TOML.
 #[derive(Deserialize)]
 struct Vogix16Theme {
     colors: HashMap<String, String>,
+    /// "dark" or "light": where a design-system v1 background sinks below 0 (DSY1V)
+    polarity: Option<String>,
 }
 
 /// Load colors from a vogix16 theme file
@@ -46,8 +48,14 @@ pub fn load(content: &str, path: &Path) -> Result<HashMap<String, String>> {
     let slots = if has_every_slot {
         theme.colors.clone()
     } else if missing_roles.is_empty() {
-        super::design_system_v1::to_vogix16(&theme.colors)
-            .map_err(|reason| VogixError::InvalidTheme(format!("{}: {reason}", path.display())))?
+        super::design_system_v1::to_vogix16(
+            &theme.colors,
+            theme
+                .polarity
+                .as_deref()
+                .and_then(super::design_system_v1::Polarity::parse),
+        )
+        .map_err(|reason| VogixError::InvalidTheme(format!("{}: {reason}", path.display())))?
     } else {
         return Err(VogixError::InvalidTheme(format!(
             "{}: neither the vogix16 slots base00..base0F nor design-system v1's roles (missing: {})",

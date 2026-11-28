@@ -14,6 +14,7 @@
 let
   inherit (lib) mkOption types;
   defaults = import ./defaults.nix { };
+  chrome = import ./chrome.nix;
 in
 {
   animations = {
@@ -57,7 +58,7 @@ in
 
     rounding = mkOption {
       type = types.int;
-      default = defaults.decoration.rounding;
+      default = chrome.window.radius.px;
       description = "Corner rounding radius in pixels.";
     };
 
@@ -97,20 +98,20 @@ in
   gaps = {
     inner = mkOption {
       type = types.int;
-      default = defaults.gaps.inner;
+      default = chrome.gap.inner.px;
       description = "Gap between windows in pixels.";
     };
 
     outer = mkOption {
       type = types.int;
-      default = defaults.gaps.outer;
+      default = chrome.gap.outer.px;
       description = "Gap between windows and screen edge in pixels.";
     };
   };
 
   borderSize = mkOption {
     type = types.int;
-    default = defaults.borderSize;
+    default = chrome.border.focus.px;
     description = "Window border size in pixels.";
   };
 

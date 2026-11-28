@@ -37,6 +37,7 @@ Singleton {
         property ToggleSettings power: ToggleSettings {}
         property var surfaces: ({})
         property WeatherSettings weather: WeatherSettings {}
+        property ChromeSettings chrome: ChromeSettings {}
 
         // Last on purpose: JsonAdapter fills properties in declaration order,
         // so `supported` turns true only once every other key has its value

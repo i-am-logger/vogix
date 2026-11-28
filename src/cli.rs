@@ -425,6 +425,13 @@ pub enum RemindCommands {
     List,
     /// Drop every pending reminder
     Clear,
+    /// Print `due` whenever a reminder's time passes, the wall clock moves or the
+    /// file is saved (the desktop runs it; the shell compares and fires)
+    Watch {
+        /// The shell's reminders.json
+        #[arg(long)]
+        file: std::path::PathBuf,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1185,6 +1192,20 @@ mod tests {
         assert!(parse_duration_ms("m").is_err());
         assert!(parse_duration_ms("99999999999999999999d").is_err());
         assert!(parse_duration_ms("999999999999999d").is_err());
+    }
+
+    #[test]
+    fn test_remind_watch_takes_the_file() {
+        // QG4b: the desktop runs the reminder clock as `remind watch --file`.
+        let parsed = Cli::try_parse_from([
+            "vogix",
+            "desktop",
+            "remind",
+            "watch",
+            "--file",
+            "/run/reminders.json",
+        ]);
+        assert!(parsed.is_ok(), "remind watch parses: {:?}", parsed.err());
     }
 
     #[test]

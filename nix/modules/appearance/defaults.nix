@@ -27,7 +27,6 @@ _:
     activeOpacity = 1.0;
     inactiveOpacity = 1.0;
     fullscreenOpacity = 1.0;
-    rounding = 8;
     dimInactive = true;
     dimStrength = 0.3;
   };
@@ -39,13 +38,6 @@ _:
     brightness = 0.7;
   };
 
-  # Gaps and borders
-  gaps = {
-    inner = 10;
-    outer = 10;
-  };
-
-  borderSize = 3;
 
   # Group bar
   group = {

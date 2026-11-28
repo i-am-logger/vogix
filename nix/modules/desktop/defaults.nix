@@ -133,8 +133,12 @@ _:
     # normal notifications expire; CRITICAL never does (GPG/YubiKey prompts
     # must outlive a glance away); per-app rules can pin a timeout, recolor
     # the accent, and bypass do-not-disturb.
-    defaultTimeout = 5000;
-    maxVisible = 5;
+    defaultTimeout = 6000;
+    maxVisible = 3;
+    # 05-notifications.md: a feed line lives 4 s; a card from the same app
+    # within 10 s merges into the first.
+    feedLifetime = 4000;
+    groupWindow = 10000;
     appRules = {
       "yubikey-touch-detector" = {
         timeout = 15000;
