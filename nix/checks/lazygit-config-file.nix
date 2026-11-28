@@ -3,12 +3,13 @@
 # (a) no config.yml: it's made empty, and lazygit loads both listed files;
 # (b) a hand-edited config.yml stays byte for byte;
 # (c) a link (Home Manager's store link) is left alone.
+# (d) once Home Manager writes config.yml, only the empty regular file is removed.
 # lazygit has no non-interactive exit after loading its config, so it runs
 # without a terminal and must not fail on a missing listed file.
 { pkgs }:
 
 let
-  ensureConfigFile = import ../modules/lib/lazygit-config-file.nix;
+  lazygitConfigFile = import ../modules/lib/lazygit-config-file.nix;
   directory = "$HOME/.config/lazygit";
 in
 pkgs.runCommand "vogix-lazygit-config-file" { nativeBuildInputs = [ pkgs.lazygit pkgs.diffutils ]; } ''
@@ -19,7 +20,7 @@ pkgs.runCommand "vogix-lazygit-config-file" { nativeBuildInputs = [ pkgs.lazygit
   printf '{}\n' > ${directory}/vogix.yml
 
   # (a)
-  ${ensureConfigFile directory}
+  ${lazygitConfigFile.ensure directory}
   [ -f ${directory}/config.yml ] && [ ! -s ${directory}/config.yml ] \
     || { echo "FAILED (a): config.yml was not made empty"; exit 1; }
   status=0
@@ -32,7 +33,7 @@ pkgs.runCommand "vogix-lazygit-config-file" { nativeBuildInputs = [ pkgs.lazygit
   # (b)
   printf 'gui:\n  showIcons: false\n' > ${directory}/config.yml
   cp ${directory}/config.yml $TMPDIR/hand-edited.yml
-  ${ensureConfigFile directory}
+  ${lazygitConfigFile.ensure directory}
   cmp -s $TMPDIR/hand-edited.yml ${directory}/config.yml \
     || { echo "FAILED (b): a hand-edited config.yml changed"; exit 1; }
 
@@ -40,10 +41,26 @@ pkgs.runCommand "vogix-lazygit-config-file" { nativeBuildInputs = [ pkgs.lazygit
   rm ${directory}/config.yml
   printf 'gui: {}\n' > $TMPDIR/store-config.yml
   ln -s $TMPDIR/store-config.yml ${directory}/config.yml
-  ${ensureConfigFile directory}
+  ${lazygitConfigFile.ensure directory}
   [ "$(readlink ${directory}/config.yml)" = "$TMPDIR/store-config.yml" ] && cmp -s $TMPDIR/store-config.yml <(printf 'gui: {}\n') \
     || { echo "FAILED (c): the link was replaced or its target changed"; exit 1; }
 
-  echo "lazygit config.yml step: (a), (b), (c) hold"
+
+  # (d) once Home Manager writes config.yml: release removes only the empty
+  # regular file ensure made, never a file with content or a link
+  rm ${directory}/config.yml
+  ${lazygitConfigFile.ensure directory}
+  ${lazygitConfigFile.release directory}
+  [ ! -e ${directory}/config.yml ] || { echo "FAILED (d): the empty config.yml ensure made was kept"; exit 1; }
+  printf 'gui:\n  showIcons: false\n' > ${directory}/config.yml
+  ${lazygitConfigFile.release directory}
+  cmp -s $TMPDIR/hand-edited.yml ${directory}/config.yml || { echo "FAILED (d): release removed or changed a file with content"; exit 1; }
+  rm ${directory}/config.yml
+  : > $TMPDIR/empty-target.yml
+  ln -s $TMPDIR/empty-target.yml ${directory}/config.yml
+  ${lazygitConfigFile.release directory}
+  [ -L ${directory}/config.yml ] || { echo "FAILED (d): release removed a link"; exit 1; }
+
+  echo "lazygit config.yml step: (a), (b), (c), (d) hold"
   touch $out
 ''

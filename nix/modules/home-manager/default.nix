@@ -769,7 +769,9 @@ in
         warnings = lib.optional (config.home.sessionVariables.LG_CONFIG_FILE != lazygitFiles)
           "vogix can't theme lazygit: LG_CONFIG_FILE is set";
         home.activation.vogixLazygitConfig = lib.hm.dag.entryAfter [ "linkGeneration" ]
-          (import ../lib/lazygit-config-file.nix lazygitDirectory);
+          ((import ../lib/lazygit-config-file.nix).ensure lazygitDirectory);
+        home.activation.vogixLazygitConfigRelease = mkIf (config.programs.lazygit.settings != { })
+          (lib.hm.dag.entryBefore [ "checkLinkTargets" ] ((import ../lib/lazygit-config-file.nix).release lazygitDirectory));
       }
     ))
     # fzf (#38): fzf reads FZF_DEFAULT_OPTS_FILE before Home Manager's
