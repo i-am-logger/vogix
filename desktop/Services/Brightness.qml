@@ -1,5 +1,6 @@
 pragma Singleton
-// Backlight through brightnessctl: read on demand (panel open), set fires
+// Backlight through brightnessctl: read from startup and every 30 s, on this
+// service's own lifecycle (QG3: the Monitor panel only binds); set fires
 // the OSD like the volume path does.
 import QtQuick
 import Quickshell
@@ -10,6 +11,16 @@ Singleton {
     id: root
 
     property real level: -1   // 0..1, -1 = unread/no backlight
+
+    Component.onCompleted: root.refresh()
+
+    // A backlight can change outside vogix (keys, a power daemon dimming).
+    Timer {
+        interval: 30000
+        running: true
+        repeat: true
+        onTriggered: root.refresh()
+    }
 
     function refresh(): void {
         readProc.running = false;

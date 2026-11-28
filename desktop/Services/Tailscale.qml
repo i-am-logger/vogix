@@ -57,11 +57,6 @@ Singleton {
         }
     }
 
-    // A sample now, for a panel that just opened.
-    function refresh(): void {
-        if (root._restored)
-            statusProc.running = true;
-    }
 
     function _apply(report): void {
         root.link = report.link;
