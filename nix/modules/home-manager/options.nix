@@ -38,7 +38,7 @@ let
           enable = mkOption {
             type = types.bool;
             default = true;
-            description = "Enable vogix theming for ${appName}";
+            description = appDiscovery.appGenerators.${appName}.description or "Enable vogix theming for ${appName}";
           };
 
           theme = mkOption {
