@@ -549,6 +549,18 @@ in
           };
         };
 
+        sensors = {
+          manifest = mkOption {
+            type = types.nullOr types.path;
+            default = null;
+            description = ''
+              mynixos's sensors manifest (sensors.json, schema 1) naming this
+              machine's hardware sensors. vogix never guesses the file: unset,
+              no sensor cell is drawn, and `vogix desktop check` says so.
+            '';
+          };
+        };
+
         idle = {
           screensaver = mkOption {
             type = types.nullOr types.ints.positive;

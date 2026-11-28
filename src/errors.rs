@@ -33,6 +33,27 @@ pub enum VogixError {
         column: usize,
     },
 
+    /// desktop.json names no sensors manifest: vogix doesn't guess one
+    #[error("no sensors manifest is set (programs.vogix.desktop.sensors.manifest)")]
+    SensorsNotConfigured,
+
+    /// A sensors manifest that can't be read
+    #[error("cannot read the sensors manifest {}: {source}", path.display())]
+    SensorsManifestRead {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
+    /// A sensors manifest that isn't mynixos's schema 1
+    #[error("{}: not a sensors manifest of schema 1 (line {line}, column {column}): {reason}", path.display())]
+    SensorsManifest {
+        path: PathBuf,
+        line: usize,
+        column: usize,
+        reason: String,
+    },
+
     /// Configuration is invalid or missing required fields
     #[error("config error: {0}")]
     Config(String),
