@@ -80,6 +80,12 @@ let
 
   recorder = pkgs.writeShellScript "vogix-test-recorder" ''
     printf '%s\n' "$1" >> /run/vogix-test/cmd
+    # A command device (liquidctl) opens hidraw read-write as root, under
+    # vogix-machine's sandbox: no capability (VU1b).
+    for node in /dev/hidraw*; do
+      [ -c "$node" ] || continue
+      if ( : <> "$node" ) 2>/dev/null; then echo "open $node"; else echo "denied $node"; fi
+    done >> /run/vogix-test/hidraw
   '';
 
   # socat writes every datagram it receives, as one write, to the file.
@@ -439,6 +445,9 @@ pkgs.testers.nixosTest {
         uevent = machine.succeed("grep -l 'HID_NAME=QEMU QEMU USB Keyboard' /sys/class/hidraw/*/device/uevent").strip()
         node = uevent.split("/")[4]
         assert f"probe: hidraw {node} (0627:0001) appeared; re-running" in journal("vogix-machine"), node
+        # The re-run opened the keyboard's node with no capability (VU1b).
+        opened = machine.succeed("cat /run/vogix-test/hidraw")
+        assert f"open /dev/{node}" in opened, opened
 
     def reapplied(action):
         confirms = count(journal("vogix-openrgb"), "confirmed #")
