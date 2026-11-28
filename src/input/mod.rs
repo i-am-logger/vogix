@@ -40,4 +40,5 @@ pub mod keys;
 pub mod locks;
 pub mod paradigm;
 pub mod schema;
+pub(crate) mod session_lock;
 pub mod taphold;

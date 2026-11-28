@@ -949,6 +949,30 @@ pkgs.testers.nixosTest {
         assert d.prop("vogix-desktop", "MainPID") == pid, "the shell restarted across the lock"
 
 
+    def gate_locked_dispatch(d: Desktop) -> None:
+        # F3a: Hyprland runs a dispatch sent over its IPC even at the session
+        # lock (only its own binds are filtered), so vogix-input asks `locked`
+        # before each one. Control first: unlocked, Super+2 switches workspace.
+        active = "hyprctl -j activeworkspace | jq .id"
+        dropped = "journalctl --user -u vogix-input -o cat | grep -cE 'dispatch .* dropped: locked' || true"
+        d.m.send_key("meta_l-2")
+        d.poll(active, lambda o: o == "2", 10, "Super+2 switches to workspace 2 while unlocked")
+        d.m.send_key("meta_l-1")
+        d.poll(active, lambda o: o == "1", 10, "Super+1 returns to workspace 1")
+        before = int(d.run(dropped).strip())
+        d.lock()
+        try:
+            d.m.send_key("meta_l-2")
+            # Either the engine drops the dispatch, or the workspace moves behind the lock.
+            seen = d.poll(f"echo $({dropped}) $({active})",
+                          lambda o: int(o.split()[0]) > before or o.split()[1] != "1", 10,
+                          "Super+2 at the lock dropped or dispatched")
+            assert seen.split()[1] == "1", f"a dispatch ran at the lock: workspace {seen.split()[1]}"
+        finally:
+            d.unlock()
+        assert d.run(active).strip() == "1", "the workspace moved across the lock"
+
+
     def gate_display_runtime(d: Desktop) -> None:
         # D1 acceptance, through the daemon and CLI: `set` applies, an
         # unconfirmed change reverts within the 15 s window, a confirmed one
@@ -1055,6 +1079,7 @@ pkgs.testers.nixosTest {
     gate("lua vu-mic", lambda: gate_vu_mic(lua_desktop))
     gate("lua taps-pipewire", lambda: gate_taps_pipewire(lua_desktop))
     gate("lua lock-sampling", lambda: gate_lock_sampling(lua_desktop))
+    gate("lua locked-dispatch", lambda: gate_locked_dispatch(lua_desktop))
     gate("lua network-lock", lambda: gate_network_lock(lua_desktop))
     gate("lua mode-border-stall", lambda: gate_mode_border_stall(lua_desktop))
     gate("lua mode-border-reload", lambda: gate_mode_border_reload(lua_desktop))

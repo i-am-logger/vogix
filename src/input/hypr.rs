@@ -63,6 +63,15 @@ pub struct Hypr {
 }
 
 impl Hypr {
+    /// A handle to the socket at `socket`, as a test's fake compositor serves it.
+    #[cfg(test)]
+    pub(crate) fn at(socket: PathBuf) -> Self {
+        Self {
+            socket,
+            provider: OnceCell::new(),
+        }
+    }
+
     /// Locate a **live** Hyprland control socket.
     ///
     /// Candidates, in priority order: the instance named by

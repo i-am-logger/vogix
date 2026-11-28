@@ -26,6 +26,7 @@ use super::keys::{
 };
 use super::locks;
 use super::schema::{ActionKind, Schema, parse_action};
+use super::session_lock::SessionLock;
 use super::taphold::{CapsDetector, CapsEvent, CapsIntent};
 use evdev::KeyCode;
 use pr4xis::engine::Engine;
@@ -241,6 +242,14 @@ impl Router {
         if self.sticky_active() && now.saturating_sub(self.last_activity) >= self.sticky_idle_ms {
             self.apply_and_note(ModeTransition::ExitToRoot, &mut fx);
         }
+        fx
+    }
+
+    /// Returns to the root mode, as the I/O shell asks when it finds the session
+    /// locked (F3a): a mode entered at the lock would swallow the password's keys.
+    pub fn exit_to_root(&mut self) -> Vec<Effect> {
+        let mut fx = Vec::new();
+        self.apply_and_note(ModeTransition::ExitToRoot, &mut fx);
         fx
     }
 
@@ -1220,12 +1229,9 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
                 }
             }
             let now = ms(&start);
-            execute(
-                &mut vdev,
-                &mut hypr,
-                &mut undelivered,
-                router.on_timeout(now),
-            );
+            let fx = router.on_timeout(now);
+            let lock = execute(&mut vdev, &mut hypr, &mut undelivered, fx);
+            leave_mode_at_lock(lock, &mut router, &mut vdev, &mut hypr, &mut undelivered);
             execute(&mut vdev, &mut hypr, &mut undelivered, router.on_idle(now));
             health::write_snapshot(&build_snapshot(&slots, &held, &router.mode(), now, pid));
             last_snapshot_ms = now;
@@ -1363,7 +1369,8 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
                 }
                 let fx = router.on_key(code, value, now);
                 g.counters.record(&fx, now);
-                execute(&mut vdev, &mut hypr, &mut undelivered, fx);
+                let lock = execute(&mut vdev, &mut hypr, &mut undelivered, fx);
+                leave_mode_at_lock(lock, &mut router, &mut vdev, &mut hypr, &mut undelivered);
             }
         }
         // Hotplug: a new /dev/input node appeared → grab it if it's a text
@@ -1602,11 +1609,18 @@ fn execute(
     hypr: &mut Option<super::hypr::Hypr>,
     undelivered: &mut Undelivered,
     fx: Vec<Effect>,
-) {
+) -> Option<SessionLock> {
+    // Asked once per batch, before its first Hyprland write or mode change (F3a):
+    // human-rate, never per plain key.
+    let mut lock = None;
     for e in fx {
         match e {
             Effect::Emit { code, value } => emit_key(vdev, code, value),
             Effect::Dispatch(action) => {
+                if asked(&mut lock, hypr) == SessionLock::Locked {
+                    log::info!("dispatch '{action}' dropped: locked");
+                    continue;
+                }
                 // Best-effort + self-healing: if we have no socket yet (no
                 // compositor when we started, or it restarted) try to find one
                 // now. A dispatch error means the socket went stale, so drop it
@@ -1630,6 +1644,11 @@ fn execute(
                 }
             }
             Effect::Keyword { key, value } => {
+                if asked(&mut lock, hypr) == SessionLock::Locked {
+                    log::info!("keyword '{key}' owed: locked");
+                    undelivered.failed(key, value, Instant::now());
+                    continue;
+                }
                 // Mode-visibility surface (border colour). The same self-healing
                 // path as Dispatch, and it never blocks the engine; a write that
                 // does not land is owed, and `Undelivered` sends it again.
@@ -1657,11 +1676,40 @@ fn execute(
                 }
             }
             Effect::ModeChanged(mode) => {
+                // A mode change is asked about too, so a mode with no border
+                // write still returns to the root at the lock.
+                let _ = asked(&mut lock, hypr);
                 // The desktop shell's MODE cell reads the published mode.
                 publish_mode(&mode);
                 log::info!("mode → {mode}");
             }
         }
+    }
+    lock
+}
+
+/// The batch's answer to `locked`, asked on first need (F3a).
+fn asked(lock: &mut Option<SessionLock>, hypr: &mut Option<super::hypr::Hypr>) -> SessionLock {
+    *lock.get_or_insert_with(|| {
+        if hypr.is_none() {
+            *hypr = super::hypr::Hypr::discover();
+        }
+        SessionLock::ask_keeping_live(hypr)
+    })
+}
+
+/// After a batch that found the session locked, returns the router to its root
+/// mode, so the lock's password reaches the lock (F3a).
+fn leave_mode_at_lock(
+    lock: Option<SessionLock>,
+    router: &mut Router,
+    vdev: &mut evdev::uinput::VirtualDevice,
+    hypr: &mut Option<super::hypr::Hypr>,
+    undelivered: &mut Undelivered,
+) {
+    if lock == Some(SessionLock::Locked) && !router.at_root() {
+        let fx = router.exit_to_root();
+        let _ = execute(vdev, hypr, undelivered, fx);
     }
 }
 

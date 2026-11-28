@@ -164,6 +164,14 @@ let
                 reply = b"ok"
                 if data:
                     text = data.decode(errors="replace")
+                    if text.strip() == "locked":
+                        # Unlocked: the engine asks before each Hyprland write (F3a).
+                        try:
+                            conn.sendall(b"false")
+                        except OSError:
+                            pass
+                        conn.close()
+                        continue
                     if provider is not None and text.strip().startswith("j/status"):
                         try:
                             conn.sendall(('{"configProvider": "' + provider + '"}').encode())
