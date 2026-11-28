@@ -189,6 +189,60 @@ mod tests {
         assert_eq!(app.bindings["group_cycle"].key, "super + tab");
     }
 
+    const NOTIFICATION_OVERLAY: &str = r#"{
+        "keybindings": { "paradigm": "PARADIGM" },
+        "modes": {
+            "app": { "bindings": {
+                "notificationMode": { "key": "super + n", "action": "submap, notification" }
+            } },
+            "notification": { EXIT"bindings": {
+                "first": { "key": "1", "action": "exec, vogix desktop notify action first", "exitAfter": true }
+            } }
+        }
+    }"#;
+
+    #[test]
+    fn an_overlay_mode_joins_every_paradigm_as_a_submap_of_its_root() {
+        use crate::input::schema::Schema;
+        // decisions/0229 (NT1n): vogix's notification mode works under every paradigm.
+        for paradigm in [
+            "vogix", "i3", "cua", "emacs", "vim", "windows", "macos", "linux",
+        ] {
+            let json = NOTIFICATION_OVERLAY
+                .replace("PARADIGM", paradigm)
+                .replace("EXIT", r#""exit": "escape", "#);
+            let schema = Schema::from_json(&json).expect("loads");
+            let node = schema.mode_graph.modes.get("notification");
+            assert_eq!(
+                node.map(|node| (node.parent.clone(), node.kind.clone())),
+                Some((
+                    Some(schema.mode_graph.root.clone()),
+                    Some("submap".to_owned())
+                )),
+                "{paradigm}: the notification mode joins the graph"
+            );
+        }
+    }
+
+    #[test]
+    fn an_overlay_mode_without_exit_is_not_joined_and_its_entry_is_dropped() {
+        use crate::input::schema::Schema;
+        let json = NOTIFICATION_OVERLAY
+            .replace("PARADIGM", "vogix")
+            .replace("EXIT", "");
+        let schema = Schema::from_json(&json).expect("a mode without exit never fails the load");
+        assert!(
+            !schema.mode_graph.modes.contains_key("notification"),
+            "not joined"
+        );
+        assert!(
+            !schema.modes["app"]
+                .bindings
+                .contains_key("notificationMode"),
+            "its entry binding is dropped"
+        );
+    }
+
     #[test]
     fn a_chord_bound_twice_loads_keeping_the_first() {
         use crate::input::schema::Schema;
