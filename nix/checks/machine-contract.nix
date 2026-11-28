@@ -257,6 +257,20 @@ let
     [ (splashFor { t = "yoga"; }) (splashFor { t = "desert"; }) ]
   && splashScript (splashFor { t = "yoga"; }) != splashScript (splashFor { t = "desert"; });
 
+  # The boot menu: with vogix.grub on, GRUB's theme is painted from the
+  # machine owner's palette, so a different owner theme gives a different menu.
+  grubFor = users: (host { inherit users; extra = { boot.loader.grub = { enable = lib.mkForce true; device = "nodev"; }; vogix.grub.enable = true; }; }).config;
+  grubThemeText = config: let theme = config.boot.loader.grub.theme; in if theme == null then "" else theme.themeTxt or "";
+  ownerDesktopColor = config: "desktop-color: \"${config.home-manager.users.${config.vogix.machine.owner}.programs.vogix.colors.background}\"";
+  # vogix sets no GRUB option that nixpkgs' own GRUB module also defaults.
+  grubSettles = config: (builtins.tryEval (builtins.deepSeq config.boot.loader.grub.backgroundColor true)).success;
+  # Off unless asked: a host that boots GRUB but leaves vogix.grub off keeps its own menu.
+  grubOff = (host { extra.boot.loader.grub = { enable = lib.mkForce true; device = "nodev"; }; }).config.boot.loader.grub.theme == null;
+  grubOwned = builtins.all
+    (config: lib.hasInfix (ownerDesktopColor config) (grubThemeText config) && grubSettles config)
+    [ (grubFor { t = "yoga"; }) (grubFor { t = "desert"; }) ]
+  && grubThemeText (grubFor { t = "yoga"; }) != grubThemeText (grubFor { t = "desert"; });
+
   # maxProtocol and the server port reach machine.json.
   tuned = readJson (host {
     extra = {
@@ -365,6 +379,8 @@ let
     assert validatedOnBuildPlatform || throw "a system cross-built for ${crossTarget} on ${system} validates machine.json with a vogix the build platform cannot run";
     assert ownerFollowed || throw "the machine owner default or the owner-following console colours are wrong";
     assert splashOwned || throw "vogix.plymouth does not make plymouth's theme the vogix package painted from the machine owner's palette";
+    assert grubOwned || throw "a host that boots GRUB does not get a GRUB theme painted from the machine owner's palette";
+    assert grubOff || throw "vogix themes GRUB on a host that did not turn vogix.grub on";
     assert endpointFollows || throw "vogix.openrgb.client.maxProtocol or the OpenRGB server port does not reach machine.json";
     assert unitsFollowDevices || throw "the machine owner units do not exist exactly when they have something to own";
     assert vtPaletteOwned || throw "a user's console app writes the VT palette vogix-machine owns, or cannot where vogix-machine does not own it";
