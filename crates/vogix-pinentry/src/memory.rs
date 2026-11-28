@@ -1,6 +1,7 @@
 //! The one place the PIN lives: a page of its own, never copied, wiped on drop.
 
 use core::fmt;
+use core::marker::PhantomData;
 
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -56,7 +57,7 @@ pub struct FreeSpace<'page> {
     bytes: &'page mut [u8],
 }
 
-impl FreeSpace<'_> {
+impl<'page> FreeSpace<'page> {
     /// The seam where a terminal's bytes enter: the room to read into.
     pub const fn bytes(&mut self) -> &mut [u8] {
         self.bytes
@@ -68,9 +69,27 @@ impl FreeSpace<'_> {
     /// # Errors
     ///
     /// [`Overfilled`] when `count` is more than the room.
-    pub const fn filled(self, count: usize) -> Result<Filled, Overfilled> {
+    ///
+    /// A count is tied to the read that made it: one saved from an earlier read
+    /// cannot be handed back.
+    ///
+    /// ```rust,compile_fail
+    /// use vogix_pinentry::{Overfilled, SecretPage};
+    ///
+    /// let mut page = SecretPage::new();
+    /// let mut saved = None;
+    /// let _first = page.read_line(|space| {
+    ///     saved = Some(space.filled(0)?);
+    ///     Err(Overfilled)
+    /// });
+    /// let _second = page.read_line(|_space| saved.take().ok_or(Overfilled));
+    /// ```
+    pub const fn filled(self, count: usize) -> Result<Filled<'page>, Overfilled> {
         if count <= self.bytes.len() {
-            Ok(Filled { count })
+            Ok(Filled {
+                count,
+                read: PhantomData,
+            })
         } else {
             Err(Overfilled)
         }
@@ -78,10 +97,14 @@ impl FreeSpace<'_> {
 }
 
 /// How much one read wrote into a [`FreeSpace`], checked against its room.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Filled {
+/// It lives no longer than that read, and is not Copy, so a count from an
+/// earlier read cannot be handed back.
+#[derive(PartialEq, Eq, Debug)]
+pub struct Filled<'page> {
     /// The bytes written.
     count: usize,
+    /// The read it belongs to.
+    read: PhantomData<&'page mut [u8]>,
 }
 
 /// A read reported more bytes than its room holds.
@@ -197,11 +220,11 @@ impl SecretPage {
     /// Whatever `read` fails with; the page keeps what it held before.
     pub fn read_line<Failure, Reader>(&mut self, read: Reader) -> Result<LineRead, Failure>
     where
-        Reader: FnOnce(FreeSpace<'_>) -> Result<Filled, Failure>,
+        Reader: for<'space> FnOnce(FreeSpace<'space>) -> Result<Filled<'space>, Failure>,
     {
         let start = self.length;
         let room = self.pin.get_mut(start..).unwrap_or_default();
-        let Filled { count } = read(FreeSpace { bytes: room })?;
+        let count = read(FreeSpace { bytes: room })?.count;
         let stop = start.saturating_add(count).min(PIN_ROOM);
         let arrived = self.pin.get(start..stop).unwrap_or_default();
         if arrived.is_empty() {

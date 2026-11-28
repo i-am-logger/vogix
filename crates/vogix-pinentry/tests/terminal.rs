@@ -270,20 +270,25 @@ fn a_pin_longer_than_the_page_is_refused_not_cut() {
     clippy::disallowed_methods,
     reason = "the test plays gpg-agent, which sends SIGINT (libassuan assuan-pipe-connect.c:483)"
 )]
-fn the_agents_sigint_restores_the_terminal() {
-    let pty = pty();
-    let mut agent = on_terminal(&pty);
-    agent.send("GETPIN\n");
-    let _shown = pty.screen_until("PIN: ");
-    let pid = Pid::from_raw(i32::try_from(agent.child.id()).expect("a pid")).expect("a live pid");
-    rustix::process::kill_process(pid, Signal::INT).expect("SIGINT sent");
-    assert_eq!(
-        agent.hear(),
-        "ERR 83886278 Operation fully cancelled <Pinentry>\n",
-        "as upstream answers SIGINT"
-    );
-    assert!(!agent.child.wait().expect("it exits").success(), "it stops");
-    assert!(pty.echoes(), "T6: echo is back after SIGINT");
+fn the_agents_sigint_and_a_stop_signal_restore_the_terminal() {
+    // SIGINT is the agent's; SIGTERM and SIGQUIT come from outside (pkill, a
+    // session manager), and must not leave echo off either.
+    for signal in [Signal::INT, Signal::TERM, Signal::QUIT] {
+        let pty = pty();
+        let mut agent = on_terminal(&pty);
+        agent.send("GETPIN\n");
+        let _shown = pty.screen_until("PIN: ");
+        let pid =
+            Pid::from_raw(i32::try_from(agent.child.id()).expect("a pid")).expect("a live pid");
+        rustix::process::kill_process(pid, signal).expect("the signal sent");
+        assert_eq!(
+            agent.hear(),
+            "ERR 83886278 Operation fully cancelled <Pinentry>\n",
+            "as upstream answers SIGINT: {signal:?}"
+        );
+        assert!(!agent.child.wait().expect("it exits").success(), "it stops");
+        assert!(pty.echoes(), "T6: echo is back after {signal:?}");
+    }
 }
 
 #[test]

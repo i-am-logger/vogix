@@ -26,7 +26,7 @@ use rustix::io::Errno;
 use rustix::pipe::{self, PipeFlags};
 use rustix::process::{self, DumpableBehavior, Resource, Rlimit};
 use rustix::stdio;
-use signal_hook::consts::SIGINT;
+use signal_hook::consts::{SIGINT, SIGQUIT, SIGTERM};
 use signal_hook::low_level::pipe as signal_pipe;
 use vogix_pinentry::{
     Answer, Effect, Encoder, Event, Machine, ProcessId, SecretPage, Splitter, Wire,
@@ -161,10 +161,16 @@ fn harden() -> Result<(), Failure> {
     .map_err(Failure::CoreLimit)
 }
 
-/// Turns the agent's SIGINT into a byte on a pipe; returns the read end.
+/// Turns SIGINT, SIGTERM and SIGQUIT into a byte on a pipe; returns the read end.
 fn watch_interrupt() -> Result<OwnedFd, Failure> {
     let (reader, writer) = pipe::pipe_with(PipeFlags::CLOEXEC)
         .map_err(|errno| Failure::Signal(std::io::Error::from(errno)))?;
+    // SIGINT is the agent's; SIGTERM and SIGQUIT come from outside. Each
+    // ends the wait the same way, so no stop leaves the terminal's echo off.
+    for signal in [SIGTERM, SIGQUIT] {
+        let copy = writer.try_clone().map_err(Failure::Signal)?;
+        let _watched = signal_pipe::register(signal, copy).map_err(Failure::Signal)?;
+    }
     let _watched = signal_pipe::register(SIGINT, writer).map_err(Failure::Signal)?;
     Ok(reader)
 }
