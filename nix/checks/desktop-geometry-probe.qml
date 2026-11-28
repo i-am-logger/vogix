@@ -42,6 +42,9 @@ ShellRoot {
         const uptime = Quickshell.env("VOGIX_SHOTS_UPTIME") ?? "";
         if (uptime !== "")
             SysStat.uptimePath = uptime;
+        const df = Quickshell.env("VOGIX_SHOTS_DF") ?? "";
+        if (df !== "")
+            SysStat.dfProgram = df;
     }
 
     readonly property list<string> names: Object.keys(PluginRegistry.bar)

@@ -721,12 +721,22 @@ pkgs.runCommand "vogix-desktop-smoke"
   printf 'MemTotal: 16000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n' > $TMPDIR/shots-meminfo
   # Uptime too: the build machine's would move the uptime cell's minutes.
   printf '93784.00 0.00\n' > $TMPDIR/shots-uptime
+  # And the root's fill: the build machine's disk would move the mounts gauges (QG2b4).
+  cat > $TMPDIR/shots-df <<'EOF'
+  #!/bin/sh
+  # A fixed row for every mount point asked for, as df answers for a mounted one.
+  printf 'Use%% Type Mounted on\n'
+  for point in "$@"; do
+    case $point in --*) ;; *) printf ' 42%% ext4 %s\n' "$point" ;; esac
+  done
+  EOF
+  chmod +x $TMPDIR/shots-df
   for scale in ${lib.concatStringsSep " " shotScales}; do
     mkdir -p $TMPDIR/shots/scale-$scale
     waiting "the screenshot probe at scale $scale to exit"
     feed_run env VOGIX_SHELL_RUN=qs-shots-$scale.log VOGIX_SHOTS=$TMPDIR/shots/scale-$scale \
       VOGIX_SHOTS_WIDGETS=${lib.escapeShellArg (lib.concatStringsSep " " shotWidgets)} \
-      QT_SCALE_FACTOR=$scale VOGIX_SHOTS_MEMINFO=$TMPDIR/shots-meminfo VOGIX_SHOTS_UPTIME=$TMPDIR/shots-uptime \
+      QT_SCALE_FACTOR=$scale VOGIX_SHOTS_MEMINFO=$TMPDIR/shots-meminfo VOGIX_SHOTS_UPTIME=$TMPDIR/shots-uptime VOGIX_SHOTS_DF=$TMPDIR/shots-df \
       ${desktopEnv} qs -p $TMPDIR/geometry > $TMPDIR/qs-shots-$scale.log 2>&1
     echo "SHOTS-EXIT $scale $?" >> $R
     end_run qs-shots-$scale.log

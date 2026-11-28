@@ -222,6 +222,18 @@ Singleton {
     property string meminfoPath: "/proc/meminfo"
     // Where uptime is read from; the screenshot run pins it the same way.
     property string uptimePath: "/proc/uptime"
+    // The df the mounts gauges run; the screenshot run swaps in a fixed table (QG2b4).
+    property string dfProgram: "df"
+    // The program the running df started with: a reading from any other is
+    // dropped and the df run again, so a swap never shows the old table.
+    property string _dfStarted: ""
+    function _runDf(): void {
+        if (diskProc.running)
+            return;
+        root._dfStarted = root.dfProgram;
+        diskProc.running = true;
+    }
+    onDfProgramChanged: if (root.mountsWanted) root._runDf()
     onUptimePathChanged: uptimeFile.reload()
     onMeminfoPathChanged: {
         root.memoryHistory = [];
@@ -446,7 +458,7 @@ Singleton {
         running: root.mountsWanted
         repeat: true
         triggeredOnStart: true
-        onTriggered: diskProc.running = true
+        onTriggered: root._runDf()
     }
 
     FileView {
@@ -535,14 +547,17 @@ Singleton {
     Process {
         id: diskProc
         command: {
-            const argv = ["sh", "-c", "df --output=pcent,fstype,target \"$@\" 2>/dev/null", "df"];
+            const argv = ["sh", "-c", "exec \"$0\" --output=pcent,fstype,target \"$@\" 2>/dev/null", root.dfProgram];
             for (let i = 0; i < root.mountPoints.length; i++)
                 argv.push(root.mountPoints[i]);
             return argv;
         }
+        onExited: if (root._dfStarted !== root.dfProgram && root.mountsWanted) root._runDf()
 
         stdout: StdioCollector {
             onStreamFinished: {
+                if (root._dfStarted !== root.dfProgram)
+                    return;
                 const df = Mounts.parseDf(text, root.mountPoints);
                 // Not one row means df itself failed, since "/" is always
                 // asked for and always answers. Keep the last reading
