@@ -241,6 +241,19 @@ let
     && cfg.console.colors == plain.console.colors
     && cfg.console.colors != (host { users = { a = "desert"; t = "yoga"; }; extra.vogix.machine.owner = "a"; }).config.console.colors;
 
+  # The boot splash: with vogix.plymouth on, plymouth's theme is the vogix
+  # package, and its script paints the background from the machine owner's
+  # palette, so a different owner theme gives a different splash.
+  splashFor = users: (host { inherit users; extra.vogix.plymouth.enable = true; }).config;
+  splashScript = config: (lib.findFirst (p: lib.getName p == "vogix-plymouth") { script = ""; } config.boot.plymouth.themePackages).script;
+  ownerBackground = config:
+    let c = (import ../modules/lib/color.nix { inherit lib; }).unitRgb config.home-manager.users.${config.vogix.machine.owner}.programs.vogix.colors.background;
+    in "Window.SetBackgroundTopColor(${toString c.r}, ${toString c.g}, ${toString c.b});";
+  splashOwned = builtins.all
+    (config: config.boot.plymouth.theme == "vogix" && lib.hasInfix (ownerBackground config) (splashScript config))
+    [ (splashFor { t = "yoga"; }) (splashFor { t = "desert"; }) ]
+  && splashScript (splashFor { t = "yoga"; }) != splashScript (splashFor { t = "desert"; });
+
   # maxProtocol and the server port reach machine.json.
   tuned = readJson (host {
     extra = {
@@ -348,6 +361,7 @@ let
     assert validatedAtBuild || throw "the system build does not validate machine.json with the Rust loader";
     assert validatedOnBuildPlatform || throw "a system cross-built for ${crossTarget} on ${system} validates machine.json with a vogix the build platform cannot run";
     assert ownerFollowed || throw "the machine owner default or the owner-following console colours are wrong";
+    assert splashOwned || throw "vogix.plymouth does not make plymouth's theme the vogix package painted from the machine owner's palette";
     assert endpointFollows || throw "vogix.openrgb.client.maxProtocol or the OpenRGB server port does not reach machine.json";
     assert unitsFollowDevices || throw "the machine owner units do not exist exactly when they have something to own";
     assert vtPaletteOwned || throw "a user's console app writes the VT palette vogix-machine owns, or cannot where vogix-machine does not own it";
