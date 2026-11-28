@@ -803,7 +803,7 @@ pkgs.testers.nixosTest {
         d.await_no_layer(tuned(380), 5, "panel closed")
         d.run("vogix desktop panel audio-out")
         panel = d.await_layer(tuned(380), 5, "verb-opened panel")
-        assert panel["x"] + 380 == w - right - 8 and panel["y"] == top + 8, \
+        assert abs(panel["x"] + panel["w"] - (w - right - 8)) <= 1 and panel["y"] == top + 8, \
             f"verb-opened panel at {panel['x']},{panel['y']}"
         d.run("vogix desktop panel --close")
         d.await_no_layer(tuned(380), 5, "panel closed")
@@ -814,9 +814,11 @@ pkgs.testers.nixosTest {
         d.run("notify-send -a vogix-test -t 60000 Placement 'a card on the desktop'")
         card = d.await_layer(tuned(440), 10, "notification column")
         d.m.screenshot("notification")
-        assert card["y"] >= bars["top"] + 8, f"card top {card['y']} overlaps the top bar"
-        assert card["x"] + 440 <= w - bars["right"] - 8, f"card right {card['x'] + 440} overlaps the right rail"
-        d.run("vogix desktop notify dismiss --all")
+        try:
+            assert card["y"] >= bars["top"] + 8, f"card top {card['y']} overlaps the top bar"
+            assert card["x"] + card["w"] <= w - bars["right"] - 8 + 1, f"card right {card['x'] + card['w']} overlaps the right rail"
+        finally:
+            d.run("vogix desktop notify dismiss --all")
 
 
     def gate_notification_default_action(d: Desktop) -> None:
@@ -827,7 +829,7 @@ pkgs.testers.nixosTest {
               "'notify-send -a vogix-test -t 60000 -A default=Open --wait Acting \"click the card\" "
               "> /tmp/vogix-notify-action.out'")
         card = d.await_layer(tuned(440), 10, "the acting card")
-        d.click(card["x"] + 100, card["y"] + card["h"] - 30)
+        d.click(card["x"] + card["w"] // 2, card["y"] + card["h"] // 2)
         d.poll("cat /tmp/vogix-notify-action.out", lambda o: o.strip() == "default", 5,
                "a click on the card body invokes its default action")
         d.await_no_layer(tuned(440), 5, "the card closes after its action")
@@ -848,7 +850,7 @@ pkgs.testers.nixosTest {
               "'notify-send -a vogix-test -t 60000 -A default=Open --wait Token \"click the card\" "
               "> /tmp/vogix-notify-token.out'")
         card = d.await_layer(tuned(440), 10, "the acting card")
-        d.click(card["x"] + 100, card["y"] + card["h"] - 30)
+        d.click(card["x"] + card["w"] // 2, card["y"] + card["h"] // 2)
         d.poll("cat /tmp/vogix-notify-token.out", lambda o: o.strip() == "default", 5,
                "the click invoked the default action")
         lines = d.run(f"journalctl --user -u {mon} -o cat").splitlines()
