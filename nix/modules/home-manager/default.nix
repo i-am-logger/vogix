@@ -221,13 +221,16 @@ let
           else if cfg.machineConsole && appModule.reloadWritesVtPalette or false then { method = "none"; }
           else appModule.reloadMethod or null;
         dataDir = if appModule != null then appModule.dataDir or null else null;
+        # The app's directory under ~/.config: its name unless the module
+        # names another (Vencord's is capitalised)
+        configDirName = if appModule != null then appModule.configDir or app else app;
         # Full path to the config file symlink
         configPath =
           if dataDir != null
           then "${config.xdg.dataHome}/${dataDir}/${configFileName}"
-          else "${config.xdg.configHome}/${app}/${configFileName}";
+          else "${config.xdg.configHome}/${configDirName}/${configFileName}";
         themeFilePath =
-          if themeFileName != null then "${config.xdg.configHome}/${app}/${themeFileName}" else null;
+          if themeFileName != null then "${config.xdg.configHome}/${configDirName}/${themeFileName}" else null;
       in
       optionalString (appModule != null && reloadMethod != null) ''
         [apps."${app}"]
@@ -682,7 +685,7 @@ in
             dataDir = if appModule != null then appModule.dataDir or null else null;
             configDir = if dataDir != null
               then "${config.xdg.dataHome}/${dataDir}"
-              else "${config.xdg.configHome}/${app}";
+              else "${config.xdg.configHome}/${if appModule != null then appModule.configDir or app else app}";
             stateDir = "${config.xdg.stateHome}/vogix/current-theme/${app}";
             # A multi-file app (baud) names every file it generates
             appFiles = if appModule != null then appModule.files or null else null;
@@ -729,6 +732,14 @@ in
         ) themedApps}
       '';
     }
+
+    # Discord through Vesktop (#48): with the user's programs.vesktop on,
+    # turn vogix's theme on. A plain list definition, not mkDefault: it joins
+    # the user's own enabledThemes instead of losing to them, and
+    # vogix.vesktop.enable = false turns it off.
+    (mkIf (lib.elem "vesktop" themedApps && config.programs.vesktop.enable) {
+      programs.vesktop.vencord.settings.enabledThemes = [ "vogix.theme.css" ];
+    })
 
     # GTK and Qt system-wide (#148). Home Manager owns gtk.css and
     # qt5ct.conf/qt6ct.conf; vogix owns only the files they import, so each

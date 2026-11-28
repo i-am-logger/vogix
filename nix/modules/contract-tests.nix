@@ -170,6 +170,27 @@ let
     (assertEq "yazi: the flavor is flavors/vogix.yazi/flavor.toml" "flavors/vogix.yazi/flavor.toml" ((apps.yazi or { }).themeFile or ""))
   ];
 
+  # ── Discord / Vencord (#48): `--<name>: <colour> !important;` lines in the theme css ──
+  vencordCss = colors: let r = render "vencord" colors; in if builtins.isString r then r else "";
+  cssVariable = css: name:
+    let row = lib.findFirst (l: lib.hasPrefix "--${name}:" (lib.trim l)) "" (lib.splitString "\n" css);
+    in lib.trim (lib.removeSuffix "!important;" (lib.removePrefix "--${name}:" (lib.trim row)));
+  vencordDark = vencordCss darkColors;
+  vencordTests = [
+    (assertEq "vencord: background-primary is background (night)" (hexAt 0) (cssVariable vencordDark "background-primary"))
+    (assertEq "vencord: background-primary is background (day)" (lightAt 0) (cssVariable (vencordCss lightColors) "background-primary"))
+    (assertEq "vencord: background-secondary is background_surface" (hexAt 1) (cssVariable vencordDark "background-secondary"))
+    (assertEq "vencord: text-normal is foreground_text" (hexAt 5) (cssVariable vencordDark "text-normal"))
+    (assertEq "vencord: text-link is link" (hexAt 13) (cssVariable vencordDark "text-link"))
+    (assertEq "vencord: brand-500 is active" (hexAt 12) (cssVariable vencordDark "brand-500"))
+    (check "vencord: the theme carries Vencord's @name header" (lib.hasInfix "@name vogix" vencordDark))
+    (assertEq "vencord: the theme is themes/vogix.theme.css" "themes/vogix.theme.css" ((apps.vencord or { }).configFile or ""))
+    (assertEq "vesktop: the same theme as Vencord" vencordDark (render "vesktop" darkColors))
+    (assertEq "vesktop: the theme is themes/vogix.theme.css" "themes/vogix.theme.css" ((apps.vesktop or { }).configFile or ""))
+    (assertEq "vencord: configDir names Vencord's capitalised directory" "Vencord" ((apps.vencord or { }).configDir or ""))
+    (check "vesktop: its own directory, not vencord's configDir" (!((apps.vesktop or { }) ? configDir)))
+  ];
+
   # ── tmux (#14): `set -g <option> "<style>"` lines in vogix.conf ──
   tmuxConf = colors: let r = render "tmux" colors; in if builtins.isString r then r else "";
   tmuxOption = conf: name:
@@ -346,6 +367,7 @@ let
     ++ helixTests
     ++ yaziTests
     ++ tmuxTests
+    ++ vencordTests
     ++ fishTests
     ++ starshipTests
     ++ fzfTests

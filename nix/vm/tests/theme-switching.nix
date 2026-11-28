@@ -42,6 +42,14 @@ testLib.mkTest "theme-switching" ''
   assert "helix" in app_sections, f"helix is not a themed app: {app_sections}"
   assert "yazi" in app_sections, f"yazi is not a themed app: {app_sections}"
   assert "tmux" in app_sections, f"tmux is not a themed app: {app_sections}"
+  # Discord (#48): Vencord and Vesktop, named; the loop below checks each
+  # theme css changes and holds a day colour after the switch
+  for discord_app in ["vencord", "vesktop"]:
+      assert discord_app in app_sections, f"{discord_app} is not a themed app: {app_sections}"
+  # configDir: vencord's theme lands in Vencord's capitalised directory
+  for discord_dir in ["Vencord", "vesktop"]:
+      discord_link = machine.succeed(f"su - vogix -c 'readlink ~/.config/{discord_dir}/themes/vogix.theme.css || echo MISSING'")
+      assert "current-theme" in discord_link, f"~/.config/{discord_dir}/themes/vogix.theme.css is not the current theme's: {discord_link}"
   # One owner per file: Home Manager's gtk.css imports vogix.css, and
   # vogix.css is the current theme's
   for gtk_dir in ["gtk-3.0", "gtk-4.0"]:
