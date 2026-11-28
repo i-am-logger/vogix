@@ -22,62 +22,15 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 /// current thread, records the largest single allocation or reallocation size
 /// requested.
 pub mod alloc_probe {
-    use std::alloc::{GlobalAlloc, Layout, System};
-    use std::cell::Cell;
-
-    struct Probe;
-
-    thread_local! {
-        static ARMED: Cell<bool> = const { Cell::new(false) };
-        static PEAK: Cell<usize> = const { Cell::new(0) };
-    }
-
-    fn record(size: usize) {
-        let armed = ARMED.try_with(Cell::get).unwrap_or(false);
-        if armed {
-            let _ = PEAK.try_with(|peak| peak.set(peak.get().max(size)));
-        }
-    }
-
-    // SAFETY: every call forwards to `System` with the caller's arguments; the
-    // probe only reads and writes const-initialised thread-locals, which never
-    // allocate.
-    unsafe impl GlobalAlloc for Probe {
-        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-            record(layout.size());
-            // SAFETY: forwarded unchanged.
-            unsafe { System.alloc(layout) }
-        }
-
-        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-            record(layout.size());
-            // SAFETY: forwarded unchanged.
-            unsafe { System.alloc_zeroed(layout) }
-        }
-
-        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-            // SAFETY: forwarded unchanged.
-            unsafe { System.dealloc(ptr, layout) }
-        }
-
-        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
-            record(new_size);
-            // SAFETY: forwarded unchanged.
-            unsafe { System.realloc(ptr, layout, new_size) }
-        }
-    }
-
-    #[global_allocator]
-    static PROBE: Probe = Probe;
-
-    /// Run `f` and return its result with the largest single allocation it
-    /// requested on this thread.
+    /// Run `f` and return its result with the most bytes it held at once on
+    /// this thread: at least its largest single allocation. The counting
+    /// allocator is the `allocation-counter` crate's, a test-only
+    /// dev-dependency; its unsafe stays in that crate (research/vu1.md, D3).
     pub fn peak_allocation<R>(f: impl FnOnce() -> R) -> (R, usize) {
-        PEAK.with(|peak| peak.set(0));
-        ARMED.with(|armed| armed.set(true));
-        let result = f();
-        ARMED.with(|armed| armed.set(false));
-        (result, PEAK.with(Cell::get))
+        let mut result = None;
+        let info = allocation_counter::measure(|| result = Some(f()));
+        let peak = usize::try_from(info.bytes_max).unwrap_or(usize::MAX);
+        (result.expect("measure runs its closure"), peak)
     }
 }
 

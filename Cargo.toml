@@ -293,6 +293,9 @@ path = "tests/machine_reactor_signals.rs"
 harness = false
 
 [dev-dependencies]
+# Counts allocations per thread for the decoder's allocation-bomb tests
+# (research/vu1.md, D3); test builds only.
+allocation-counter = "0.8"
 tempfile = "3.10"
 serial_test = "3.2"
 proptest = "1.5"
