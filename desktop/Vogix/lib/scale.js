@@ -19,6 +19,12 @@ function px(n, body) {
     return n * body / REF_BODY;
 }
 
+// A bar's thickness: a set size is logical px as given; unset (desktop.json
+// omits it), the edge's tuned thickness follows the type root, in whole px.
+function barThickness(size, tuned, body) {
+    return size !== undefined && size !== null ? size : Math.round(px(tuned, body));
+}
+
 // A floating surface's width: its content's, but at most k of its output's
 // logical width; an output not known yet (0) leaves it as is.
 function fit(content, screenWidth, k) {

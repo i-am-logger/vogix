@@ -229,9 +229,14 @@ in
             description = "Render the ${edge} bar (one per monitor).";
           };
           size = mkOption {
-            type = types.ints.positive;
-            default = defaults.bars.${edge}.size;
-            description = "Bar thickness in logical px (height for a horizontal bar, width for a vertical one).";
+            type = types.nullOr types.ints.positive;
+            default = null;
+            description = ''
+              Bar thickness in logical px (height for a horizontal bar, width for a vertical one). A set
+              value is used as given. null (the default): the tuned thickness
+              (${toString defaults.bars.${edge}.size} px at the shipped font.size) follows the type root
+              like every other size.
+            '';
           };
           layout = {
             start = mkOption {

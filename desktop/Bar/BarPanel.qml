@@ -22,7 +22,8 @@ PanelWindow {
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property var conf: (Config.bars ?? {})[edge] ?? ({})
     readonly property var confLayout: conf.layout ?? ({})
-    readonly property int thickness: conf.size ?? 32
+    // A set bars.<edge>.size wins; unset, the tuned thickness follows the type root.
+    readonly property int thickness: Metrics.barThickness(conf.size, conf.tunedSize ?? 32)
     readonly property bool parked: BarState.isHidden(edge)
     // Breathing room between the bar's outer edge and its first widget.
     readonly property int inset: vertical ? Metrics.unit * 2 : Metrics.unit * 4

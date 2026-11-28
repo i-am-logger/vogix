@@ -23,7 +23,7 @@
           "media"
         ]
       },
-      "size": 96
+      "tunedSize": 96
     },
     "left": {
       "enable": true,
@@ -45,7 +45,7 @@
           "mode"
         ]
       },
-      "size": 128
+      "tunedSize": 128
     },
     "right": {
       "enable": true,
@@ -70,7 +70,7 @@
           "graph-net"
         ]
       },
-      "size": 114
+      "tunedSize": 114
     },
     "top": {
       "enable": true,
@@ -89,7 +89,7 @@
           "mode"
         ]
       },
-      "size": 96
+      "tunedSize": 96
     }
   },
   "custom": {},

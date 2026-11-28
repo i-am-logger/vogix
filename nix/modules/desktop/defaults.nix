@@ -18,7 +18,9 @@ _:
   # The HUD: four bars on every monitor. Sections run start→end along the
   # bar's axis. A widget the registry confines to one bar orientation
   # (desktop/Bar/widgets/registry.json) appears only on bars of it — the
-  # layout options' type holds it there.
+  # layout options' type holds it there. `size` here is each bar's tuned
+  # thickness in px at the shipped font.size: desktop.json's tunedSize, which
+  # the shell scales with the type root unless bars.<edge>.size is set.
   bars = {
     top = {
       enable = true;

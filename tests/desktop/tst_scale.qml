@@ -41,6 +41,19 @@ TestCase {
         }
     }
 
+    // A set bars.<edge>.size is px as given at any type root; unset, the
+    // edge's tuned thickness is itself at the shipped root and scales with it.
+    function test_set_bar_size_wins() {
+        compare(Scale.barThickness(40, 96, Scale.REF_BODY), 40);
+        compare(Scale.barThickness(40, 96, 28), 40);
+    }
+
+    function test_unset_bar_size_follows_the_type_root() {
+        compare(Scale.barThickness(undefined, 96, Scale.REF_BODY), 96);
+        compare(Scale.barThickness(null, 128, 16), 98);
+        compare(Scale.barThickness(undefined, 114, 28), 152);
+    }
+
     // Content wider than k of the smallest supported output is clamped to it.
     function test_wide_content_clamps_on_1080p() {
         compare(Scale.fit(2000, 1920, 0.9), 1728);

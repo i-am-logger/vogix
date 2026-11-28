@@ -344,9 +344,13 @@ in
           schema = 3;
           plugins = pluginEntries;
           font = { inherit (cfg.desktop.font) family size; };
+          # A set size is px as given; unset, the shell scales tunedSize with the type root.
           bars = lib.genAttrs [ "top" "bottom" "left" "right" ] (edge: {
-            inherit (cfg.desktop.bars.${edge}) enable size;
+            inherit (cfg.desktop.bars.${edge}) enable;
+            tunedSize = desktopDefaults.bars.${edge}.size;
             layout = { inherit (cfg.desktop.bars.${edge}.layout) start center end; };
+          } // lib.optionalAttrs (cfg.desktop.bars.${edge}.size != null) {
+            inherit (cfg.desktop.bars.${edge}) size;
           });
           custom = lib.mapAttrs
             (_: c: { inherit (c) title command output interval watch stream onClick widest; })

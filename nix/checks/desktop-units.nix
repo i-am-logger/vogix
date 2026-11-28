@@ -24,10 +24,17 @@ in
 pkgs.runCommand "vogix-desktop-units"
 {
   src = ../../desktop;
-  nativeBuildInputs = [ pkgs.gnugrep pkgs.findutils ];
+  # The shipped desktop.json: its bars follow the type root (tunedSize), no literal px size.
+  pin = ../modules/desktop/desktop-json.pin.json;
+  nativeBuildInputs = [ pkgs.gnugrep pkgs.findutils pkgs.jq ];
 } ''
   grep -qx "var REF_BODY = ${refBody};" $src/Vogix/lib/scale.js || {
     echo "scale.js REF_BODY is not the shipped font.size (${refBody}): every surface would change size"
+    exit 1
+  }
+  literal=$(jq -r '[.bars | to_entries[] | select(.value | has("size")) | .key] | join(" ")' $pin)
+  [ -z "$literal" ] || {
+    echo "the shipped desktop.json sets a literal bar thickness ($literal): leave size unset so it follows the type root"
     exit 1
   }
   props='(width|height|implicitWidth|implicitHeight|Layout\.(preferred|minimum|maximum)(Width|Height)|radius|spacing|rowSpacing|columnSpacing|margins|[a-zA-Z]*Margin|padding|[a-zA-Z]*Padding|pixelSize|size)'

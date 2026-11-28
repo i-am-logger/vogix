@@ -42,6 +42,12 @@ Singleton {
         return Scale.px(n, body);
     }
 
+    // A bar's thickness: desktop.json's set size as given, else its tuned
+    // thickness following the type root.
+    function barThickness(size: var, tuned: real): int {
+        return Scale.barThickness(size, tuned, body);
+    }
+
     // A floating surface's width, clamped to k of its output's width.
     function fit(content: real, screenWidth: real, k: real): real {
         return Scale.fit(content, screenWidth, k);
