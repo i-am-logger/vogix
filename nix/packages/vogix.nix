@@ -21,6 +21,8 @@ rustPlatform.buildRustPackage {
       ../../Cargo.toml
       ../../Cargo.lock
       ../../src
+      # A workspace member: cargo reads its manifest to resolve the workspace.
+      ../../crates/vogix-pinentry
       ../../tests/machine_reactor_signals.rs
       # include_str!/include_bytes! fixtures and the captured OpenRGB payloads
       ../../tests/fixtures
@@ -54,6 +56,10 @@ rustPlatform.buildRustPackage {
       "pr4xis-runtime-0.29.1" = "sha256-Inp6/q6AOkTb6KHbTNbQZRTmNToYVWRnRqALyuk5ceE=";
     };
   };
+
+  # The workspace holds vogix-pinentry too; this derivation builds and tests vogix only.
+  cargoBuildFlags = [ "-p" "vogix" ];
+  cargoTestFlags = [ "-p" "vogix" ];
 
   nativeBuildInputs = [
     pkg-config

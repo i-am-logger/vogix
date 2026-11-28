@@ -1,0 +1,99 @@
+# Workspace-wide clippy configuration. Clippy reads the clippy.toml nearest a
+# crate's manifest, so domain and core carry their own copy that adds the
+# sans-IO bans; `accountable check arch` checks those copies keep everything here.
+
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+allow-indexing-slicing-in-tests = true
+absolute-paths-max-segments = 3
+allowed-idents-below-min-chars = ["..", "e", "f"]
+allow-renamed-params-for = [".."]
+# syn 2 through zerocopy-derive, syn 3 through clap_derive and thiserror-impl: no
+# fix on this side.
+allowed-duplicate-crates = ["syn"]
+too-many-lines-threshold = 80
+
+# Pillar 4: own, don't leak. Each of these hands memory to nobody; the fix is
+# an owner (a value, a `self_cell`, an RAII guard), never a `'static` borrow.
+#
+# Each is listed under the crate that defines it (`alloc::`, `core::`) as well
+# as under `std::`: in a no_std crate a `std::` path names nothing, and clippy
+# then bans nothing, silently. The planted-violation check found exactly that.
+disallowed-methods = [
+  { path = "std::boxed::Box::leak", reason = "pillar 4: own, don't leak -- hold the value in an owner" },
+  { path = "std::vec::Vec::leak", reason = "pillar 4: own, don't leak -- hold the value in an owner" },
+  { path = "std::string::String::leak", reason = "pillar 4: own, don't leak -- hold the value in an owner" },
+  { path = "alloc::boxed::Box::leak", reason = "pillar 4: own, don't leak -- hold the value in an owner" },
+  { path = "alloc::vec::Vec::leak", reason = "pillar 4: own, don't leak -- hold the value in an owner" },
+  { path = "alloc::string::String::leak", reason = "pillar 4: own, don't leak -- hold the value in an owner" },
+  { path = "std::mem::forget", reason = "pillar 4: own, don't leak -- use an RAII guard" },
+  { path = "std::mem::ManuallyDrop::new", reason = "pillar 4: own, don't leak -- use an RAII guard" },
+  { path = "core::mem::forget", reason = "pillar 4: own, don't leak -- use an RAII guard" },
+  { path = "core::mem::ManuallyDrop::new", reason = "pillar 4: own, don't leak -- use an RAII guard" },
+  # Waits (D2): a wait ends on its event, never on a poll, a sleep or a timer alone. A
+  # test whose event cannot come then fails at once, on a second event that always
+  # comes, where a timer would hold it, and every mutant it catches, for the whole
+  # period. A deadline as a backstop goes through the one helper that may wait with
+  # one (`event_within`), the only place clippy::disallowed_methods is expected.
+  # tokio is not in the graph, so its paths are allow-invalid: they cost nothing
+  # until someone adds the crate.
+  { path = "std::thread::sleep", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::thread::park_timeout", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::sync::mpsc::Receiver::recv_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::sync::mpsc::Receiver::try_recv", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::sync::mpsc::Receiver::try_iter", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::sync::Condvar::wait_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::sync::Condvar::wait_timeout_while", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::process::Child::try_wait", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::net::TcpStream::connect_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::net::TcpStream::set_read_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::net::TcpStream::set_write_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::net::UdpSocket::set_read_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::net::UdpSocket::set_write_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::os::unix::net::UnixStream::set_read_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::os::unix::net::UnixStream::set_write_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::os::unix::net::UnixDatagram::set_read_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::os::unix::net::UnixDatagram::set_write_timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "std::thread::sleep_ms", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::thread::park_timeout_ms", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come" },
+  { path = "std::sync::Condvar::wait_timeout_ms", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)" },
+  { path = "tokio::time::sleep", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come", allow-invalid = true },
+  { path = "tokio::time::sleep_until", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come", allow-invalid = true },
+  { path = "tokio::time::timeout", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)", allow-invalid = true },
+  { path = "tokio::time::timeout_at", reason = "a wait with a deadline goes through the one helper, event_within in crates/vogix-pinentry/tests/support/wait.rs (D2)", allow-invalid = true },
+  { path = "tokio::time::interval", reason = "never a poll or a sleep (D2): block on the event, and a second event that always comes (a child's exit, a channel closing, EOF) ends the wait when it cannot come", allow-invalid = true },
+  # Signals (D5): a test, fixture or test helper signals only a process it holds,
+  # never one named by ancestry, a pid file or a scan. A test that signalled its
+  # command's parent, under a mutant that changed who that parent was, ended every
+  # user service of the session. libc, nix and rustix may not be in a crate's
+  # graph, so their paths are allow-invalid: they cost nothing until the crate is
+  # there, which is exactly when they must fire.
+  { path = "std::os::unix::process::parent_id", reason = "a test does not name its parent (D5): a parent is ancestry, which changes when a process ends early, and a signal sent to it can reach the session; signal what you hold" },
+  { path = "libc::getppid", reason = "a test does not name its parent (D5): a parent is ancestry, which changes when a process ends early, and a signal sent to it can reach the session; signal what you hold", allow-invalid = true },
+  { path = "nix::unistd::getppid", reason = "a test does not name its parent (D5): a parent is ancestry, which changes when a process ends early, and a signal sent to it can reach the session; signal what you hold", allow-invalid = true },
+  { path = "rustix::process::getppid", reason = "a test does not name its parent (D5): a parent is ancestry, which changes when a process ends early, and a signal sent to it can reach the session; signal what you hold", allow-invalid = true },
+  { path = "libc::kill", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "libc::killpg", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "nix::sys::signal::kill", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "nix::sys::signal::killpg", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "rustix::process::kill_process", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "rustix::process::kill_process_group", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "rustix::process::kill_current_process_group", reason = "a test signals only what it holds (D5): its own Child, through Child::kill, or a process in its own cgroup, through signal_in in crates/vogix-pinentry/tests/support/signal.rs; never a pid from ancestry, a file or a scan", allow-invalid = true },
+  { path = "rustix::process::pidfd_send_signal", reason = "only signal_in in crates/vogix-pinentry/tests/support/signal.rs signals through a pidfd, once it has confirmed the process is in the test's own cgroup (D5)", allow-invalid = true },
+  # Sans-IO (pillar 2): no thread, no ambient randomness. `rand` is not in the
+  # graph, so its paths are marked allow-invalid: they cost nothing until
+  # someone adds the crate, which is exactly when they must fire.
+  { path = "std::thread::spawn", reason = "pillar 2: the core does not spawn; the host owns threads" },
+  { path = "rand::random", reason = "pillar 2: randomness enters as an event (a seed or a draw)", allow-invalid = true },
+  { path = "rand::thread_rng", reason = "pillar 2: randomness enters as an event (a seed or a draw)", allow-invalid = true },
+]
+
+# Domain and core are sans-IO (pillar 2): time and randomness arrive as
+# events, so the clock and the RNG are unreachable from here. no_std already
+# removes fs, net, threads and process; these catch an `alloc`/`std` slip.
+disallowed-types = [
+  { path = "std::time::Instant", reason = "pillar 2: time enters as an event" },
+  { path = "std::time::SystemTime", reason = "pillar 2: time enters as an event" },
+  { path = "std::thread::Thread", reason = "pillar 2: the core does not spawn" },
+]

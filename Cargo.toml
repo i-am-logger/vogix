@@ -1,5 +1,5 @@
 [workspace]
-members = ["."]
+members = [".", "crates/vogix-pinentry"]
 resolver = "3"
 
 [workspace.package]
@@ -9,6 +9,209 @@ version = "0.16.1"
 # joins once its unsafe is gone.
 [workspace.lints.rust]
 unsafe_code = "forbid"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+# Unused code is a build failure.
+unused = { level = "deny", priority = -1 }
+# These four are held by a number where a project still has findings ([clippy] in
+# budgets.toml); here they have none.
+elided_lifetimes_in_paths = "deny"
+let_underscore_drop = "deny"
+unused_qualifications = "deny"
+unused_results = "deny"
+# Every public item says what it is.
+missing_docs = "deny"
+
+# Docs are checked like code: a link that resolves to nothing or to a private
+# item, a code block rustdoc cannot read, or a bare URL fails `cargo doc`.
+# The rest of what rustc leaves off. One that still has findings cannot be denied here, as the
+# shell's `-D warnings` would stop `cargo build`: `[clippy] compiler_lints` in budgets.toml turns
+# it on for the one clippy run the gate reads. Decision D5. Each lint named in this
+# table fires on its plant in lints/plants (the `lint-plants` check), or is listed in
+# lints/EXCLUDED.md as denied with no plant possible; what is left out says why there.
+absolute_paths_not_starting_with_crate = "deny"
+ambiguous_negative_literals = "deny"
+closure_returning_async_block = "deny"
+deprecated_in_future = "deny"
+deprecated_safe_2024 = "deny"
+deref_into_dyn_supertrait = "deny"
+edition_2024_expr_fragment_specifier = "deny"
+explicit_outlives_requirements = "deny"
+ffi_unwind_calls = "deny"
+if_let_rescope = "deny"
+impl_trait_overcaptures = "deny"
+impl_trait_redundant_captures = "deny"
+keyword_idents_2018 = "deny"
+keyword_idents_2024 = "deny"
+linker_info = "deny"
+macro_use_extern_crate = "deny"
+meta_variable_misuse = "deny"
+missing_copy_implementations = "deny"
+missing_unsafe_on_extern = "deny"
+non_ascii_idents = "deny"
+raw_borrows_via_references = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+rust_2021_incompatible_closure_captures = "deny"
+rust_2021_incompatible_or_patterns = "deny"
+rust_2021_prefixes_incompatible_syntax = "deny"
+rust_2021_prelude_collisions = "deny"
+rust_2024_guarded_string_incompatible_syntax = "deny"
+rust_2024_incompatible_pat = "deny"
+rust_2024_prelude_collisions = "deny"
+single_use_lifetimes = "deny"
+tail_expr_drop_order = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unit_bindings = "deny"
+unsafe_attr_outside_unsafe = "deny"
+unstable_features = "deny"
+unused_extern_crates = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+variant_size_differences = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_codeblock_attributes = "deny"
+invalid_rust_codeblocks = "deny"
+bare_urls = "deny"
+
+[workspace.lints.clippy]
+# Groups take a lower priority so the single lints below override them;
+# without it clippy's `lint_groups_priority` fires.
+all = { level = "deny", priority = -1 }
+# A suppression must be an `#[expect(lint, reason = "...")]`: it says why, and
+# it fails once the lint stops firing, so it cannot rot into a dead `allow`.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+missing_errors_doc = "deny"
+missing_panics_doc = "deny"
+too_many_lines = "deny"
+# Configured in clippy.toml (pillar 4: no leaks).
+disallowed_methods = "deny"
+disallowed_types = "deny"
+
+# The strict set: every lint of these groups and the restriction lints below, each held at its
+# number in budgets.toml. Left out, each for its reason: lints/EXCLUDED.md.
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+# Off in vogix: cargo's lints read every workspace package's metadata, and the
+# root vogix package does not carry repository, keywords and categories yet.
+cargo = { level = "allow", priority = -1 }
+# In `nursery`, and contradicts rustc's `unreachable_pub`.
+redundant_pub_crate = "allow"
+absolute_paths = "deny"
+alloc_instead_of_core = "deny"
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+as_pointer_underscore = "deny"
+as_underscore = "deny"
+assertions_on_result_states = "deny"
+cfg_not_test = "deny"
+clone_on_ref_ptr = "deny"
+cognitive_complexity = "deny"
+create_dir = "deny"
+dbg_macro = "deny"
+decimal_literal_representation = "deny"
+default_numeric_fallback = "deny"
+default_union_representation = "deny"
+definition_in_module_root = "deny"
+deref_by_slicing = "deny"
+disallowed_script_idents = "deny"
+doc_include_without_cfg = "deny"
+doc_paragraphs_missing_punctuation = "deny"
+else_if_without_else = "deny"
+empty_drop = "deny"
+empty_enum_variants_with_brackets = "deny"
+empty_structs_with_brackets = "deny"
+error_impl_error = "deny"
+exit = "deny"
+expect_used = "deny"
+filetype_is_file = "deny"
+float_cmp_const = "deny"
+fn_to_numeric_cast_any = "deny"
+get_unwrap = "deny"
+if_then_some_else_none = "deny"
+impl_trait_in_params = "deny"
+indexing_slicing = "deny"
+infinite_loop = "deny"
+inline_asm_x86_att_syntax = "deny"
+inline_asm_x86_intel_syntax = "deny"
+inline_modules = "deny"
+inline_trait_bounds = "deny"
+iter_over_hash_type = "deny"
+large_include_file = "deny"
+let_underscore_must_use = "deny"
+let_underscore_untyped = "deny"
+lossy_float_literal = "deny"
+map_err_ignore = "deny"
+map_with_unused_argument_over_ranges = "deny"
+mem_forget = "deny"
+min_ident_chars = "deny"
+missing_assert_message = "deny"
+missing_asserts_for_indexing = "deny"
+missing_docs_in_private_items = "deny"
+mixed_read_write_in_expression = "deny"
+module_name_repetitions = "deny"
+modulo_arithmetic = "deny"
+multiple_unsafe_ops_per_block = "deny"
+mutex_atomic = "deny"
+mutex_integer = "deny"
+needless_raw_strings = "deny"
+non_ascii_literal = "deny"
+non_zero_suggestions = "deny"
+panic = "deny"
+panic_in_result_fn = "deny"
+partial_pub_fields = "deny"
+pathbuf_init_then_push = "deny"
+pointer_format = "deny"
+precedence_bits = "deny"
+pub_without_shorthand = "deny"
+rc_buffer = "deny"
+rc_mutex = "deny"
+redundant_test_prefix = "deny"
+redundant_type_annotations = "deny"
+ref_patterns = "deny"
+renamed_function_params = "deny"
+rest_pat_in_fully_bound_structs = "deny"
+rest_pattern_accessible_field = "deny"
+return_and_then = "deny"
+same_name_method = "deny"
+semicolon_inside_block = "deny"
+shadow_unrelated = "deny"
+std_instead_of_alloc = "deny"
+std_instead_of_core = "deny"
+str_to_string = "deny"
+string_add = "deny"
+string_lit_chars_any = "deny"
+field_scoped_visibility_modifiers = "deny"
+integer_division = "deny"
+shadow_reuse = "deny"
+string_slice = "deny"
+use_debug = "deny"
+suspicious_xor_used_as_pow = "deny"
+todo = "deny"
+try_err = "deny"
+unimplemented = "deny"
+unnecessary_rest_pattern = "deny"
+unnecessary_safety_comment = "deny"
+unnecessary_safety_doc = "deny"
+unnecessary_self_imports = "deny"
+unneeded_field_pattern = "deny"
+unreachable = "deny"
+unseparated_literal_suffix = "deny"
+unused_result_ok = "deny"
+unused_trait_names = "deny"
+unwrap_in_result = "deny"
+verbose_file_reads = "deny"
+wildcard_enum_match_arm = "deny"
+
 
 [package]
 name = "vogix"

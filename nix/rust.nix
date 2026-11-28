@@ -20,6 +20,8 @@
 
     targets = [
       "x86_64-pc-windows-gnu"
+      # vogix-pinentry's library is checked with no std at all.
+      "x86_64-unknown-none"
     ];
   };
 

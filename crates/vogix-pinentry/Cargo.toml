@@ -1,0 +1,34 @@
+[package]
+name = "vogix-pinentry"
+description = "The vogix pinentry: gpg-agent's Assuan protocol, one sans-IO core, a TTY and a Wayland front end"
+version.workspace = true
+edition = "2024"
+rust-version = "1.85"
+authors = ["i-am-logger"]
+license = "CC-BY-NC-SA-4.0"
+repository = "https://github.com/i-am-logger/vogix"
+readme = "README.md"
+keywords = ["pinentry", "assuan", "gnupg", "yubikey", "sans-io"]
+categories = ["no-std", "authentication"]
+
+[features]
+# The binary's edge: stdin and stdout, the process hardening, the page lock. The
+# library builds without it, for a target with no std at all.
+default = ["host"]
+host = ["dep:rustix", "dep:region"]
+
+[dependencies]
+# Derive only, no default features: no std, no alloc, no unsafe in our code.
+zeroize = { version = "1.8", default-features = false, features = ["derive"] }
+rustix = { version = "1.1", default-features = false, features = ["std", "process", "stdio"], optional = true }
+# A safe `lock` over mlock(2), pinned to the version whose source was read
+# (docs/research/pe1-vogix-pinentry.md §5.3).
+region = { version = "=4.0.2", optional = true }
+
+[[bin]]
+name = "vogix-pinentry"
+path = "src/main.rs"
+required-features = ["host"]
+
+[lints]
+workspace = true
