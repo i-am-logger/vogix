@@ -170,9 +170,29 @@ testLib.mkTest "theme-switching" ''
   ls_out = machine.succeed("su - vogix -c 'mkdir -p ~/ls-check/directory && bash -ic \"ls --color=always ~/ls-check\" 2>/dev/null'")
   assert di and f"\x1b[{di.group(1)}m" in ls_out, f"ls did not paint the directory with di: {ls_out!r}"
 
+  # OSC1e: shells already open when the theme switches. Two ptys are held by
+  # copies of util-linux script, which log everything their pty receives: an
+  # ordinary one, and one named alacritty, an emulator vogix themes by config
+  machine.succeed("cat > /home/vogix/hold-pty.sh <<'HOLD'\nnohup sh -c \"tail -f /dev/null | $1 -q -f $HOME/$2.log -c 'sleep 600'\" >/dev/null 2>&1 &\nHOLD\nchown vogix /home/vogix/hold-pty.sh")
+  machine.succeed("su - vogix -c 'cp \"$(command -v script)\" ~/alacritty'")
+  machine.succeed("su - vogix -c 'sh ~/hold-pty.sh script open-shell'")
+  machine.succeed("su - vogix -c 'sh ~/hold-pty.sh ~/alacritty themed-emulator'")
+  machine.wait_until_succeeds("su - vogix -c 'test -e ~/open-shell.log && test -e ~/themed-emulator.log'", timeout=10)
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
+  # OSC1e: the open shell's pty got the new palette, and the config-themed
+  # emulator's pty got nothing
+  machine.sleep(2)
+  open_log = machine.succeed("su - vogix -c 'cat -v ~/open-shell.log'")
+  assert "]4;0;rgb:" in open_log, f"the open shell's terminal got no palette: {open_log[:200]!r}"
+  day_background = re.search(r"^color0 #([0-9a-f]{6})$", machine.succeed("su - vogix -c 'cat ~/.config/terminal-palette/palette'"), re.M)
+  assert day_background, "no color0 in the terminal-palette file"
+  hexcode = day_background.group(1)
+  assert f"]4;0;rgb:{hexcode[0:2]}/{hexcode[2:4]}/{hexcode[4:6]}" in open_log, f"the open shell's terminal kept the old colour: {open_log[-300:]!r}"
+  themed_log = machine.succeed("su - vogix -c 'cat -v ~/themed-emulator.log'")
+  assert "]4;" not in themed_log, f"a config-themed emulator's pty was pushed: {themed_log[:200]!r}"
   # terminal-palette (OSC1d): a themed app, and the switch reports no failed push
   assert "terminal-palette" in app_sections, f"terminal-palette is not a themed app: {app_sections}"
   assert "- terminal-palette:" not in switch_output, f"the palette push failed: {switch_output}"
