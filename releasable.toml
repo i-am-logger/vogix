@@ -91,3 +91,12 @@ command = "cargo test -p vogix --quiet"
 name = "flake-check"
 on = "tree"
 command = "nix flake check --print-build-logs"
+
+# The instructions stay small and the Rust rules stay the vendored copy
+# (decision 0180; mynixos docs/nix-rules.md "Byte gate"): CLAUDE.md at most
+# 4096 bytes, docs/rust-rules.md at most 12288 and byte for byte
+# rust-template's 12da6e4.
+[[watch.check]]
+name = "instructions-size"
+on = "tree"
+command = '''test -f CLAUDE.md && test "$(wc -c < CLAUDE.md)" -le 4096 && test "$(wc -c < docs/rust-rules.md)" -le 12288 && echo "311333d28a580c58fc30184ff9d665a6c86e140e3380c9ce8a1c979649fe9a75  docs/rust-rules.md" | sha256sum -c --quiet'''
