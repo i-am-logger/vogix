@@ -31,8 +31,9 @@ var Urgency = Object.freeze({ Low: 0, Normal: 1, Critical: 2 });
 // claim the system edge.
 var Origin = Object.freeze({ Bus: "bus", Shell: "shell" });
 
-// The four classes: feed (one line), card, alert (latched), system.
-var Class = Object.freeze({ Feed: "feed", Card: "card", Alert: "alert", System: "system" });
+// The four classes: feed (one line), card, alert (latched), system. Kind is the
+// spec's "class" (05-notifications.md); QML can't name a property `class`.
+var Kind = Object.freeze({ Feed: "feed", Card: "card", Alert: "alert", System: "system" });
 
 // Where a notification goes: the popup stack, or history only.
 var Route = Object.freeze({ Stack: "stack", History: "history" });
@@ -43,33 +44,33 @@ var Latched = 0;
 
 // Critical is an alert whoever sent it; then vogix's own posts are system;
 // then low urgency or the transient hint makes a feed line.
-function classOf(urgency, transient, origin) {
+function kindOf(urgency, transient, origin) {
     if (urgency === Urgency.Critical)
-        return Class.Alert;
+        return Kind.Alert;
     if (origin === Origin.Shell)
-        return Class.System;
+        return Kind.System;
     if (urgency === Urgency.Low || transient)
-        return Class.Feed;
-    return Class.Card;
+        return Kind.Feed;
+    return Kind.Card;
 }
 
 // How long a popup lives. An alert is latched. A per-app rule wins, then the
 // sender's own timeout (0 = never), then the class's: desktop.json's feed lifetime, the
 // card lifetime for cards and system.
-function lifetimeOf(cls, senderTimeout, ruleTimeout, cardLifetime, feedLifetime) {
-    if (cls === Class.Alert)
+function lifetimeOf(kind, senderTimeout, ruleTimeout, cardLifetime, feedLifetime) {
+    if (kind === Kind.Alert)
         return Latched;
     if (ruleTimeout !== undefined && ruleTimeout !== null)
         return ruleTimeout;
     if (senderTimeout >= 0)
         return senderTimeout;
-    return cls === Class.Feed ? feedLifetime : cardLifetime;
+    return kind === Kind.Feed ? feedLifetime : cardLifetime;
 }
 
 // Quiet (do-not-disturb, or a fullscreen window) sends feed lines and cards
 // to history; alerts and rule-exempt apps still come through.
-function routeOf(cls, quiet, bypass) {
-    if (!quiet || cls === Class.Alert || bypass)
+function routeOf(kind, quiet, bypass) {
+    if (!quiet || kind === Kind.Alert || bypass)
         return Route.Stack;
     return Route.History;
 }
@@ -77,35 +78,47 @@ function routeOf(cls, quiet, bypass) {
 // History keeps everything but a transient notification (the spec: it
 // "by-pass[es] the server's persistence"), and keeps a feed line only when
 // its sender cleared the transient hint, which is how an app asks.
-function keepsInHistory(cls, transientHint) {
+function keepsInHistory(kind, transientHint) {
     if (transientHint === true)
         return false;
-    return cls !== Class.Feed || transientHint === false;
+    return kind !== Kind.Feed || transientHint === false;
 }
 
 // The card a new card from the same app merges into: the newest group head
 // of that app that arrived within desktop.json's group window, or null; a
 // window of 0 never merges.
-function groupHeadFor(popups, appName, cls, now, groupWindow) {
-    if (cls !== Class.Card || groupWindow === 0)
+function groupHeadFor(popups, appName, kind, now, groupWindow) {
+    if (kind !== Kind.Card || groupWindow === 0)
         return null;
-    const heads = (popups || []).filter(p => !p.group && p.class === Class.Card && p.appName === appName
+    const heads = (popups || []).filter(p => !p.group && p.kind === Kind.Card && p.appName === appName
         && now - p.at <= groupWindow);
     return heads.length > 0 ? heads[heads.length - 1] : null;
 }
 
-// What the stack shows: group heads only, each with its count; alerts above
-// the rest; at most maxVisible, newest kept; `hidden` is the "+N".
+// How many cards a group head stands for: itself and those merged into it.
+function membersOf(popups, key) {
+    return 1 + (popups || []).filter(m => m.group === key).length;
+}
+
+// What the stack shows: group heads only (membersOf counts each); alerts
+// above the rest; at most maxVisible, newest kept; `hidden` is the "+N".
 function stackOf(popups, maxVisible) {
-    const all = popups || [];
-    const heads = all.filter(p => !p.group).map(p => Object.assign({}, p, {
-        count: 1 + all.filter(m => m.group === p.key).length
-    }));
-    const alerts = heads.filter(p => p.class === Class.Alert);
-    const rest = heads.filter(p => p.class !== Class.Alert);
+    const heads = (popups || []).filter(p => !p.group);
+    const alerts = heads.filter(p => p.kind === Kind.Alert);
+    const rest = heads.filter(p => p.kind !== Kind.Alert);
     const keptAlerts = alerts.slice(Math.max(0, alerts.length - maxVisible));
     const room = maxVisible - keptAlerts.length;
     const keptRest = rest.slice(Math.max(0, rest.length - room));
     const shown = keptAlerts.concat(keptRest);
     return { shown: shown, hidden: heads.length - shown.length };
+}
+
+// A saved popup or history entry as this shell reads it: one written before
+// the rename carries `class`, which becomes `kind`; one with neither takes
+// the kind its urgency gives.
+function fromSaved(entry) {
+    const kind = entry.kind ?? entry["class"] ?? kindOf(entry.urgency, false, Origin.Bus);
+    const read = Object.assign({}, entry, { kind: kind });
+    delete read["class"];
+    return read;
 }

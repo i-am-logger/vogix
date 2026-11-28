@@ -14,7 +14,9 @@
 { pkgs }:
 
 let
-  ratchet = 84;
+  ratchet = 76;
+  # Files typed to their last property (QG2k): each must hold none.
+  typed = [ "Notifications/Popups.qml" "Services/Notifs.qml" ];
 in
 pkgs.runCommand "vogix-desktop-var-ratchet"
 {
@@ -24,6 +26,12 @@ pkgs.runCommand "vogix-desktop-var-ratchet"
   find $src -name '*.qml' \
     -not -path "$src/Greeter/sddm/*" -not -path "$src/DevGallery/*" -print0 \
     | xargs -0 grep -nHE '^\s*(readonly )?property var ' | sed "s|^$src/||" > found || true
+  for f in ${toString typed}; do
+    if grep "^$f:" found; then
+      echo "$f is typed and must hold no \`property var\`"
+      exit 1
+    fi
+  done
   count=$(wc -l < found)
   if [ "$count" -gt ${toString ratchet} ]; then
     echo "$count \`property var\` in desktop QML, above the ratchet of ${toString ratchet}; give the new ones a type:"
