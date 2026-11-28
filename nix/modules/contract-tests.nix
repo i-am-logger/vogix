@@ -150,6 +150,25 @@ let
     (assertEq "helix: the theme is themes/vogix.toml" "themes/vogix.toml" ((apps.helix or { }).themeFile or ""))
   ];
 
+  # ── Yazi (#23): the flavor parsed as TOML ──
+  yaziFlavor = colors:
+    let r = render "yazi" colors;
+    in if builtins.isAttrs r then builtins.fromTOML (r.themeFile or "") else { };
+  yaziDark = yaziFlavor darkColors;
+  yaziLight = yaziFlavor lightColors;
+  yaziTests = [
+    (assertEq "yazi: app.overall is background" (hexAt 0) (helixKey (yaziDark.app or { }) "overall" "bg"))
+    (assertEq "yazi: mode.normal_main is active (night)" (hexAt 12) (helixKey (yaziDark.mode or { }) "normal_main" "bg"))
+    (assertEq "yazi: mode.normal_main is active (day)" (lightAt 12) (helixKey (yaziLight.mode or { }) "normal_main" "bg"))
+    (assertEq "yazi: text on the mode is the readable candidate"
+      (appLib.readableOn (hexAt 12) [ (hexAt 0) (hexAt 7) ])
+      (helixKey (yaziDark.mode or { }) "normal_main" "fg"))
+    (assertEq "yazi: mgr.border_style is foreground_border" (hexAt 4) (helixKey (yaziDark.mgr or { }) "border_style" "fg"))
+    (check "yazi: theme.toml selects the vogix flavor for both polarities"
+      (((apps.yazi or { }).settings.flavor or { }) == { dark = "vogix"; light = "vogix"; }))
+    (assertEq "yazi: the flavor is flavors/vogix.yazi/flavor.toml" "flavors/vogix.yazi/flavor.toml" ((apps.yazi or { }).themeFile or ""))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -206,7 +225,8 @@ let
         parsed.ansi16.palette.base04)
     ]
     ++ toolkitTests
-    ++ helixTests;
+    ++ helixTests
+    ++ yaziTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

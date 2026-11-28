@@ -31,6 +31,7 @@ testLib.mkTest "theme-switching" ''
       assert toolkit_app in app_sections, f"{toolkit_app} is not a themed app: {app_sections}"
   # Helix (#25): named, like the toolkits
   assert "helix" in app_sections, f"helix is not a themed app: {app_sections}"
+  assert "yazi" in app_sections, f"yazi is not a themed app: {app_sections}"
   # One owner per file: Home Manager's gtk.css imports vogix.css, and
   # vogix.css is the current theme's
   for gtk_dir in ["gtk-3.0", "gtk-4.0"]:
