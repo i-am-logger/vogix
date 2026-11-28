@@ -288,7 +288,9 @@ mod server {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
     use super::{ListedMonitor, ProtocolError, Reply, Request, UserId, decode_request};
-    use crate::display::identity::{ConnectedMonitor, MonitorKey, ProfileKey, key_for};
+    use crate::display::identity::{
+        ConnectedMonitor, MonitorIdentity, MonitorKey, ProfileKey, key_for,
+    };
     use crate::display::profiles::ProfileStore;
     use crate::display::report::{ReportedMonitor, parse_report};
     use crate::display::rule::{ModeChoice, MonitorRule, OutputPower, Override, ScaleChoice};
@@ -490,9 +492,8 @@ mod server {
             monitor: &ReportedMonitor<'_>,
             all: &[ReportedMonitor<'_>],
         ) -> Option<MonitorKey> {
-            let connected: Vec<ConnectedMonitor> =
-                all.iter().filter_map(|m| m.connected().ok()).collect();
-            Some(key_for(&monitor.connected().ok()?, &connected, &[]))
+            let known: Vec<MonitorIdentity> = self.store.known_identities().collect();
+            monitor_key(monitor, all, &known)
         }
 
         /// A monitor event or a reload: re-read the connected set. A set that
@@ -514,7 +515,8 @@ mod server {
             let monitors = parse_report(&self.report).unwrap_or_default();
             let connected: Vec<ConnectedMonitor> =
                 monitors.iter().filter_map(|m| m.connected().ok()).collect();
-            let Ok(profile) = ProfileKey::for_connected(&connected, &[]) else {
+            let known: Vec<MonitorIdentity> = self.store.known_identities().collect();
+            let Ok(profile) = ProfileKey::for_connected(&connected, &known) else {
                 log::warn!("vogix display: more monitors than a profile holds; Nix only");
                 return;
             };
@@ -821,7 +823,59 @@ mod server {
         }
     }
 
+    /// `monitor`'s key among the `all` connected, and the identities stored
+    /// profiles know of (C9): bound to its connector when its `desc:` selector
+    /// would also catch a twin, connected or only remembered.
+    fn monitor_key(
+        monitor: &ReportedMonitor<'_>,
+        all: &[ReportedMonitor<'_>],
+        known: &[MonitorIdentity],
+    ) -> Option<MonitorKey> {
+        let connected: Vec<ConnectedMonitor> =
+            all.iter().filter_map(|m| m.connected().ok()).collect();
+        Some(key_for(&monitor.connected().ok()?, &connected, known))
+    }
+
     fn pending_path() -> PathBuf {
         state_dir().join("display-pending.toml")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use crate::display::identity::{Connector, ConnectorBinding};
+        use crate::display::rule::Override;
+
+        const DELL_WITH_SERIAL: &str = "Dell Inc. DELL U2720Q 5KC0R83";
+        const DELL_CONNECTOR: &str = "DP-1";
+        /// The serial-less twin alone, as monitors all -j reports it.
+        const SERIAL_LESS_ALONE: &str = r#"[{ "id": 0, "name": "DP-1", "description": "Dell Inc. DELL U2720Q",
+            "make": "Dell Inc.", "model": "DELL U2720Q", "serial": "",
+            "width": 3840, "height": 2160, "physicalWidth": 600, "physicalHeight": 340,
+            "refreshRate": 60.0, "x": 0, "y": 0, "scale": 1.5, "transform": 0,
+            "disabled": false, "availableModes": [] }]"#;
+
+        /// C9: a profile stored while the serial-bearing Dell was connected
+        /// makes the serial-less one bind to its connector even when it is
+        /// the only monitor, so its `desc:` rule can never catch the other.
+        #[test]
+        fn a_twin_known_only_from_a_profile_binds_the_connector() {
+            let twin = ConnectedMonitor {
+                identity: MonitorIdentity::new(DELL_WITH_SERIAL).expect("fits"),
+                connector: Connector::new(DELL_CONNECTOR).expect("fits"),
+            };
+            let profile = ProfileKey::for_connected(&[twin], &[]).expect("fits");
+            let mut store = ProfileStore::default();
+            store
+                .persist(&profile, key_for(&twin, &[twin], &[]), Override::default())
+                .expect("room");
+            let known: Vec<MonitorIdentity> = store.known_identities().collect();
+            let monitors = parse_report(SERIAL_LESS_ALONE).expect("parses");
+            let key = monitor_key(&monitors[0], &monitors, &known).expect("a key");
+            assert_eq!(
+                key.binding,
+                ConnectorBinding::Bound(Connector::new(DELL_CONNECTOR).expect("fits"))
+            );
+        }
     }
 }

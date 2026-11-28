@@ -6,7 +6,7 @@
 //! connected or not: a monitor that comes back later must not still carry the
 //! old profile's override. Then it applies the new profile's overrides.
 
-use super::identity::{MonitorKey, PROFILE_CAPACITY, ProfileKey};
+use super::identity::{MonitorIdentity, MonitorKey, PROFILE_CAPACITY, ProfileKey};
 use super::rule::Override;
 
 /// How many profiles vogix keeps; a new one past this is refused.
@@ -70,6 +70,16 @@ impl SwitchPlan {
 }
 
 impl ProfileStore {
+    /// Every monitor identity a stored profile names. A `desc:` selector
+    /// must not catch one of them, connected or not (C9).
+    pub(crate) fn known_identities(&self) -> impl Iterator<Item = MonitorIdentity> + '_ {
+        self.profiles
+            .iter()
+            .flatten()
+            .flat_map(|stored| stored.key.keys())
+            .map(|key| key.identity)
+    }
+
     /// Every stored profile and its confirmed overrides, for saving.
     pub(crate) fn profiles(
         &self,
