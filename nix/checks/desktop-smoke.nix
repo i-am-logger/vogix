@@ -59,6 +59,11 @@ let
   unitEnv = lib.concatMapStrings (e: "export ${lib.escapeShellArg e}\n") unit.Service.Environment;
 
   pin = builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json);
+  # The widgets the screenshot run grabs and compares to nix/checks/goldens/
+  # (P1h): the ones moved into plugins, whose look the move must keep.
+  shotWidgets = [ "clock" "workspaces" "audio" ];
+  # The output scales the shots are taken at: 1080p's 1 first (decision 0193).
+  shotScales = [ "1" "1.25" ];
   registry = import ../modules/desktop/registry.nix;
   placed = lib.concatMap
     (edge: lib.concatMap (section: pin.bars.${edge}.layout.${section}) [ "start" "center" "end" ])
@@ -339,6 +344,7 @@ pkgs.runCommand "vogix-desktop-smoke"
     pkgs.libnotify
     pkgs.mpv
     pkgs.playerctl
+    pkgs.imagemagick
     pkgs.procps
     qsPkgs.quickshell
     qsPkgs.vogix
@@ -348,6 +354,7 @@ pkgs.runCommand "vogix-desktop-smoke"
   ] ++ geometryFeed.packages;
   qml = qsPkgs.vogix-desktop-qml;
   geometryProbe = ./desktop-geometry-probe.qml;
+  goldens = ./goldens;
   pinJson = ../modules/desktop/desktop-json.pin.json;
   stateProbe = ./desktop-state-probe.qml;
   inherit themeJson desktopJson scanlinesJson schema1Json inputJson;
@@ -692,6 +699,22 @@ pkgs.runCommand "vogix-desktop-smoke"
   # What the probe started ends with it, as the rest of the unit's
   # control group does once its main process has exited.
   end_run qs-geometry.log
+  # Screenshot runs (P1h), on the same feed: the probe grabs each widget
+  # in shotWidgets on every edge, on Qt's software renderer, at scale 1
+  # (1080p, the lowest vogix supports, decision 0193) and at 1.25. cage
+  # has no output scale of its own, so QT_SCALE_FACTOR stands in for
+  # Hyprland's; it is not the compositor's scale. The probe pins the
+  # clock's time, so its shots read the same each run.
+  for scale in ${lib.concatStringsSep " " shotScales}; do
+    mkdir -p $TMPDIR/shots/scale-$scale
+    waiting "the screenshot probe at scale $scale to exit"
+    feed_run env VOGIX_SHELL_RUN=qs-shots-$scale.log VOGIX_SHOTS=$TMPDIR/shots/scale-$scale \
+      VOGIX_SHOTS_WIDGETS=${lib.escapeShellArg (lib.concatStringsSep " " shotWidgets)} \
+      QT_SCALE_FACTOR=$scale \
+      ${desktopEnv} qs -p $TMPDIR/geometry > $TMPDIR/qs-shots-$scale.log 2>&1
+    echo "SHOTS-EXIT $scale $?" >> $R
+    end_run qs-shots-$scale.log
+  done
   feed_stop
   kill $MPVPID 2>/dev/null
 
@@ -937,5 +960,29 @@ pkgs.runCommand "vogix-desktop-smoke"
   r SCHEMA1-ALIVE
   r 'schema1 top:off bottom:off left:off right:off'
   grep -q 'desktop.json schema 1 is not supported' $TMPDIR/qs-schema1.log
-  touch $out
+  # Screenshot equality (P1h): every shot equals its golden in
+  # nix/checks/goldens/, pixel for pixel in decoded RGBA (not PNG file
+  # bytes), and the two sets name the same shots. The shots are kept in
+  # $out/shots, so a deliberate visual change can copy them in as goldens.
+  mkdir -p $out
+  cp -r $TMPDIR/shots $out/shots
+  for scale in ${lib.concatStringsSep " " shotScales}; do
+    r "SHOTS-EXIT $scale 0"
+  done
+  shots=$(find $TMPDIR/shots -name "*.png" -printf "%P\n" | sort)
+  want=$(find $goldens -name "*.png" -printf "%P\n" | sort)
+  [ "$shots" = "$want" ] \
+    || { echo "the shots are not the goldens' set:"; diff <(echo "$want") <(echo "$shots"); exit 1; }
+  differ=0
+  for shot in $shots; do
+    # ImageMagick 7 prints the differing pixel count, then it normalised
+    # in brackets ("0 (0)"); the count is the first field.
+    pixels=$(compare -metric AE "$goldens/$shot" "$TMPDIR/shots/$shot" null: 2>&1) || true
+    pixels=''${pixels%% *}
+    if [ "$pixels" != 0 ]; then
+      echo "SHOT-DIFFERS $shot: $pixels pixels"
+      differ=1
+    fi
+  done
+  [ $differ = 0 ] || { echo "screenshots differ from nix/checks/goldens/ (the run's shots are in $out/shots)"; exit 1; }
 ''

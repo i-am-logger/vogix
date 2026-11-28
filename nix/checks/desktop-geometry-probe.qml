@@ -260,7 +260,61 @@ ShellRoot {
                 root.polishAll(s.section);
                 root.measureCanvases(s, false);
             }
-            Qt.exit(root.failures === 0 ? 0 : 1);
+            root.shoot();
+        }
+    }
+
+    // The screenshot run (P1h): with VOGIX_SHOTS set to a directory, every
+    // widget VOGIX_SHOTS_WIDGETS names (space-separated) is grabbed on
+    // every edge it sits on, to `<edge>-<widget>.png`, before the probe
+    // exits. desktop-smoke compares them to nix/checks/goldens/.
+    readonly property string shotsDir: Quickshell.env("VOGIX_SHOTS") ?? ""
+    readonly property list<string> shotWidgets: (Quickshell.env("VOGIX_SHOTS_WIDGETS") ?? "").split(" ").filter(n => n !== "")
+    property int shotsPending: 0
+
+    function finish(): void {
+        Qt.exit(root.failures === 0 ? 0 : 1);
+    }
+
+    function shoot(): void {
+        if (root.shotsDir === "")
+            return root.finish();
+        const shots = [];
+        for (const s of root.sections)
+            for (const w of root.loaded(s.edge, s.section, false))
+                if (root.shotWidgets.includes(w.name))
+                    shots.push({ path: `${root.shotsDir}/${s.edge}-${w.name}.png`, item: w.item });
+        root.shotsPending = shots.length;
+        if (shots.length === 0) {
+            console.error("SHOT none of", root.shotWidgets.join(" "), "loaded");
+            root.failures++;
+            return root.finish();
+        }
+        // A widget that shows the time takes a pinned one, so a shot
+        // reads the same on every run.
+        const pinned = new Date(2026, 0, 1, 12, 34, 56);
+        for (const shot of shots) {
+            if ("pinnedDate" in shot.item)
+                shot.item["pinnedDate"] = pinned;
+        }
+        for (const shot of shots) {
+            const path = shot.path;
+            const grabbed = shot.item.grabToImage(result => {
+                if (!result.saveToFile(path)) {
+                    console.error("SHOT could not write", path);
+                    root.failures++;
+                } else {
+                    console.info("SHOT", path);
+                }
+                if (--root.shotsPending === 0)
+                    root.finish();
+            });
+            if (!grabbed) {
+                console.error("SHOT could not grab", path);
+                root.failures++;
+                if (--root.shotsPending === 0)
+                    root.finish();
+            }
         }
     }
 }

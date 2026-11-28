@@ -12,6 +12,11 @@ FrameCell {
     property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
 
+    // The time shown. desktop-smoke's screenshot run pins it, so its shots
+    // don't change with the time. Null: the system clock's.
+    property var pinnedDate: null
+    readonly property date shownDate: root.pinnedDate ?? clock.date
+
     title: "CLOCK"
     padH: 12
     padV: 2
@@ -25,8 +30,8 @@ FrameCell {
 
     BarText {
         text: root.vertical
-            ? Qt.formatDateTime(clock.date, "HH\nmm")
-            : Qt.formatDateTime(clock.date, "HH:mm:ss")
+            ? Qt.formatDateTime(root.shownDate, "HH\nmm")
+            : Qt.formatDateTime(root.shownDate, "HH:mm:ss")
         font.pixelSize: Metrics.title
         font.bold: true
         horizontalAlignment: Text.AlignHCenter
