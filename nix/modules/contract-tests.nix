@@ -183,6 +183,19 @@ let
       (tmuxOption (tmuxConf darkColors) "window-status-current-style"))
   ];
 
+  # ── fish (#33): `fish_color_<role> <hex without #>` lines ──
+  fishTheme = colors: let r = render "fish" colors; in if builtins.isString r then r else "";
+  fishColor = theme: name:
+    let row = lib.findFirst (l: lib.hasPrefix "${name} " l) "" (lib.splitString "\n" theme);
+    in lib.removePrefix "${name} " row;
+  bare = lib.removePrefix "#";
+  fishTests = [
+    (assertEq "fish: fish_color_normal is foreground_text (night)" (bare (hexAt 5)) (fishColor (fishTheme darkColors) "fish_color_normal"))
+    (assertEq "fish: fish_color_normal is foreground_text (day)" (bare (lightAt 5)) (fishColor (fishTheme lightColors) "fish_color_normal"))
+    (assertEq "fish: fish_color_error is danger" (bare (hexAt 11)) (fishColor (fishTheme darkColors) "fish_color_error"))
+    (assertEq "fish: fish_color_selection is on background_selection" "--background=${bare (hexAt 2)}" (fishColor (fishTheme darkColors) "fish_color_selection"))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -243,7 +256,8 @@ let
     ++ toolkitTests
     ++ helixTests
     ++ yaziTests
-    ++ tmuxTests;
+    ++ tmuxTests
+    ++ fishTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

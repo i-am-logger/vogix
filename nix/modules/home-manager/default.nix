@@ -693,6 +693,8 @@ in
 
             # Config file symlink
             _configFile="${configDir}/${configFileName}"
+            # A nested configFile (fish themes/vogix.theme) needs its own parent
+            $DRY_RUN_CMD mkdir -p "$(dirname "$_configFile")"
             _configTarget="${stateDir}/${configFileName}"
             if [ -L "$_configFile" ] || [ ! -e "$_configFile" ]; then
               $DRY_RUN_CMD ln -sfT "$_configTarget" "$_configFile"
@@ -736,6 +738,11 @@ in
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # fish (#33): Home Manager owns config.fish; every interactive fish picks
+    # the vogix theme first, so the user's own later lines win.
+    (mkIf (lib.elem "fish" themedApps && (config.programs.fish.enable or false)) {
+      programs.fish.interactiveShellInit = lib.mkBefore "fish_config theme choose vogix";
+    })
     # tmux (AP14b): Home Manager owns tmux.conf; it sources vogix.conf after
     # its settings and plugins and before the user's own extraConfig lines.
     (mkIf (lib.elem "tmux" themedApps && config.programs.tmux.enable) {

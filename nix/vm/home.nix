@@ -17,6 +17,8 @@
   };
 
   programs = {
+    # fish through Home Manager (#33)
+    fish.enable = true;
     # tmux through Home Manager (AP14b), with one user style line that must win
     tmux = {
       enable = true;

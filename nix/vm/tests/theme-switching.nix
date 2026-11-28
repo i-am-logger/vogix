@@ -113,10 +113,18 @@ testLib.mkTest "theme-switching" ''
   tmux_user = machine.succeed("su - vogix -c 'tmux show -gv pane-border-style'").strip()
   assert tmux_user == "fg=default", f"the user's tmux line lost to vogix: {tmux_user}"
 
+  # fish (#33): an interactive fish picks the vogix theme
+  assert "fish" in app_sections, f"fish is not a themed app: {app_sections}"
+  fish_normal_cmd = "su - vogix -c 'fish -i -c \"echo \\$fish_color_normal > ~/fish-normal\" </dev/null >/dev/null 2>&1; cat ~/fish-normal'"
+  fish_normal_before = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
+  assert re.fullmatch(r"[0-9a-fA-F]{6}", fish_normal_before), f"fish shows no vogix colour: {fish_normal_before}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
   machine.wait_until_succeeds(f"su - vogix -c 'tmux show -gv pane-active-border-style' | grep -vxF {tmux_active_before}", timeout=30)
+  fish_normal_after = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
+  assert fish_normal_after != fish_normal_before, f"a new fish kept the old colour: {fish_normal_after}"
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)
