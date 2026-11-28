@@ -21,7 +21,13 @@ let
       (builtins.attrNames (builtins.readDir "${vogix16Themes}/${dir}"));
   themeDirs = builtins.filter hasTomlFiles allDirs;
 
-  # Parse a single TOML variant file
+  inherit (import ./lib/vogix16.nix { inherit lib; }) baseSlots;
+  designSystemV1 = import ./lib/design-system-v1.nix { inherit lib; };
+
+  # Parse a single TOML variant file. Its key set tells the format: the
+  # vogix16 slots base00..base0F are read as they are; design-system v1's 16
+  # role keys are translated into those slots (V2A, as the Rust loader does);
+  # anything else is an error naming the file and the missing keys.
   parseVariantFile =
     themeDir: filename:
     let
@@ -29,7 +35,13 @@ let
       parsed = builtins.fromTOML content;
       variantName = lib.removeSuffix ".toml" filename;
       polarity = parsed.polarity or "dark";
-      colors = parsed.colors or { };
+      raw = parsed.colors or { };
+      missingRoles = designSystemV1.missingRoles raw;
+      colors =
+        if builtins.all (slot: raw ? ${slot}) baseSlots then raw
+        else if missingRoles == [ ] then designSystemV1.toVogix16 raw
+        else
+          throw "${themeDir}/${filename}: neither the vogix16 slots base00..base0F nor design-system v1's roles (missing: ${lib.concatStringsSep ", " missingRoles})";
     in
     {
       inherit variantName polarity colors;

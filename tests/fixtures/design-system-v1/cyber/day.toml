@@ -1,0 +1,23 @@
+# Cyber theme - day variant
+# CYBER domain: deep-blue ground, cyan accent (the website's cyber mode)
+# Scheme: vogix
+
+polarity = "light"
+
+[colors]
+background        = "#d3f0f3"  # ANSI 0
+danger            = "#a3481e"  # ANSI 1
+success           = "#20713c"  # ANSI 2
+warning           = "#7f5e00"  # ANSI 3
+link              = "#176355"  # ANSI 4
+highlight         = "#002d69"  # ANSI 5
+active            = "#02574a"  # ANSI 6
+foreground        = "#051f33"  # ANSI 7
+background-bright = "#5b8581"  # ANSI 8
+danger-bright     = "#953b0d"  # ANSI 9
+success-bright    = "#0f6531"  # ANSI 10
+warning-bright    = "#705000"  # ANSI 11
+link-bright       = "#02574a"  # ANSI 12
+highlight-bright  = "#001f5a"  # ANSI 13
+active-bright     = "#00493d"  # ANSI 14
+foreground-bright = "#001326"  # ANSI 15

@@ -25,21 +25,43 @@ struct Vogix16Theme {
 
 /// Load colors from a vogix16 theme file
 ///
+/// The file's key set tells its format: the vogix16 slots base00..base0F are
+/// read as they are; design-system v1's 16 role keys are translated into
+/// those slots first (super::design_system_v1, V2A); anything else is an
+/// error that names the file and the missing keys.
+///
 /// Returns base colors plus semantic aliases (e.g., "background", "foreground_text").
-pub fn load(content: &str, _path: &Path) -> Result<HashMap<String, String>> {
+pub fn load(content: &str, path: &Path) -> Result<HashMap<String, String>> {
     use pr4xis::category::FinitelyGenerated;
     use pr4xis_domains::applied::hmi::theming::schemes::Vogix16Semantic;
 
     let theme: Vogix16Theme = toml::from_str(content).map_err(VogixError::TomlParse)?;
 
-    // Start with the raw base16-shaped colors (base00..0F).
-    let mut colors = theme.colors.clone();
+    let has_every_slot = Vogix16Semantic::variants()
+        .iter()
+        .all(|semantic| theme.colors.contains_key(semantic.to_slot().key()));
+    let missing_roles = super::design_system_v1::missing_roles(&theme.colors);
+
+    // The base16-shaped colors (base00..0F), read or translated.
+    let slots = if has_every_slot {
+        theme.colors.clone()
+    } else if missing_roles.is_empty() {
+        super::design_system_v1::to_vogix16(&theme.colors)
+            .map_err(|reason| VogixError::InvalidTheme(format!("{}: {reason}", path.display())))?
+    } else {
+        return Err(VogixError::InvalidTheme(format!(
+            "{}: neither the vogix16 slots base00..base0F nor design-system v1's roles (missing: {})",
+            path.display(),
+            missing_roles.join(", ")
+        )));
+    };
+    let mut colors = slots.clone();
 
     // Add vogix16 semantic aliases sourced from the praxis ontology — the single
     // definition of the slot↔role mapping (base08=success, base0B=danger, …) and
     // the snake_case key names — instead of a table duplicated here.
     for semantic in Vogix16Semantic::variants() {
-        if let Some(v) = theme.colors.get(semantic.to_slot().key()) {
+        if let Some(v) = slots.get(semantic.to_slot().key()) {
             colors.insert(semantic.key().to_string(), v.clone());
         }
     }
@@ -84,6 +106,59 @@ base0F = "#7a5c42"
         assert_eq!(colors.get("background"), Some(&"#262626".to_string()));
         assert_eq!(colors.get("foreground_text"), Some(&"#a29990".to_string()));
         assert_eq!(colors.get("danger"), Some(&"#d7503c".to_string()));
+    }
+
+    /// design-system v1 files (16 role keys) load as the base slots that the
+    /// design system's reference computes through vogix's v1 table (V2A).
+    #[test]
+    fn design_system_v1_files_load_as_the_reference_base_slots() {
+        let fixtures = [
+            (
+                "yoga-night",
+                include_str!("../../../tests/fixtures/design-system-v1/yoga/night.toml"),
+            ),
+            (
+                "yoga-day",
+                include_str!("../../../tests/fixtures/design-system-v1/yoga/day.toml"),
+            ),
+            (
+                "cyber-night",
+                include_str!("../../../tests/fixtures/design-system-v1/cyber/night.toml"),
+            ),
+            (
+                "cyber-day",
+                include_str!("../../../tests/fixtures/design-system-v1/cyber/day.toml"),
+            ),
+        ];
+        let expected: HashMap<String, HashMap<String, String>> = toml::from_str(include_str!(
+            "../../../tests/fixtures/design-system-v1/expected.toml"
+        ))
+        .unwrap();
+        for (name, content) in fixtures {
+            let colors = load(content, Path::new(name)).unwrap();
+            for (slot, hex) in &expected[name] {
+                assert_eq!(colors.get(slot), Some(hex), "{name}: {slot}");
+            }
+            // and the semantic aliases follow the slots
+            assert_eq!(
+                colors.get("background_surface"),
+                expected[name].get("base01"),
+                "{name}"
+            );
+        }
+    }
+
+    /// A file with neither key set is an error naming what is missing.
+    #[test]
+    fn a_file_with_neither_key_set_names_the_missing_keys() {
+        let content = "polarity = \"dark\"\n[colors]\nbackground = \"#000000\"\n";
+        let error = load(content, Path::new("partial.toml"))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("partial.toml") && error.contains("foreground"),
+            "{error}"
+        );
     }
 
     #[test]

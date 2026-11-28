@@ -7,6 +7,7 @@
 
 mod ansi16;
 mod base16_24;
+mod design_system_v1;
 #[cfg(test)]
 mod tests;
 mod vogix16;

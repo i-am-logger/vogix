@@ -704,6 +704,12 @@
             inherit pkgs home-manager self;
           };
 
+          # design-system v1 files load as vogix16 slots; old ones unchanged (V2A).
+          design-system-v1 = import ./nix/checks/design-system-v1.nix {
+            inherit pkgs;
+            vogix16Themes = inputs.vogix16-themes;
+          };
+
           # desktop.json lists the enabled plugins; unknown ids are refused (V2 §2).
           plugin-registry = import ./nix/checks/plugin-registry.nix {
             inherit pkgs home-manager;

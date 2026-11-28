@@ -1,0 +1,23 @@
+# Yoga theme - night variant
+# Warm greys nearly identical to aikido's, conventional functional colors
+# Scheme: vogix
+
+polarity = "dark"
+
+[colors]
+background        = "#232020"  # ANSI 0
+danger            = "#f0635a"  # ANSI 1
+success           = "#6cc06c"  # ANSI 2
+warning           = "#e6a23c"  # ANSI 3
+link              = "#6aa0e6"  # ANSI 4
+highlight         = "#c98be0"  # ANSI 5
+active            = "#5ec8d8"  # ANSI 6
+foreground        = "#a89c90"  # ANSI 7
+background-bright = "#746960"  # ANSI 8
+danger-bright     = "#ff9085"  # ANSI 9
+success-bright    = "#88dd87"  # ANSI 10
+warning-bright    = "#ffbc59"  # ANSI 11
+link-bright       = "#89c0ff"  # ANSI 12
+highlight-bright  = "#e7a7ff"  # ANSI 13
+active-bright     = "#78e0f1"  # ANSI 14
+foreground-bright = "#f7f4ee"  # ANSI 15
