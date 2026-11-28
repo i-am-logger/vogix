@@ -93,3 +93,8 @@ proptest = "1.5"
 [features]
 default = []
 sway = ["swayipc"]
+
+# The root crate keeps its own lints until VU1 takes its unsafe to 0 (decision
+# 0109); then this table becomes `workspace = true`.
+[lints.rust]
+unsafe_code = "allow"
