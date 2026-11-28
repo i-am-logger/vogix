@@ -94,9 +94,20 @@ testLib.mkTest "theme-switching" ''
                   app_mtimes_before[app_name] = (int(mtime_result), config_path)
                   print(f"  Captured mtime for {app_name}: {mtime_result}")
 
+  # tmux (AP14b): Home Manager's tmux.conf sources vogix.conf before the
+  # user's own lines; a running server shows the theme, and the user's line wins
+  tmux_conf = machine.succeed("su - vogix -c 'cat ~/.config/tmux/tmux.conf'")
+  assert 0 <= tmux_conf.find("tmux/vogix.conf") < tmux_conf.find('pane-border-style "fg=default"'), f"tmux.conf does not source vogix.conf before the user's lines: {tmux_conf}"
+  machine.succeed("su - vogix -c 'tmux new-session -d -s vogix-test'")
+  tmux_active_before = machine.succeed("su - vogix -c 'tmux show -gv pane-active-border-style'").strip()
+  assert tmux_active_before.startswith("fg=#"), f"tmux shows no vogix colour: {tmux_active_before}"
+  tmux_user = machine.succeed("su - vogix -c 'tmux show -gv pane-border-style'").strip()
+  assert tmux_user == "fg=default", f"the user's tmux line lost to vogix: {tmux_user}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
+  machine.wait_until_succeeds(f"su - vogix -c 'tmux show -gv pane-active-border-style' | grep -vxF {tmux_active_before}", timeout=30)
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)

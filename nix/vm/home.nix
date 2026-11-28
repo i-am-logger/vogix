@@ -17,6 +17,11 @@
   };
 
   programs = {
+    # tmux through Home Manager (AP14b), with one user style line that must win
+    tmux = {
+      enable = true;
+      extraConfig = ''set -g pane-border-style "fg=default"'';
+    };
     # Enable vogix
     vogix = {
       enable = true;

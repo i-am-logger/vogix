@@ -2,8 +2,10 @@
 
 # tmux (#14): the current theme as ~/.config/tmux/vogix.conf, `set -g`
 # style options only. Home Manager's tmux.conf sources it when
-# programs.tmux is on; otherwise the user's own tmux.conf does. A switch
-# re-sources it on a running server.
+# programs.tmux is on (after plugins, before the user's extraConfig, so the
+# user's lines win; vogix's colours do override a theme plugin); otherwise
+# the user's own tmux.conf does. A switch re-sources it on a running server,
+# which then wins over the user's style lines until tmux restarts.
 let
   palette = import ../lib/toolkit-palette.nix { inherit lib appLib; };
   inherit (appLib) readableOn;

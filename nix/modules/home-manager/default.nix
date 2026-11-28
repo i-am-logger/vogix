@@ -730,6 +730,11 @@ in
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # tmux (AP14b): Home Manager owns tmux.conf; it sources vogix.conf after
+    # its settings and plugins and before the user's own extraConfig lines.
+    (mkIf (lib.elem "tmux" themedApps && config.programs.tmux.enable) {
+      programs.tmux.extraConfig = lib.mkBefore ''source-file -q "${config.xdg.configHome}/tmux/vogix.conf"'';
+    })
     (mkIf (lib.elem "gtk-3.0" themedApps || lib.elem "gtk-4.0" themedApps) {
       gtk = {
         # adw-gtk3's GTK3 stylesheet reads libadwaita's named colours
