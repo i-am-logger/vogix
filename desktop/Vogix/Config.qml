@@ -6,6 +6,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "lib/scale.js" as Scale
 
 Singleton {
     id: root
@@ -17,7 +18,9 @@ Singleton {
 
     property var doc: ({})
     readonly property bool supported: (doc.schema ?? 0) === schema
-    readonly property var bars: supported ? (doc.bars ?? ({})) : ({})
+    // Each bar's thickness resolved into `size` (lib/scale.js resolveBars), at
+    // the document's own font size read in this same expression.
+    readonly property var bars: supported ? Scale.resolveBars(doc.bars ?? ({}), (doc.font ?? {}).size ?? 16) : ({})
     readonly property string fontFamily: (doc.font ?? {}).family ?? "monospace"
     readonly property int fontSize: (doc.font ?? {}).size ?? 16
 

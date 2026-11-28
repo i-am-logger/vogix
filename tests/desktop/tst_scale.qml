@@ -54,6 +54,18 @@ TestCase {
         compare(Scale.barThickness(undefined, 114, 28), 152);
     }
 
+    // desktop.json's bars with each thickness resolved into `size` at the
+    // document's own type root, so no reader can size a bar from another one.
+    function test_bars_resolve_their_thickness_at_the_document_root() {
+        const bars = { top: { enable: true, tunedSize: 96 }, right: { enable: true, tunedSize: 114, size: 40 } };
+        const shipped = Scale.resolveBars(bars, Scale.REF_BODY);
+        compare(shipped.top.size, 96);
+        compare(shipped.right.size, 40);
+        compare(shipped.top.enable, true);
+        compare(Scale.resolveBars(bars, 16).top.size, 73);
+        verify(bars.top.size === undefined, "the document itself is not changed");
+    }
+
     // Content wider than k of the smallest supported output is clamped to it.
     function test_wide_content_clamps_on_1080p() {
         compare(Scale.fit(2000, 1920, 0.9), 1728);

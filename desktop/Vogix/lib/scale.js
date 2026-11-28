@@ -25,6 +25,21 @@ function barThickness(size, tuned, body) {
     return size !== undefined && size !== null ? size : Math.round(px(tuned, body));
 }
 
+// desktop.json's bars with each one's thickness resolved into `size`: a set
+// size as given, else the tuned thickness at `body`, the document's own type
+// root. Config resolves them in the same read as the font size, so a bar is
+// never sized from a type root the document does not hold (a bar built while
+// the root was still the fallback stayed at it). The document is not changed.
+function resolveBars(bars, body) {
+    var resolved = {};
+    for (var edge in bars) {
+        var conf = Object.assign({}, bars[edge]);
+        conf.size = barThickness(conf.size, conf.tunedSize !== undefined ? conf.tunedSize : 32, body);
+        resolved[edge] = conf;
+    }
+    return resolved;
+}
+
 // A floating surface's width: its content's, but at most k of its output's
 // logical width; an output not known yet (0) leaves it as is.
 function fit(content, screenWidth, k) {
