@@ -300,6 +300,7 @@ mod server {
     use crate::display::scale::{LogicalFit, recommended_scale};
     use crate::display::state_file;
     use crate::input::hypr::Hypr;
+    use crate::input::session_lock::SessionLock;
 
     const BELOW_SUPPORTED: &str = "below the supported 1920×1080 logical size";
     /// display.toml and its marker are the user's alone.
@@ -360,6 +361,19 @@ mod server {
         Ok(listener)
     }
 
+    /// What a Set is told while the session is locked (C7b, D1b).
+    const LOCKED_REFUSAL: &str = "the session is locked: unlock, then change the display";
+
+    /// A Set's refusal while the session is locked: Keep can't be reached (C7b).
+    fn locked_refusal(session: SessionLock) -> Option<Reply> {
+        match session {
+            SessionLock::Locked => Some(Reply::Refused {
+                reason: LOCKED_REFUSAL.to_owned(),
+            }),
+            SessionLock::Unlocked => None,
+        }
+    }
+
     struct Daemon {
         hypr: Hypr,
         started: Instant,
@@ -373,6 +387,9 @@ mod server {
         pending_rule: Option<MonitorRule<'static>>,
         readback_due: Option<MonotonicInstant>,
         replies: Vec<Reply>,
+        /// The session lock: read from Hyprland at start, then told by the lock
+        /// surface (D1b). Locked, a change can't be kept, so a Set is refused.
+        session: SessionLock,
     }
 
     /// The daemon: waits on Hyprland's events, the control socket and the next
@@ -403,8 +420,12 @@ mod server {
             pending_rule: None,
             readback_due: None,
             replies: Vec::new(),
+            session: SessionLock::Unlocked,
         };
         daemon.recover_pending();
+        // A daemon restarted while locked reads the lock itself; the lock surface
+        // sends only changes (D1b).
+        daemon.session = SessionLock::ask(Some(&daemon.hypr));
         // The first baseline is Nix's only right after a reload (C2), never
         // a snapshot of whatever runs now.
         daemon.hypr.query("reload")?;
@@ -657,8 +678,15 @@ mod server {
                 }
                 Request::Confirm => self.run(Event::Confirm),
                 Request::Revert => self.run(Event::Revert),
-                Request::Locked => self.run(Event::Locked),
-                Request::Unlocked => {}
+                Request::Locked => {
+                    self.session = SessionLock::Locked;
+                    log::info!("vogix display: session locked");
+                    self.run(Event::Locked);
+                }
+                Request::Unlocked => {
+                    self.session = SessionLock::Unlocked;
+                    log::info!("vogix display: session unlocked");
+                }
                 Request::Reset { monitor } => return self.reset(monitor.as_deref()),
                 Request::Set {
                     monitor,
@@ -668,6 +696,9 @@ mod server {
                     transform,
                     power,
                 } => {
+                    if let Some(refusal) = locked_refusal(self.session) {
+                        return refusal;
+                    }
                     let changes = match state_file::override_from_text(
                         power.as_deref(),
                         mode.as_deref(),
@@ -854,6 +885,21 @@ mod server {
             "width": 3840, "height": 2160, "physicalWidth": 600, "physicalHeight": 340,
             "refreshRate": 60.0, "x": 0, "y": 0, "scale": 1.5, "transform": 0,
             "disabled": false, "availableModes": [] }]"#;
+
+        #[test]
+        fn a_set_is_refused_while_the_session_is_locked() {
+            assert_eq!(
+                locked_refusal(SessionLock::Locked),
+                Some(Reply::Refused {
+                    reason: LOCKED_REFUSAL.to_owned(),
+                })
+            );
+        }
+
+        #[test]
+        fn a_set_goes_ahead_once_the_session_is_unlocked() {
+            assert_eq!(locked_refusal(SessionLock::Unlocked), None);
+        }
 
         /// C9: a profile stored while the serial-bearing Dell was connected
         /// makes the serial-less one bind to its connector even when it is

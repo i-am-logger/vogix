@@ -29,6 +29,10 @@ Singleton {
     readonly property bool secure: sessionLock.secure
     property bool _locked: false
 
+    // The display daemon refuses a change while locked; it reads the lock itself
+    // when it starts, so a restarted daemon needs no resend (D1b).
+    onLockedChanged: Quickshell.execDetached(["vogix", "display", root.locked ? "locked" : "unlocked"])
+
     // Auth state shared by every per-screen surface.
     property string authMessage: ""
     property bool authError: false

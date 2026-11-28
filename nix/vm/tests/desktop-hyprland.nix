@@ -1000,6 +1000,19 @@ pkgs.testers.nixosTest {
             return lambda o: abs(json.loads(o)[0]["scale"] - scale) < 0.01
 
         d.poll("vogix display list", lambda o: name in o, 10, f"display list names {name}")
+        # D1b: the lock surface tells the daemon once per change, and a daemon
+        # restarted while locked reads the lock itself, so a set waits for unlock.
+        d.lock()
+        d.poll("grep -c 'session locked' ~/display-serve.log", lambda o: o == "1", 10,
+               "the lock surface sends locked once")
+        d.run("pkill -f 'vogix display [s]erve'; while pgrep -f 'vogix display [s]erve' > /dev/null; do sleep 0.1; done")
+        d.run("setsid -f vogix display serve > ~/display-serve.log 2>&1 < /dev/null")
+        d.poll("vogix display list", lambda o: name in o, 20, "the restarted daemon answers")
+        status, out = d.m.execute(d.user(f"vogix display set {name} --scale {target:g} 2>&1"))
+        assert status != 0 and "locked" in out, f"a daemon restarted while locked applied a set: {status} {out}"
+        d.unlock()
+        d.poll("grep -c 'session unlocked' ~/display-serve.log", lambda o: o == "1", 10,
+               "the lock surface sends unlocked once")
         d.run(f"vogix display set {name} --scale {target:g}")
         d.poll("hyprctl -j monitors", scale_is(target), 5, f"display set gives {name} scale {target:g}")
         d.poll("hyprctl -j monitors", scale_is(nix_scale), 20, "an unconfirmed change reverts within the window")

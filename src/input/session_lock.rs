@@ -52,7 +52,6 @@ impl SessionLock {
     }
 
     /// Asks the compositor; with no compositor there is nothing to write to, so locked.
-    #[cfg(test)]
     pub(crate) fn ask(compositor: Option<&Hypr>) -> Self {
         compositor.map_or(Self::Locked, |hypr| {
             Self::from_reply(hypr.query(LOCKED_QUERY))
