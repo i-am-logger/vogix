@@ -101,8 +101,12 @@ let
   # Apps that will be themed
   themedApps = builtins.filter (isAppEnabled config cfg) availableApps;
 
-  # The GTK4 theme stylesheet gtk-4.0/gtk.css imports before vogix.css (AP2)
-  gtk4Theme = config.gtk.gtk4.theme;
+  # The theme stylesheet each GTK version's gtk.css imports before vogix.css
+  # when vogix writes it (AP2, AP2b)
+  gtkThemes = {
+    "gtk-3.0" = config.gtk.theme;
+    "gtk-4.0" = config.gtk.gtk4.theme;
+  };
 
   # Shell test that empties _vogix_palette (so the OSC push is skipped) in a
   # terminal whose palette a themed app writes: by TERM_PROGRAM, or
@@ -730,16 +734,18 @@ in
     # sub-module both on (gtk3.nix/gtk4.nix `mkIf (cfg.enable && cfgN.enable)`);
     # then it owns gtk.css and imports vogix.css. In every other case vogix
     # writes gtk.css as only that import, so the file always has exactly one
-    # owner (checks.gtk-css-owner). For gtk-4.0 it imports gtk.gtk4.theme's
-    # stylesheet first, as Home Manager does: a plain GTK4 app takes vogix's
-    # colours only through adw-gtk3's libadwaita.css (AP2).
+    # owner (checks.gtk-css-owner). It imports that version's theme
+    # stylesheet first (gtk.theme for GTK3, gtk.gtk4.theme for GTK4), as Home
+    # Manager does for GTK4: a plain GTK3 or GTK4 app takes vogix's colours
+    # only through adw-gtk3's stylesheet (AP2, AP2b).
     {
       xdg.configFile = lib.mkMerge (lib.mapAttrsToList
         (dir: homeManagerWritesIt: mkIf (lib.elem dir themedApps && !homeManagerWritesIt) {
           "${dir}/gtk.css".text =
-            lib.optionalString (dir == "gtk-4.0" && gtk4Theme != null && gtk4Theme.package != null)
+            let theme = gtkThemes.${dir}; in
+            lib.optionalString (theme != null && theme.package != null)
               (
-                ''@import url("file://${gtk4Theme.package}/share/themes/${gtk4Theme.name}/gtk-4.0/gtk.css");'' + "\n"
+                ''@import url("file://${theme.package}/share/themes/${theme.name}/${dir}/gtk.css");'' + "\n"
               )
             + ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
         })
