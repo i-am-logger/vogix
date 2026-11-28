@@ -88,8 +88,7 @@ fn holds_exactly(dest: &Path, contents: &[u8], mode: u32) -> bool {
     let Ok(meta) = file.metadata() else {
         return false;
     };
-    // SAFETY: geteuid has no preconditions and cannot fail.
-    let euid = unsafe { libc::geteuid() };
+    let euid = rustix::process::geteuid().as_raw();
     if !meta.is_file()
         || meta.uid() != euid
         || meta.permissions().mode() & 0o7777 != mode

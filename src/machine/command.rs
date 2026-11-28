@@ -211,18 +211,13 @@ mod tests {
     /// Block until `pid` has exited, leaving it for `try_wait` to reap
     /// (waitid with WNOWAIT) — the event the owner's SIGCHLD stands for.
     fn wait_exited(pid: u32) {
-        // SAFETY: an all-zero siginfo_t is a valid out-parameter.
-        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        // SAFETY: `info` is valid for writes; P_PID with our own child's pid.
-        let rc = unsafe {
-            libc::waitid(
-                libc::P_PID,
-                pid as libc::id_t,
-                &mut info,
-                libc::WEXITED | libc::WNOWAIT,
-            )
-        };
-        assert_eq!(rc, 0, "waitid: {}", io::Error::last_os_error());
+        let pid = rustix::process::Pid::from_raw(i32::try_from(pid).expect("a pid fits i32"))
+            .expect("a child pid is positive");
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .expect("waitid");
     }
 
     fn started(requested: &Requested) -> u32 {
@@ -279,8 +274,14 @@ mod tests {
         let fifo = dir.path().join("gate");
         let log = dir.path().join("runs");
         let fifo_c = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
-        // SAFETY: a valid NUL-terminated path.
-        assert_eq!(unsafe { libc::mkfifo(fifo_c.as_ptr(), 0o600) }, 0);
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            fifo_c.as_c_str(),
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("mkfifo");
 
         // Each run waits at the FIFO gate, then appends its colour argument.
         let mut runner = SingleFlight::new(

@@ -352,8 +352,14 @@ mod tests {
     fn a_fifo_is_refused_without_blocking() {
         let dir = tempfile::tempdir().unwrap();
         let fifo = CString::new(dir.path().join(PALETTE_FILE).as_os_str().as_bytes()).unwrap();
-        // SAFETY: a valid NUL-terminated path.
-        assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o644) }, 0);
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            fifo.as_c_str(),
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o644),
+            0,
+        )
+        .expect("mkfifo");
         assert!(matches!(
             MachinePalette::load_from_zone(dir.path()),
             Err(PaletteError::NotRegularFile { .. })
@@ -390,8 +396,7 @@ mod tests {
         // this test creates there has a different owner than its directory.
         let shm = Path::new("/dev/shm");
         let zone_uid = std::fs::metadata(shm).unwrap().uid();
-        // SAFETY: geteuid has no preconditions.
-        let euid = unsafe { libc::geteuid() };
+        let euid = rustix::process::geteuid().as_raw();
         assert_ne!(
             zone_uid, euid,
             "the test needs a directory owned by another uid"

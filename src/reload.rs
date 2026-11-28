@@ -212,10 +212,10 @@ impl ReloadDispatcher {
                     && let Ok(pid) = pid_str.parse::<i32>()
                 {
                     matched += 1;
-                    // SAFETY: kill(2) with a pid read from /proc and a valid
-                    // signal number; it has no memory-safety preconditions.
-                    let ret = unsafe { libc::kill(pid, sig) };
-                    if ret == 0 {
+                    let sent = nix::sys::signal::Signal::try_from(sig).and_then(|signal| {
+                        nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid), signal)
+                    });
+                    if sent.is_ok() {
                         signalled += 1;
                     } else {
                         warn!(

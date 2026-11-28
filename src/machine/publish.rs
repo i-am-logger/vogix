@@ -87,8 +87,7 @@ pub fn publish(config_path: &Path, applied: &Applied<'_>) -> Result<Published, P
             source,
         })?
         .uid();
-    // SAFETY: geteuid has no preconditions and cannot fail.
-    let euid = unsafe { libc::geteuid() };
+    let euid = rustix::process::geteuid().as_raw();
     if zone_uid != euid {
         return Ok(Published::NotOwner {
             owner: config.owner,
@@ -334,8 +333,7 @@ mod tests {
         // namespace, owned by an unmapped uid): a drop zone this user does
         // not own.
         let shm = Path::new("/dev/shm");
-        // SAFETY: geteuid has no preconditions.
-        let euid = unsafe { libc::geteuid() };
+        let euid = rustix::process::geteuid().as_raw();
         assert_ne!(
             std::fs::metadata(shm).unwrap().uid(),
             euid,

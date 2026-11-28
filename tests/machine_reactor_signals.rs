@@ -62,13 +62,12 @@ fn main() {
         "the child started with nothing blocked"
     );
 
-    // SAFETY: kill to this process with signals it blocks.
-    assert_eq!(unsafe { libc::kill(libc::getpid(), libc::SIGTERM) }, 0);
+    // To this process, which blocks the signal for its signalfd.
+    nix::sys::signal::kill(nix::unistd::getpid(), nix::sys::signal::Signal::SIGTERM).expect("kill");
     let delivered = wait_for(&signals);
     assert!(delivered.contains(Signal::Terminate), "{delivered:?}");
 
-    // SAFETY: as above.
-    assert_eq!(unsafe { libc::kill(libc::getpid(), libc::SIGHUP) }, 0);
+    nix::sys::signal::kill(nix::unistd::getpid(), nix::sys::signal::Signal::SIGHUP).expect("kill");
     let delivered = wait_for(&signals);
     assert!(delivered.contains(Signal::Hangup), "{delivered:?}");
     assert!(signals.drain().expect("drain").is_empty());

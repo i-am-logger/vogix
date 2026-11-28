@@ -554,18 +554,13 @@ mod tests {
     /// Block until `pid` has exited, leaving it for `try_wait` to reap
     /// (waitid with WNOWAIT) — the event SIGCHLD stands for.
     fn wait_exited(pid: u32) {
-        // SAFETY: an all-zero siginfo_t is a valid out-parameter.
-        let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-        // SAFETY: `info` is valid for writes; P_PID with our own child's pid.
-        let rc = unsafe {
-            libc::waitid(
-                libc::P_PID,
-                pid as libc::id_t,
-                &mut info,
-                libc::WEXITED | libc::WNOWAIT,
-            )
-        };
-        assert_eq!(rc, 0, "waitid: {}", std::io::Error::last_os_error());
+        let pid = rustix::process::Pid::from_raw(i32::try_from(pid).expect("a pid fits i32"))
+            .expect("a child pid is positive");
+        rustix::process::waitid(
+            rustix::process::WaitId::Pid(pid),
+            rustix::process::WaitIdOptions::EXITED | rustix::process::WaitIdOptions::NOWAIT,
+        )
+        .expect("waitid");
     }
 
     /// A config with one command device that appends its colour to `log`
