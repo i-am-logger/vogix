@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, appLib, ... }:
 
 # fcitx5 classicui theme: the input method's candidate window and menu
 #
@@ -16,16 +16,9 @@
 # the palette, and no images: without them fcitx5 draws no page arrows
 # (paging by key still works) and no menu check marks.
 let
-  inherit (import ../lib/color.nix { inherit lib; }) contrast;
-
   # The first of `candidates` that reads at 4.5:1 on `bg`, else the one
-  # that reads best
-  readableOn = bg: candidates:
-    let
-      readable = builtins.filter (c: contrast c bg >= 4.5) candidates;
-      best = builtins.foldl' (a: c: if contrast c bg > contrast a bg then c else a) (builtins.head candidates) candidates;
-    in
-    if readable != [ ] then builtins.head readable else best;
+  # that reads best (shared: applications/lib.nix)
+  inherit (appLib) readableOn;
 
   # `selectedText`: the theme's own text-on-selection colour, where it has one
   themeConf = { surface, border, text, bright, selection, accent, selectedText ? null }:

@@ -31,4 +31,17 @@
   # Example:
   #   stripHash "#FF5733" => "FF5733"
   stripHash = color: lib.removePrefix "#" color;
+
+  # The first of `candidates` that reads at 4.5:1 (WCAG 1.4.3) on `bg`,
+  # else the one that reads best. All colours "#rrggbb".
+  #
+  # Example:
+  #   readableOn colors.active [ colors.background colors.foreground-bright ]
+  readableOn = bg: candidates:
+    let
+      inherit (import ../lib/color.nix { inherit lib; }) contrast;
+      readable = builtins.filter (c: contrast c bg >= 4.5) candidates;
+      best = builtins.foldl' (a: c: if contrast c bg > contrast a bg then c else a) (builtins.head candidates) candidates;
+    in
+    if readable != [ ] then builtins.head readable else best;
 }

@@ -667,6 +667,52 @@ in
       '';
     }
 
+    # GTK and Qt system-wide (#148). Home Manager owns gtk.css and
+    # qt5ct.conf/qt6ct.conf; vogix owns only the files they import, so each
+    # file has one owner. All mkDefault (mkBefore for the css import, so a
+    # user's own extraCss still has the last word).
+    # Home Manager's gtk module stays the user's choice (it writes dconf,
+    # which needs programs.dconf on the host): with it on, it owns gtk.css
+    # and imports vogix.css; with it off, gtk.css is only that import.
+    (mkIf (!config.gtk.enable) {
+      xdg.configFile = lib.listToAttrs (map
+        (dir: lib.nameValuePair "${dir}/gtk.css" {
+          text = ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
+        })
+        (builtins.filter (lib.flip lib.elem themedApps) [ "gtk-3.0" "gtk-4.0" ]));
+    })
+    (mkIf (lib.elem "gtk-3.0" themedApps || lib.elem "gtk-4.0" themedApps) {
+      gtk = {
+        # adw-gtk3's GTK3 stylesheet reads libadwaita's named colours
+        theme = lib.mkDefault {
+          name = "adw-gtk3";
+          package = pkgs.adw-gtk3;
+        };
+        gtk3.extraCss = mkIf (lib.elem "gtk-3.0" themedApps) (lib.mkBefore ''
+          @import url("file://${config.xdg.configHome}/gtk-3.0/vogix.css");
+        '');
+        gtk4.extraCss = mkIf (lib.elem "gtk-4.0" themedApps) (lib.mkBefore ''
+          @import url("file://${config.xdg.configHome}/gtk-4.0/vogix.css");
+        '');
+      };
+    })
+    (mkIf (lib.elem "qt6ct" themedApps || lib.elem "qt5ct" themedApps) {
+      qt = {
+        enable = lib.mkDefault true;
+        # One QT_QPA_PLATFORMTHEME (qt5ct) for both: the qt6ct plugin also
+        # answers to the qt5ct key; Home Manager installs both tools
+        platformTheme.name = lib.mkDefault "qtct";
+      }
+      // lib.genAttrs' (builtins.filter (lib.flip lib.elem themedApps) [ "qt5ct" "qt6ct" ]) (tool:
+        lib.nameValuePair "${tool}Settings" {
+          Appearance = {
+            custom_palette = lib.mkDefault true;
+            color_scheme_path = lib.mkDefault "${config.xdg.configHome}/${tool}/vogix-colors.conf";
+            style = lib.mkDefault "Fusion";
+          };
+        });
+    })
+
     # Apply ANSI 16 colors to terminal via OSC 4 sequences on every interactive shell
     # Reads palette from current-theme/console/palette and sets colors 0-15.
     # Not in a terminal whose palette vogix writes into its config: colours

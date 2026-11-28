@@ -25,6 +25,24 @@ testLib.mkTest "theme-switching" ''
   app_sections = re.findall(r'\[apps\.([^\]]+)\]', manifest_content)
   app_sections = [app.strip('"') for app in app_sections]
 
+  # GTK and Qt system-wide (#148): named, so a module that drops out of
+  # discovery fails here instead of silently leaving the loop below
+  for toolkit_app in ["gtk-3.0", "gtk-4.0", "qt6ct", "qt5ct"]:
+      assert toolkit_app in app_sections, f"{toolkit_app} is not a themed app: {app_sections}"
+  # One owner per file: Home Manager's gtk.css imports vogix.css, and
+  # vogix.css is the current theme's
+  for gtk_dir in ["gtk-3.0", "gtk-4.0"]:
+      gtk_css = machine.succeed(f"su - vogix -c 'cat ~/.config/{gtk_dir}/gtk.css'")
+      assert f"/.config/{gtk_dir}/vogix.css" in gtk_css, f"{gtk_dir}/gtk.css does not import vogix.css: {gtk_css}"
+      vogix_css = machine.succeed(f"su - vogix -c 'readlink ~/.config/{gtk_dir}/vogix.css'")
+      assert "current-theme" in vogix_css, f"{gtk_dir}/vogix.css is not the current theme's: {vogix_css}"
+  for qt_tool in ["qt5ct", "qt6ct"]:
+      qt_conf = machine.succeed(f"su - vogix -c 'cat ~/.config/{qt_tool}/{qt_tool}.conf'")
+      assert f"/.config/{qt_tool}/vogix-colors.conf" in qt_conf, f"{qt_tool}.conf does not point at the vogix colours: {qt_conf}"
+  # the night block comes first, so a polarity flip is a media change, not a rewrite
+  gtk4_css = machine.succeed("su - vogix -c 'cat ~/.config/gtk-4.0/vogix.css'")
+  assert "@media (prefers-color-scheme: dark)" in gtk4_css and "@media (prefers-color-scheme: light)" in gtk4_css
+
   # yoga uses night/day for dark/light polarities
   yoga_dark_colors = yoga_colors['night']
 
@@ -138,6 +156,9 @@ testLib.mkTest "theme-switching" ''
 
       config_path = app_section_match.group(1)
       config_after = machine.succeed(f"su - vogix -c 'cat {config_path} 2>/dev/null || echo NOTFOUND'")
+      # Qt colour schemes write #AARRGGBB (opaque: #ff…); read them as #rrggbb
+      if app_name in ("qt5ct", "qt6ct"):
+          config_after = config_after.lower().replace("#ff", "#")
 
       assert "NOTFOUND" not in config_after, f"{app_name} config not found after switch!"
 
@@ -156,8 +177,10 @@ testLib.mkTest "theme-switching" ''
       # baud's files carry both polarities (the theme's night and day), so a
       # variant switch leaves them as they are: baud shows the other half
       # when the desktop's light/dark flips (the colorScheme hook)
-      if app_name == "baud":
-          assert app_configs_before[app_name] == config_after, "baud: theme files changed on a variant switch"
+      # gtk-4.0's vogix.css carries both polarities too (GTK follows the
+      # desktop's color-scheme itself)
+      if app_name in ("baud", "gtk-4.0"):
+          assert app_configs_before[app_name] == config_after, f"{app_name}: theme files changed on a variant switch"
           print(f"  ✓ {app_name}: both halves unchanged by a variant switch")
           continue
 

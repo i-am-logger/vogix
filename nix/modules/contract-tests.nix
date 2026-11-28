@@ -12,7 +12,9 @@
 #   of every scheme);
 # - every scheme branch yields valid JSON carrying all 16 praxis semantic
 #   keys and all 16 palette slots;
-# - the per-scheme semantic tables map the slots lib/vogix16.nix documents.
+# - the per-scheme semantic tables map the slots lib/vogix16.nix documents;
+# - the GTK and Qt generators (gtk-3.0, gtk-4.0, qt6ct, qt5ct) put each role
+#   where the toolkit reads it, gtk-4.0 carrying both polarities (#148).
 #
 # Run with: nix eval --impure -f nix/modules/contract-tests.nix --apply 'f: f {}'
 { pkgs ? import <nixpkgs> { }
@@ -87,6 +89,70 @@ let
     (assertEq "${name}: polarity carried" "dark" doc.polarity)
   ];
 
+
+  # ── Application generators: GTK and Qt (#148) ──
+  # Each check reads the generator's OUTPUT, so a missing module yields ""
+  # and the check fails on its own assertion, not on an import error.
+  apps = (import ./lib/applications.nix { inherit lib; }).appGenerators;
+  color = import ./lib/color.nix { inherit lib; };
+  # A second, distinct ramp for the light polarity: #a0a0a0..#afafaf.
+  lightAt = i:
+    let b = lib.toLower (lib.toHexString (160 + i));
+    in "#${b}${b}${b}";
+  lightBase = lib.listToAttrs (lib.imap0 (i: s: lib.nameValuePair s (lightAt i)) v16.baseSlots);
+  darkColors = v16.semanticColors rawBase;
+  lightColors = v16.semanticColors lightBase;
+  render = app: args:
+    if apps ? ${app} then apps.${app}.schemes.vogix16 args else "";
+  gtk4Css = render "gtk-4.0" {
+    colors = darkColors;
+    meta = mkMeta "vogix16";
+    palettes = { dark = darkColors; light = lightColors; };
+  };
+  gtk4Blocks = lib.splitString "@media (prefers-color-scheme: light)" gtk4Css;
+  gtk4Dark = builtins.head gtk4Blocks;
+  gtk4Light = lib.last gtk4Blocks;
+  gtk3Css = render "gtk-3.0" darkColors;
+  qtColors = render "qt6ct" darkColors;
+  qtRole = line: i:
+    let
+      row = lib.findFirst (l: lib.hasPrefix "${line}=" l) "" (lib.splitString "\n" qtColors);
+      values = lib.splitString ", " (lib.removePrefix "${line}=" row);
+    in
+    if builtins.length values > i then builtins.elemAt values i else "";
+  # The colour a `@define-color <name> <value>;` line gives in `css`.
+  definedIn = css: name:
+    let
+      row = lib.findFirst (l: lib.hasPrefix "@define-color ${name} " (lib.trim l)) "" (lib.splitString "\n" css);
+    in
+    lib.removeSuffix ";" (lib.removePrefix "@define-color ${name} " (lib.trim row));
+  accentFg = definedIn gtk3Css "accent_fg_color";
+
+  toolkitTests = [
+    (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
+      && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
+    (assertEq "gtk-4.0: night background is window_bg_color in the dark block"
+      (hexAt 0)
+      (definedIn gtk4Dark "window_bg_color"))
+    (assertEq "gtk-4.0: day background is window_bg_color in the light block"
+      (lightAt 0)
+      (definedIn gtk4Light "window_bg_color"))
+    (check "gtk-4.0: libadwaita's CSS variable carries the same background"
+      (lib.hasInfix "--window-bg-color: ${lightAt 0};" gtk4Light))
+    (assertEq "gtk-3.0: window_bg_color is background" (hexAt 0) (definedIn gtk3Css "window_bg_color"))
+    (assertEq "gtk-3.0: accent_bg_color is active" (hexAt 12) (definedIn gtk3Css "accent_bg_color"))
+    (check "gtk-3.0: text on the accent is the readable candidate"
+      (accentFg != "" && color.contrast accentFg (hexAt 12)
+        >= color.contrast (hexAt 0) (hexAt 12)
+        && color.contrast accentFg (hexAt 12) >= color.contrast (hexAt 7) (hexAt 12)))
+    (assertEq "qt6ct: Window role (10) is background" "#ff101010" (qtRole "active_colors" 10))
+    (assertEq "qt6ct: Highlight role (12) is active" "#ff1c1c1c" (qtRole "active_colors" 12))
+    (check "qt6ct: 21 roles per line" (qtRole "disabled_colors" 20 != "" && qtRole "inactive_colors" 21 == ""))
+    (check "qt5ct: the same colour scheme as qt6ct" (render "qt5ct" darkColors == qtColors))
+    (check "gtk-3.0, gtk-4.0: vogix never owns gtk.css (Home Manager does; it imports vogix.css)"
+      ((apps."gtk-3.0".configFile or "") == "vogix.css" && (apps."gtk-4.0".configFile or "") == "vogix.css"))
+  ];
+
   tests =
     [
       # The cross-layer byte pin.
@@ -116,7 +182,8 @@ let
         parsed.ansi16.semantic.foreground_heading)
       (assertEq "ansi16: palette base04 falls back to bright black" (hexAt 8)
         parsed.ansi16.palette.base04)
-    ];
+    ]
+    ++ toolkitTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);
