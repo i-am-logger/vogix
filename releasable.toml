@@ -51,6 +51,7 @@ port = 7844
 paths = [
   "Cargo.lock",
   "Cargo.toml",
+  "deny.toml",
   "devenv.lock",
   "devenv.nix",
   "devenv.yaml",
@@ -78,6 +79,13 @@ command = "treefmt --fail-on-change"
 name = "clippy"
 on = "workspace"
 command = "cargo clippy -p vogix --quiet -- -D warnings"
+
+# vogix's own licence list and dependency sources (deny.toml; decision 0205
+# item 6): a licence or git source outside it is refused.
+[[watch.check]]
+name = "licences"
+on = "workspace"
+command = "cargo deny --offline --workspace check licenses sources"
 
 [[watch.check]]
 name = "check"

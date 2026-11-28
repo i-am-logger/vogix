@@ -26,6 +26,8 @@ in
     # releasable.toml's flake-check runs in the shell entered clean, which
     # finds only what the shell declares.
     pkgs.nix
+    # releasable.toml's "licences" check (deny.toml, LIC1).
+    pkgs.cargo-deny
   ];
 
   # Development scripts

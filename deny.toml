@@ -1,0 +1,41 @@
+# vogix's own licence list, enforced by cargo-deny (decision 0205 item 6: each
+# repo keeps its own). Run by cops' "licences" check (releasable.toml).
+# Research: ~/Code/logger/research/LIC1.md. List and riders: architect-myoslabs
+# 2026-11-28.
+
+[licenses]
+# Only the licences vogix's dependency graph uses today: a new one is asked
+# about, not pre-allowed (unused-allowed-license).
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+unused-allowed-license = "deny"
+confidence-threshold = 0.8
+exceptions = [
+    # Weak, file-level copyleft, through dirs; pinned so a bump is asked again.
+    { allow = ["MPL-2.0"], crate = "option-ext@0.2.0" },
+    # The owner's own licence: vogix's crates and pr4xis, by name. [sources]
+    # holds pr4xis to the owner's repository, since a name alone matches any
+    # source.
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "vogix" },
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "vogix-pinentry" },
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis" },
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis-derive" },
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis-domains" },
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis-runtime" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = ["https://github.com/i-am-logger/pr4xis"]
