@@ -276,14 +276,16 @@ in
           ProtectHome = true;
           PrivateNetwork = true;
           NoNewPrivileges = true;
-          CapabilityBoundingSet = "CAP_SYS_TTY_CONFIG";
+          # No capability: the VT palette is written through files and ttys the
+          # owner may write, not the PIO_CMAP ioctl (VU1).
+          CapabilityBoundingSet = "";
           # A logged-in user owns their tty (crw--w---- user:tty); the tty group may
           # write it, so the owner can send ESC ] R there without CAP_DAC_OVERRIDE.
           SupplementaryGroups = [ "tty" ];
           DevicePolicy = "closed";
-          DeviceAllow = [
-            # The owner writes ESC ] R to each allocated /dev/ttyN (VU1, C3).
-            "char-tty w"
+          # The owner writes ESC ] R to each allocated console, /dev/tty1-63
+          # (VU1, C3): exactly those nodes, so no serial tty and no pts.
+          DeviceAllow = lib.genList (n: "/dev/tty${toString (n + 1)} w") 63 ++ [
             "char-hidraw rw"
             "char-usb_device rw"
           ];

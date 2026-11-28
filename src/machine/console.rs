@@ -180,15 +180,28 @@ fn repaint(paths: &ConsolePaths) -> Result<(), ConsoleError> {
             continue;
         };
         let device = paths.devices.join(format!("tty{number}"));
-        OpenOptions::new()
+        // Non-blocking: a stopped console (Scroll Lock, ^S) takes no output,
+        // and a blocking write would hang the owner until it is started again.
+        let reset = OpenOptions::new()
             .write(true)
-            .custom_flags(libc::O_NOCTTY)
+            .custom_flags(libc::O_NOCTTY | libc::O_NONBLOCK)
             .open(&device)
-            .and_then(|mut tty| tty.write_all(RESET_PALETTE))
-            .map_err(|source| ConsoleError::Repaint {
-                path: device.clone(),
-                source,
-            })?;
+            .and_then(|mut tty| tty.write_all(RESET_PALETTE));
+        match reset {
+            Ok(()) => {}
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
+                log::warn!(
+                    "{} is stopped; it keeps its colours until its next reset",
+                    device.display()
+                );
+            }
+            Err(source) => {
+                return Err(ConsoleError::Repaint {
+                    path: device.clone(),
+                    source,
+                });
+            }
+        }
     }
     Ok(())
 }
@@ -267,5 +280,53 @@ mod tests {
         let err = reconcile(&paths, &ColourMap::from_colours(&palette())).unwrap_err();
         assert!(matches!(err, ConsoleError::Read { .. }));
         assert!(err.to_string().contains("default_red"), "{err}");
+    }
+
+    /// A stopped console (Scroll Lock, ^S) takes no output. Its stand-in is a
+    /// FIFO filled to capacity with its reader held open: a blocking write
+    /// would wait forever, and the root unit with it. The reconcile must
+    /// return, skip that console, and still reset the others.
+    #[test]
+    fn a_stopped_console_is_skipped_and_the_others_reset() {
+        use std::io::Write as _;
+        const NONBLOCKING: i32 = libc::O_NONBLOCK;
+        const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+        let root = tree(&ColourMap([0; 48]));
+        let paths = ConsolePaths::under(root.path());
+        let stopped = paths.devices.join("tty1");
+        fs::remove_file(&stopped).unwrap();
+        rustix::fs::mknodat(
+            rustix::fs::CWD,
+            &stopped,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .unwrap();
+        let _reader = OpenOptions::new()
+            .read(true)
+            .custom_flags(NONBLOCKING)
+            .open(&stopped)
+            .unwrap();
+        let mut filler = OpenOptions::new()
+            .write(true)
+            .custom_flags(NONBLOCKING)
+            .open(&stopped)
+            .unwrap();
+        let chunk = [0u8; 4096];
+        while filler.write(&chunk).is_ok() {}
+        drop(filler);
+
+        let wanted = ColourMap::from_colours(&palette());
+        let (done, outcome) = std::sync::mpsc::channel();
+        let worker_paths = paths.clone();
+        std::thread::spawn(move || {
+            let _ = done.send(reconcile(&worker_paths, &wanted).map_err(|e| e.to_string()));
+        });
+        let result = outcome
+            .recv_timeout(WAIT)
+            .expect("the reconcile returns though tty1 is stopped");
+        assert_eq!(result, Ok(Reconciled::Written));
+        assert_eq!(fs::read(paths.devices.join("tty3")).unwrap(), RESET_PALETTE);
     }
 }
