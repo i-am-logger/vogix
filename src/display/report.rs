@@ -275,18 +275,9 @@ mod tests {
     /// Two monitors as Hyprland 0.57.2 writes them, trimmed to the fields vogix
     /// reads plus one it doesn't (`id`). The second is disabled and its
     /// description holds an escaped quote.
-    const REPLY: &str = r#"[
-      { "id": 0, "name": "DP-1", "description": "Dell Inc. DELL U2720Q 5KC0R83",
-        "make": "Dell Inc.", "model": "DELL U2720Q", "serial": "5KC0R83",
-        "width": 3840, "height": 2160, "physicalWidth": 600, "physicalHeight": 340,
-        "refreshRate": 59.99700, "x": 0, "y": 0, "scale": 1.50, "transform": 1,
-        "disabled": false, "availableModes": ["3840x2160@60.00Hz", "2560x1440@59.95Hz"] },
-      { "id": 1, "name": "HDMI-A-1", "description": "Acme \"Pro\" 27",
-        "make": "Acme", "model": "\"Pro\" 27", "serial": "",
-        "width": 1920, "height": 1080, "physicalWidth": 0, "physicalHeight": 0,
-        "refreshRate": 60.00000, "x": 3840, "y": 0, "scale": 1.00, "transform": 0,
-        "disabled": true, "availableModes": [] }
-    ]"#;
+    /// One file, shared with `vogix display export-nix --monitors-file`'s flake
+    /// output (vogix-export-nix-fixture), so flake evaluates the real output.
+    const REPLY: &str = include_str!("fixtures/monitors-all.json");
     const DELL: &str = "Dell Inc. DELL U2720Q 5KC0R83";
     const DELL_CONNECTOR: &str = "DP-1";
     const ULTRA_HD: PixelSize = PixelSize::new(PixelWidth::new(3840), PixelHeight::new(2160));

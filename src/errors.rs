@@ -17,6 +17,22 @@ pub enum VogixError {
     #[error("config file not found: {}", .0.display())]
     ConfigNotFound(PathBuf),
 
+    /// A `vogix display export-nix --monitors-file` that can't be read
+    #[error("cannot read {}: {source}", path.display())]
+    MonitorsFileRead {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
+    /// A `--monitors-file` that isn't a `hyprctl -j monitors all` reply
+    #[error("{}: not a `hyprctl -j monitors all` reply (line {line}, column {column})", path.display())]
+    MonitorsFile {
+        path: PathBuf,
+        line: usize,
+        column: usize,
+    },
+
     /// Configuration is invalid or missing required fields
     #[error("config error: {0}")]
     Config(String),

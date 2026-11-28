@@ -511,10 +511,15 @@ vogix modes confusion -t 500
 Changes are layered over the Nix layout and stored in `~/.local/state/vogix/display.toml`, per set of
 connected monitors. A mode, scale or power change reverts in 15 s unless confirmed.
 
+`export-nix` prints mynixos's `my.hardware.display` option schema on purpose: a one-way format coupling,
+so a layout set at runtime can be pasted into a host. vogix itself never depends on mynixos; the flake
+repo checks that the output evaluates against mynixos's options.
+
 ```bash
 vogix display serve                          # run the display daemon (holds the 15 s revert)
 vogix display list                           # each monitor's mode, scale and recommended scale
 vogix display export-nix                     # the current layout as my.hardware.display, to paste into a host
+vogix display export-nix --monitors-file monitors.json   # what a saved `hyprctl -j monitors all` reply shows
 vogix display set DP-1 --scale 1.5           # change a monitor (connector or full description)
 vogix display set DP-1 --mode 2560x1440@59.95 --position 0x0
 vogix display set HDMI-A-1 --disable         # turn a monitor off; the last one can't be

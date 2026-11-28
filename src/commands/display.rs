@@ -111,6 +111,41 @@ pub fn decode_request(bytes: &[u8], peer: UserId, own: UserId) -> Result<Request
 mod tests {
     use super::*;
 
+    /// The two-monitor reply the report tests use, and the flake output reads.
+    const MONITORS_FILE: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/display/fixtures/monitors-all.json"
+    );
+
+    #[test]
+    fn export_nix_reads_a_saved_monitors_reply() {
+        let nix =
+            export_nix_from_file(std::path::Path::new(MONITORS_FILE)).expect("the fixture exports");
+        assert!(
+            nix.starts_with("{\n  my.hardware.display.monitors.generic = {\n"),
+            "{nix}"
+        );
+        assert!(
+            nix.contains("dp-1 = { make = \"Dell Inc.\"; model = \"DELL U2720Q\""),
+            "{nix}"
+        );
+        assert!(
+            nix.contains("hdmi-a-1 = { position = { x = 3840; y = 0; }; scale = 1;"),
+            "{nix}"
+        );
+    }
+
+    #[test]
+    fn a_broken_monitors_file_names_its_path_and_position() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let path = dir.path().join("monitors.json");
+        std::fs::write(&path, "[\n  { \"id\": 0,\n").expect("written");
+        let error = export_nix_from_file(&path).expect_err("not a whole reply");
+        let shown = error.to_string();
+        assert!(shown.contains(&path.display().to_string()), "{shown}");
+        assert!(shown.contains("line 3"), "{shown}");
+    }
+
     const OWN: UserId = UserId::new(1000);
     const OTHER: UserId = UserId::new(1001);
     const CONFIRM: &[u8] = br#"{"request":"confirm"}"#;
@@ -156,13 +191,42 @@ mod tests {
 
 pub use server::{request as request_reply, serve};
 
+/// `vogix display export-nix --monitors-file`: the layout a saved
+/// `hyprctl -j monitors all` reply shows, as my.hardware.display. It never asks
+/// the daemon or Hyprland and applies no display.toml override.
+fn export_nix_from_file(path: &std::path::Path) -> crate::errors::Result<String> {
+    use crate::errors::VogixError;
+    let reply = std::fs::read_to_string(path).map_err(|source| VogixError::MonitorsFileRead {
+        path: path.to_owned(),
+        source,
+    })?;
+    let monitors: Vec<crate::display::report::ReportedMonitor<'_>> =
+        serde_json::from_str(&reply).map_err(|parse| VogixError::MonitorsFile {
+            path: path.to_owned(),
+            line: parse.line(),
+            column: parse.column(),
+        })?;
+    let mut nix = String::new();
+    crate::display::report::write_nix(&monitors, &mut nix)
+        .map_err(|_| VogixError::Config("could not render the layout".to_owned()))?;
+    Ok(nix)
+}
+
 /// `vogix display …`: `serve` runs the daemon; the rest ask it.
 pub fn handle_display(command: &crate::cli::DisplayCommands) -> crate::errors::Result<()> {
     use crate::cli::DisplayCommands;
     let request = match command {
         DisplayCommands::Serve => return serve(),
         DisplayCommands::List => Request::List,
-        DisplayCommands::ExportNix => Request::ExportNix,
+        DisplayCommands::ExportNix {
+            monitors_file: None,
+        } => Request::ExportNix,
+        DisplayCommands::ExportNix {
+            monitors_file: Some(path),
+        } => {
+            print!("{}", export_nix_from_file(path)?);
+            return Ok(());
+        }
         DisplayCommands::Set {
             monitor,
             mode,

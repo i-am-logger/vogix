@@ -1332,7 +1332,12 @@ pub enum DisplayCommands {
     /// Show each monitor's mode, scale and recommended scale
     List,
     /// Print the current layout as my.hardware.display, to paste into a host
-    ExportNix,
+    ExportNix {
+        /// Export what a saved `hyprctl -j monitors all` reply shows, without asking
+        /// the daemon or Hyprland; no display.toml override is applied
+        #[arg(long, value_name = "PATH")]
+        monitors_file: Option<std::path::PathBuf>,
+    },
     /// Change a monitor; mode, scale and power changes revert in 15 s unless confirmed
     Set {
         /// Connector (DP-1) or full description

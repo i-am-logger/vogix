@@ -160,6 +160,12 @@
           inherit vogix vogix-desktop-qml vogix-lock vogix-launcher vogix-sddm-theme;
           # The OpenRGB server vogix.openrgb runs (nix/packages/openrgb.nix).
           openrgb = self.lib.openrgbPatched pkgs;
+          # `vogix display export-nix`'s real output for the two-monitor fixture the
+          # report tests use: the flake repo evaluates it against mynixos's
+          # my.hardware.display options (D1X), from its pinned vogix input.
+          vogix-export-nix-fixture = pkgs.runCommand "vogix-export-nix-fixture.nix" { } ''
+            ${vogix}/bin/vogix display export-nix --monitors-file ${./src/display/fixtures/monitors-all.json} > $out
+          '';
           default = vogix;
         }
       );
