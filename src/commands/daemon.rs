@@ -354,11 +354,6 @@ fn mode_border_slot_from(schema: Option<&crate::input::schema::Schema>, mode: &s
         .unwrap_or_else(|| "foreground_border".to_string())
 }
 
-/// "#aabbcc" / "aabbcc" → "rgb(aabbcc)" for Hyprland's col.* keywords.
-fn hex_to_hypr_rgb(hex: &str) -> String {
-    format!("rgb({})", hex.trim_start_matches('#'))
-}
-
 /// Set the Hyprland window border colour to match the current mode, using the
 /// CURRENT theme's semantic colours. Runs OFF the keypress path (the daemon
 /// reacts to submap-change events) so it can never delay a keybind — that
@@ -368,18 +363,25 @@ pub(crate) fn apply_mode_border(mode: &str) {
     let Ok((config, state)) = State::load_with_config() else {
         return;
     };
-    let colors = match crate::commands::shader::load_current_theme_colors(&config, &state) {
+    paint_mode_border(&config, &state, mode);
+}
+
+/// Paints the border for `mode` from `state`'s theme. A theme apply passes the
+/// state it is applying, which is saved only after its side effects: read from
+/// disk instead, the border took the theme being replaced (HB1b).
+pub(crate) fn paint_mode_border(config: &crate::config::Config, state: &State, mode: &str) {
+    let colors = match crate::commands::shader::load_current_theme_colors(config, state) {
         Ok(c) => c,
         Err(_) => return,
     };
-    let active = match colors.get(&mode_border_slot(mode)) {
-        Some(h) => hex_to_hypr_rgb(h),
-        None => return,
+    // The same rule the input engine paints by (theme::border); a theme without
+    // the roles paints nothing rather than a fallback colour.
+    let Some(border) = crate::theme::border::border_colours(&colors, &mode_border_slot(mode))
+    else {
+        return;
     };
-    let inactive = colors
-        .get("background_selection")
-        .map(|h| hex_to_hypr_rgb(h))
-        .unwrap_or_else(|| "rgb(313244)".to_string());
+    let active = crate::theme::border::hypr_rgb(border.active);
+    let inactive = crate::theme::border::hypr_rgb(border.inactive);
     // One provider-aware socket write: a keyword batch under hyprlang, a single
     // atomic `eval hl.config({…})` under the Lua engine (which has no keyword).
     if let Some(hypr) = crate::input::hypr::Hypr::discover() {
@@ -531,7 +533,7 @@ mod tests {
         }
     }
 
-    use super::{hex_to_hypr_rgb, mode_border_slot_from, normalise_submap};
+    use super::{mode_border_slot_from, normalise_submap};
 
     #[test]
     fn test_normalise_submap_empty_is_app() {
@@ -595,11 +597,5 @@ mod tests {
                 "mode {m} must not use status slot {slot}"
             );
         }
-    }
-
-    #[test]
-    fn test_hex_to_hypr_rgb() {
-        assert_eq!(hex_to_hypr_rgb("#89b4fa"), "rgb(89b4fa)");
-        assert_eq!(hex_to_hypr_rgb("89b4fa"), "rgb(89b4fa)");
     }
 }

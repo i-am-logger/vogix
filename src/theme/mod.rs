@@ -7,6 +7,7 @@
 //! - Query functions for filtering and finding themes
 //! - Theme variant path verification
 
+pub(crate) mod border;
 mod discovery;
 pub mod loader;
 pub mod palette;

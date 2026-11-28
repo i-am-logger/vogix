@@ -313,21 +313,17 @@ impl Router {
             return;
         };
         self.maybe_refresh_semantic();
-        let Some(active) = self.semantic.get(&slot) else {
+        // The same rule the daemon's theme apply paints by (theme::border).
+        let Some(border) = crate::theme::border::border_colours(&self.semantic, &slot) else {
             return;
         };
-        let inactive = self
-            .semantic
-            .get("background_selection")
-            .map(String::as_str)
-            .unwrap_or("#313244");
         fx.push(Effect::Keyword {
             key: "general:col.active_border".into(),
-            value: format!("rgb({})", active.trim_start_matches('#')),
+            value: crate::theme::border::hypr_rgb(border.active),
         });
         fx.push(Effect::Keyword {
             key: "general:col.inactive_border".into(),
-            value: format!("rgb({})", inactive.trim_start_matches('#')),
+            value: crate::theme::border::hypr_rgb(border.inactive),
         });
     }
 
@@ -1979,7 +1975,7 @@ mod tests {
         let mut r = router();
         r.set_semantic(HashMap::from([
             ("active".to_string(), "#89b4fa".to_string()),
-            ("background_selection".to_string(), "#313244".to_string()),
+            ("foreground_border".to_string(), "#313244".to_string()),
         ]));
         r.on_key(CAPS, 1, 0);
         let fx = r.on_key(CAPS, 0, 50); // tap → sticky desktop

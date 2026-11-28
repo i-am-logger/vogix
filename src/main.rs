@@ -546,8 +546,9 @@ fn execute_side_effects(
             }
 
             // Repaint the current mode's border from the NEW palette — the
-            // mode's slot is data (input.json), the hex just changed.
-            commands::daemon::apply_mode_border(&state.current_mode);
+            // mode's slot is data (input.json), the hex just changed. The new
+            // state is passed in: it reaches disk only after these effects.
+            commands::daemon::paint_mode_border(config, state, &state.current_mode);
 
             if !reload_result.not_running.is_empty() {
                 debug!(

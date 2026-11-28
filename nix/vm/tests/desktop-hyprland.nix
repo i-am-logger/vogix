@@ -781,17 +781,25 @@ pkgs.testers.nixosTest {
         doc = json.loads(win)
         x, y, w, h = doc["at"][0], doc["at"][1], doc["size"][0], doc["size"][1]
         accent, arm, pad = d.accent(), 14, 3
-        # An accent L-bracket just outside two opposite corners.
-        for corner, (bx, by) in {"top-left": (x - pad, y - pad),
-                                 "bottom-right": (x + w + pad - arm, y + h + pad - arm)}.items():
-            got: Rect | None = None
-            deadline = time.monotonic() + 3
-            while got != (bx, by, arm, arm):
-                got = d.find_color((bx - 4, by - 4, arm + 8, arm + 8), accent)
-                if time.monotonic() > deadline:
-                    raise Exception(f"{corner} bracket: want {(bx, by, arm, arm)}, drawn {got}")
-                time.sleep(0.2)
-        d.m.screenshot(f"{d.dialect}-brackets")
+        # The focused border is the selection colour too (HB1, spec 40 C1a), so
+        # it would count as bracket pixels: paint it in the accent's complement
+        # (never equal to it) while the brackets are measured, then restore it.
+        mode_border_rgb = border_colour(d.run(GET_BORDER))[2:]
+        set_active_border(d, "".join(f"{255 - c:02x}" for c in accent))
+        try:
+            # An accent L-bracket just outside two opposite corners.
+            for corner, (bx, by) in {"top-left": (x - pad, y - pad),
+                                     "bottom-right": (x + w + pad - arm, y + h + pad - arm)}.items():
+                got: Rect | None = None
+                deadline = time.monotonic() + 3
+                while got != (bx, by, arm, arm):
+                    got = d.find_color((bx - 4, by - 4, arm + 8, arm + 8), accent)
+                    if time.monotonic() > deadline:
+                        raise Exception(f"{corner} bracket: want {(bx, by, arm, arm)}, drawn {got}")
+                    time.sleep(0.2)
+            d.m.screenshot(f"{d.dialect}-brackets")
+        finally:
+            set_active_border(d, mode_border_rgb)
 
 
     def gate_panel_placement(d: Desktop) -> None:
@@ -991,6 +999,24 @@ pkgs.testers.nixosTest {
         d.poll("hyprctl -j monitors", scale_is(before), 10, f"{name} returns to scale {before:g}")
 
 
+    def gate_border_follows_theme(d: Desktop) -> None:
+        # HB1 (spec 17): every theme apply recolours the borders from the new
+        # theme's roles in one write: the focused window's in the mode's role
+        # (`active` for the root mode), every other window's in
+        # `foreground_border`. Day, then night: the borders follow each.
+        get_inactive = "hyprctl -j getoption general:col.inactive_border"
+        state = "~/.local/state/vogix"
+        for variant in ("light", "dark"):
+            d.run(f"vogix theme set -v {variant}")
+            theme = json.loads(d.run(f"cat {state}/current-theme/vogix-desktop/theme.json"))
+            want_active = mode_border(d)
+            want_inactive = "ff" + theme["semantic"]["foreground_border"].lstrip("#").lower()
+            d.poll(GET_BORDER, lambda o: border_colour(o) == want_active, 5,
+                   f"the focused border takes {variant}'s {want_active}")
+            d.poll(get_inactive, lambda o: border_colour(o) == want_inactive, 5,
+                   f"the other windows' border takes {variant}'s foreground_border {want_inactive}")
+
+
     def gate_network_lock(d: Desktop) -> None:
         d.m.succeed("systemctl stop NetworkManager")
         d.run("systemctl --user restart vogix-desktop")
@@ -1034,6 +1060,7 @@ pkgs.testers.nixosTest {
     gate("lua mode-border-reload", lambda: gate_mode_border_reload(lua_desktop))
     gate("lua display-monitor-eval", lambda: gate_display_monitor_eval(lua_desktop))
     gate("lua display-runtime", lambda: gate_display_runtime(lua_desktop))
+    gate("lua border-follows-theme", lambda: gate_border_follows_theme(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''

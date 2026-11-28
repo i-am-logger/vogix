@@ -247,7 +247,7 @@ let
     theme_dir = "/root/.local/state/vogix/current-theme/vogix-desktop"
     os.makedirs(theme_dir, exist_ok=True)
     with open(f"{theme_dir}/theme.json", "w") as f:
-        f.write('{"semantic":{"active":"#89b4fa","background_selection":"#313244"}}')
+        f.write('{"semantic":{"active":"#89b4fa","background_selection":"#313244","foreground_border":"#585b70"}}')
 
     # 3) Start the engine: scan-based discovery via XDG_RUNTIME_DIR, no HIS.
     env = dict(os.environ)

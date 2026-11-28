@@ -661,6 +661,14 @@
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
 
+          # The focused-window border is >= 3:1 against the background in every
+          # built-in theme, night and day (spec 17, HB1).
+          border-contrast = import ./nix/checks/border-contrast.nix {
+            inherit pkgs;
+            inherit (pkgs) lib;
+            themesSrc = inputs.vogix16-themes;
+          };
+
           # vogix's unsafe sites only fall, to forbid(unsafe_code) (decision 0109, VU1).
           unsafe-count = import ./nix/checks/unsafe-count.nix { inherit pkgs; };
 
