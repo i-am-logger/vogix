@@ -400,6 +400,8 @@ in
           power = { inherit (cfg.desktop.power) enable; };
           weather = { inherit (cfg.desktop.weather) enable location; };
           nightlight = { inherit (cfg.desktop.nightlight) temperature; };
+          # The window chrome Hyprland draws (CH1 tokens, the owner's override applied), for the shell (CH1b).
+          chrome = { radius = acfg.decoration.rounding; gapInner = acfg.gaps.inner; gapOuter = acfg.gaps.outer; focusBorder = acfg.borderSize; };
           idle = { inherit (cfg.desktop.idle) screensaver dim lock screenOff suspend; };
           surfaces = mergedSurfaces;
         };

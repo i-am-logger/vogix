@@ -1415,5 +1415,11 @@
       "settings": {},
       "trust": "first-party"
     }
-  ]
+  ],
+  "chrome": {
+    "radius": 8,
+    "gapInner": 10,
+    "gapOuter": 10,
+    "focusBorder": 3
+  }
 }
