@@ -219,6 +219,19 @@ pub(crate) struct Override {
     pub(crate) transform: Option<Transform>,
 }
 
+impl Override {
+    /// `changes` over `self`: each field `changes` sets wins, the rest stay.
+    pub(crate) fn then(self, changes: &Self) -> Self {
+        Self {
+            power: changes.power.or(self.power),
+            mode: changes.mode.or(self.mode),
+            placement: changes.placement.or(self.placement),
+            scale: changes.scale.or(self.scale),
+            transform: changes.transform.or(self.transform),
+        }
+    }
+}
+
 impl<'baseline> MonitorRule<'baseline> {
     /// The effective rule: `changes` merged over `self`, field by field.
     pub(crate) fn with(self, changes: &Override) -> Self {
