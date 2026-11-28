@@ -27,7 +27,7 @@ ColumnLayout {
             root.wifiDev.scannerEnabled = false;
     }
 
-    spacing: Metrics.u * 2.5
+    spacing: Metrics.px(10)
 
     RowLayout {
         Layout.fillWidth: true
@@ -88,7 +88,7 @@ ColumnLayout {
     ListView {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.minimumHeight: Metrics.u * 55
+        Layout.minimumHeight: Metrics.px(220)
         clip: true
         spacing: 2
         model: root.wifiDev ? root.wifiDev.networks : null

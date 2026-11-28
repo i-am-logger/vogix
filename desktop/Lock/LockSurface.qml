@@ -22,14 +22,14 @@ WlSessionLockSurface {
 
     ColumnLayout {
         anchors.centerIn: parent
-        spacing: Metrics.u * 6
+        spacing: Metrics.px(24)
 
         Text {
             Layout.alignment: Qt.AlignHCenter
             text: Qt.formatDateTime(clock.date, "HH:mm")
             color: Tokens.color("lock", "foreground")
             font.family: Config.fontFamily
-            font.pixelSize: Metrics.u * 16
+            font.pixelSize: Metrics.px(64)
         }
 
         Text {
@@ -44,8 +44,8 @@ WlSessionLockSurface {
             id: box
 
             Layout.alignment: Qt.AlignHCenter
-            implicitWidth: Metrics.fit(Metrics.u * 80, surf.screen?.width ?? 0, 0.9)
-            implicitHeight: Metrics.u * 12
+            implicitWidth: Metrics.fit(Metrics.px(320), surf.screen?.width ?? 0, 0.9)
+            implicitHeight: Metrics.px(48)
             color: Tokens.color("lock", "surface")
             border.width: Metrics.hairline(Screen.devicePixelRatio)
             border.color: Lock.authError

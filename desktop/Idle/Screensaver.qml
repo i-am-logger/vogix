@@ -67,7 +67,7 @@ Scope {
                     text: Qt.formatDateTime(saverClock.date, "HH:mm")
                     color: Theme.semantic.foreground_comment ?? "#888888"
                     font.family: Config.fontFamily
-                    font.pixelSize: Metrics.u * 16
+                    font.pixelSize: Metrics.px(64)
 
                     SequentialAnimation on x {
                         loops: Animation.Infinite

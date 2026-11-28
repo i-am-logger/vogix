@@ -12,13 +12,24 @@
 # - Greeter/sddm/: runs inside SDDM's own QML engine, where the shell's
 #   Metrics singleton does not exist (the vogix greeter replaces it in v1).
 # - DevGallery/: a developer's widget gallery, not a surface a user sees.
+#
+# Sizes tuned in pixels are written Metrics.px(n): n at the type root they
+# were tuned at (scale.js REF_BODY), following the actual root. REF_BODY must
+# be desktop.json's shipped font.size, or every host's surfaces change size.
 { pkgs }:
 
+let
+  refBody = toString (import ../modules/desktop/defaults.nix { }).font.size;
+in
 pkgs.runCommand "vogix-desktop-units"
 {
   src = ../../desktop;
   nativeBuildInputs = [ pkgs.gnugrep pkgs.findutils ];
 } ''
+  grep -qx "var REF_BODY = ${refBody};" $src/Vogix/lib/scale.js || {
+    echo "scale.js REF_BODY is not the shipped font.size (${refBody}): every surface would change size"
+    exit 1
+  }
   props='(width|height|implicitWidth|implicitHeight|Layout\.(preferred|minimum|maximum)(Width|Height)|radius|spacing|rowSpacing|columnSpacing|margins|[a-zA-Z]*Margin|padding|[a-zA-Z]*Padding|pixelSize|size)'
   find $src -name '*.qml' \
     -not -path "$src/Greeter/sddm/*" -not -path "$src/DevGallery/*" -print0 \

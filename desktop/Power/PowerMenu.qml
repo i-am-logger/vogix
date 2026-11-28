@@ -13,7 +13,7 @@ PanelWindow {
 
     visible: Power.open
     anchors {}
-    implicitWidth: Metrics.fit(Metrics.u * 75, root.screen?.width ?? 0, 0.9)
+    implicitWidth: Metrics.fit(Metrics.px(300), root.screen?.width ?? 0, 0.9)
     implicitHeight: box.implicitHeight + 24
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -52,7 +52,7 @@ PanelWindow {
             id: col
             anchors {
                 fill: parent
-                margins: Metrics.u * 3.5
+                margins: Metrics.px(14)
             }
             spacing: 4
 
@@ -66,7 +66,7 @@ PanelWindow {
                     required property int index
 
                     Layout.fillWidth: true
-                    height: Metrics.u * 10
+                    height: Metrics.px(40)
                     color: row.index === Power.cursor
                         ? Tokens.color("power", "selection")
                         : "transparent"
@@ -74,10 +74,10 @@ PanelWindow {
                     RowLayout {
                         anchors {
                             fill: parent
-                            leftMargin: Metrics.u * 3
-                            rightMargin: Metrics.u * 3
+                            leftMargin: Metrics.px(12)
+                            rightMargin: Metrics.px(12)
                         }
-                        spacing: Metrics.u * 3
+                        spacing: Metrics.px(12)
 
                         Text {
                             text: row.modelData.icon

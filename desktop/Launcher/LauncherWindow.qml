@@ -15,8 +15,8 @@ PanelWindow {
 
     visible: Launcher.open
     anchors {}
-    implicitWidth: Metrics.u * 160
-    implicitHeight: Metrics.u * 115
+    implicitWidth: Metrics.fit(Metrics.px(640), root.screen?.width ?? 0, 0.9)
+    implicitHeight: Metrics.px(460)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
@@ -40,9 +40,9 @@ PanelWindow {
         ColumnLayout {
             anchors {
                 fill: parent
-                margins: Metrics.u * 3.5
+                margins: Metrics.px(14)
             }
-            spacing: Metrics.u * 2.5
+            spacing: Metrics.px(10)
 
             RowLayout {
                 Layout.fillWidth: true
@@ -91,7 +91,7 @@ PanelWindow {
                     required property int index
 
                     width: list.width
-                    height: Metrics.u * 9
+                    height: Metrics.px(36)
                     color: row.index === Launcher.cursor
                         ? Tokens.color("launcher", "selection")
                         : "transparent"
@@ -99,10 +99,10 @@ PanelWindow {
                     RowLayout {
                         anchors {
                             fill: parent
-                            leftMargin: Metrics.u * 2.5
-                            rightMargin: Metrics.u * 2.5
+                            leftMargin: Metrics.px(10)
+                            rightMargin: Metrics.px(10)
                         }
-                        spacing: Metrics.u * 2.5
+                        spacing: Metrics.px(10)
 
                         Text {
                             visible: row.modelData.icon !== ""

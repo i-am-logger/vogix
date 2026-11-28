@@ -11,7 +11,7 @@ import qs.Vogix
 ColumnLayout {
     Component.onCompleted: Brightness.refresh()
 
-    spacing: Metrics.u * 2.5
+    spacing: Metrics.px(10)
 
     PanelLabel {
         text: "Monitors"
@@ -22,7 +22,7 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         visible: Brightness.level >= 0
-        spacing: Metrics.u * 2.5
+        spacing: Metrics.px(10)
 
         PanelLabel {
             text: "󰃟"

@@ -14,7 +14,7 @@ ColumnLayout {
 
     Component.onCompleted: Tailscale.refresh()
 
-    spacing: Metrics.u * 2.5
+    spacing: Metrics.px(10)
 
     SystemClock {
         id: clock
@@ -47,7 +47,7 @@ ColumnLayout {
     ListView {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.minimumHeight: Metrics.u * 45
+        Layout.minimumHeight: Metrics.px(180)
         clip: true
         spacing: 2
         model: Tailscale.peers

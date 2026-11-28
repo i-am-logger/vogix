@@ -16,7 +16,7 @@ ColumnLayout {
 
     Component.onCompleted: proc.running = true
 
-    spacing: Metrics.u * 2.5
+    spacing: Metrics.px(10)
 
     PanelLabel {
         text: "Agents"

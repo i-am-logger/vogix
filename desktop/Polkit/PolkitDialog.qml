@@ -20,7 +20,7 @@ Scope {
         id: dialog
         visible: agent.flow !== null && !(agent.flow?.isCompleted ?? true)
         anchors {}
-        implicitWidth: Metrics.fit(Metrics.u * 110, dialog.screen?.width ?? 0, 0.9)
+        implicitWidth: Metrics.fit(Metrics.px(440), dialog.screen?.width ?? 0, 0.9)
         implicitHeight: box.implicitHeight + 32
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
@@ -48,9 +48,9 @@ Scope {
                 id: col
                 anchors {
                     fill: parent
-                    margins: Metrics.u * 5
+                    margins: Metrics.px(20)
                 }
-                spacing: Metrics.u * 2.5
+                spacing: Metrics.px(10)
 
                 Text {
                     Layout.fillWidth: true
@@ -98,7 +98,7 @@ Scope {
 
                 RowLayout {
                     Layout.alignment: Qt.AlignRight
-                    spacing: Metrics.u * 3
+                    spacing: Metrics.px(12)
 
                     Text {
                         text: "Cancel (Esc)"

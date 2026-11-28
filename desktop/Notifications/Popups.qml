@@ -50,7 +50,7 @@ PanelWindow {
     }
     margins.top: origin.y
     margins.left: origin.x
-    implicitWidth: Metrics.fit(Metrics.u * 110, root.screen?.width ?? 0, 0.9)
+    implicitWidth: Metrics.fit(Metrics.px(440), root.screen?.width ?? 0, 0.9)
     // Never taller than the free area. The column hangs from the window's
     // bottom, so past that height the OLDEST cards run off the top and the
     // newest card and the queue line stay on screen.
@@ -188,7 +188,7 @@ PanelWindow {
                         RowLayout {
                             Layout.alignment: Qt.AlignRight
                             visible: card.buttons.length > 0
-                            spacing: Metrics.u * 3
+                            spacing: Metrics.px(12)
 
                             Repeater {
                                 model: card.buttons

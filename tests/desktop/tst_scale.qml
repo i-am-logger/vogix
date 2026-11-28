@@ -7,10 +7,10 @@ import "../../desktop/Vogix/lib/scale.js" as Scale
 TestCase {
     name: "Scale"
 
-    // Each surface's content width in units (Metrics.u * n), as the shell
-    // sizes it: panel, notification card, polkit dialog, lock box, OSD,
-    // power menu.
-    readonly property var surfaces: ({ panel: 95, card: 110, polkit: 110, lock: 80, osd: 70, power: 75 })
+    // Each surface's content width as tuned at the shipped type root
+    // (Metrics.px(n)): panel, notification card, polkit dialog, lock box,
+    // OSD, power menu, launcher.
+    readonly property var surfaces: ({ panel: 380, card: 440, polkit: 440, lock: 320, osd: 280, power: 300, launcher: 640 })
     // Outputs as Hyprland scales them: physical width and scale.
     readonly property var outputs: [
         { name: "1080p@1", width: 1920, dpr: 1 },
@@ -20,12 +20,19 @@ TestCase {
         { name: "narrow@1", width: 400, dpr: 1 }
     ]
 
+    // At the shipped type root a tuned size is exactly what it was tuned at,
+    // so moving to units changes nothing a host sees; another root scales it.
+    function test_tuned_sizes_hold_at_the_shipped_root() {
+        compare(Scale.px(440, Scale.REF_BODY), 440);
+        compare(Scale.px(10, Scale.REF_BODY), 10);
+        compare(Scale.px(420, 16), 320);
+    }
+
     function test_surfaces_fit_every_output() {
-        const u = Scale.unit(16);
         for (const o of outputs) {
             const logical = o.width / o.dpr;
             for (const name in surfaces) {
-                const content = u * surfaces[name];
+                const content = Scale.px(surfaces[name], Scale.REF_BODY);
                 const w = Scale.fit(content, logical, 0.9);
                 verify(w <= logical * 0.9, o.name + " " + name + ": " + w + " > " + logical * 0.9);
                 if (content <= logical * 0.9)

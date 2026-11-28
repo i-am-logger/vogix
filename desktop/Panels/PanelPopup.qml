@@ -39,7 +39,7 @@ PanelWindow {
     }
     margins.top: origin.y
     margins.left: origin.x
-    implicitWidth: Metrics.fit(Metrics.u * 95, root.screen?.width ?? 0, 0.9)
+    implicitWidth: Metrics.fit(Metrics.px(380), root.screen?.width ?? 0, 0.9)
     implicitHeight: Math.min(560, content.implicitHeight + 26)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
@@ -58,7 +58,7 @@ PanelWindow {
             id: content
             anchors {
                 fill: parent
-                margins: Metrics.u * 3
+                margins: Metrics.px(12)
             }
             source: {
                 switch (Panels.open) {

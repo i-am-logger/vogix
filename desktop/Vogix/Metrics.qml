@@ -35,6 +35,13 @@ Singleton {
     // type root.
     readonly property real u: Scale.unit(body)
 
+    // A size tuned in pixels at the shipped type root (21), following the
+    // actual root: Metrics.px(440) is 440 at the default and scales with
+    // font.size. Today's surfaces use it; new sizes use `u`.
+    function px(n: real): real {
+        return Scale.px(n, body);
+    }
+
     // A floating surface's width, clamped to k of its output's width.
     function fit(content: real, screenWidth: real, k: real): real {
         return Scale.fit(content, screenWidth, k);
