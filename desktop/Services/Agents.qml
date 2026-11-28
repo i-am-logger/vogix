@@ -14,6 +14,7 @@ Singleton {
 
     property var rows: []
 
+    // Timer (poll): a usage summary over every account's transcripts, read every 5 minutes
     Timer {
         interval: 300000
         running: true

@@ -76,6 +76,7 @@ Singleton {
 
     // Sampling starts once the previous shell's record has been read, so
     // the first observation is judged against it.
+    // Timer (poll): tailscale status, every 30 s
     Timer {
         interval: 30000
         running: root._restored

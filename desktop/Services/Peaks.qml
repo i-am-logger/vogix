@@ -179,6 +179,7 @@ Singleton {
         onPeakChanged: root._heard(2, root._norm(peak))
     }
 
+    // Timer (frame): the meters' 30 fps ballistics while audio plays, until they settle
     Timer {
         // The 30 fps ballistics tick (NOT a FrameAnimation: that fires at
         // the display's full refresh rate — 160 Hz here — and the decay

@@ -15,6 +15,7 @@ Singleton {
     Component.onCompleted: root.refresh()
 
     // A backlight can change outside vogix (keys, a power daemon dimming).
+    // Timer (poll): a named poll: the backlight changes outside vogix, and no change event is wired in
     Timer {
         interval: 30000
         running: true

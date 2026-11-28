@@ -34,6 +34,7 @@ Scope {
                 edge: "bottom"
             }
 
+            // Timer (timeout): the zones' fallback: if the horizontal bars never report ready, lay out without them after 1 s
             Timer {
                 id: zoneFallback
                 property bool fired: false

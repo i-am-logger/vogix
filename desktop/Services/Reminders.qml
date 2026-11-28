@@ -37,6 +37,7 @@ Singleton {
         stateFile.setText(JSON.stringify({ reminders: root.entries }));
     }
 
+    // Timer (poll): wall-clock time is compared every 15 s, so a suspend can't make a reminder later than that
     Timer {
         interval: 15000
         running: root.entries.length > 0

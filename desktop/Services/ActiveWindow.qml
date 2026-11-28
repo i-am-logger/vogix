@@ -42,6 +42,7 @@ Singleton {
         }
     }
 
+    // Timer (debounce): one hyprctl read per 30 ms burst of Hyprland window events
     Timer {
         id: refresh
         interval: 30

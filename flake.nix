@@ -669,6 +669,9 @@
           # `property var` in desktop QML may only fall (QG2).
           desktop-var-ratchet = import ./nix/checks/desktop-var-ratchet.nix { inherit pkgs; };
 
+          # Every desktop Timer states its kind and why (QG4).
+          desktop-timer-reasons = import ./nix/checks/desktop-timer-reasons.nix { inherit pkgs; };
+
           # The focused-window border is >= 3:1 against the background in every
           # built-in theme, night and day (spec 17, HB1).
           border-contrast = import ./nix/checks/border-contrast.nix {

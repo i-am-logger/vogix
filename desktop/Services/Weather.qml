@@ -27,6 +27,7 @@ Singleton {
         proc.running = true;
     }
 
+    // Timer (poll): wttrbar (a web service), every 30 minutes
     Timer {
         interval: 30 * 60 * 1000
         running: root.enabled

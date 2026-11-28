@@ -25,6 +25,7 @@ Singleton {
         hideTimer.restart();
     }
 
+    // Timer (timeout): the OSD hides osd.timeout ms after its last show
     Timer {
         id: hideTimer
         interval: (Config.doc.osd ?? {}).timeout ?? 1500

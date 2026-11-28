@@ -239,6 +239,7 @@ PanelWindow {
                     }
                 }
 
+                // Timer (timeout): the notification's own expiry (the timeout its sender set)
                 Timer {
                     interval: Math.max(1, card.modelData.timeout)
                     running: card.modelData.timeout > 0

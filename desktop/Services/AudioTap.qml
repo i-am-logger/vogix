@@ -166,6 +166,7 @@ Scope {
         }
     }
 
+    // Timer (timeout): the backoff before a failed tap restarts (1 s, doubling per failure)
     Timer {
         id: retry
         repeat: false
@@ -173,6 +174,7 @@ Scope {
     }
 
     // The stop's deadline: armed with its SIGTERM, cancelled by the exit.
+    // Timer (timeout): SIGKILL when the tap hasn't exited killAfterMs after its SIGTERM
     Timer {
         id: deadline
         interval: root.killAfterMs

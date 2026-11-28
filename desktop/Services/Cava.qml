@@ -70,6 +70,7 @@ Singleton {
     // decay driven off arrivals would freeze at the last value instead of
     // falling to zero, which is the one thing a release curve must not do.
     // A new frame unsettles it; it stops again once everything has landed.
+    // Timer (frame): the release decay at cava's 25 fps, until every bar has landed
     Timer {
         interval: 40   // cava's own 25 fps
         running: root.active && !root._settled

@@ -17,6 +17,7 @@ BarText {
     text: "󰚰"
     color: Tokens.color("bar", "accent")
 
+    // Timer (poll): whether /run/current-system has moved off /run/booted-system, every 5 minutes
     Timer {
         interval: 5 * 60 * 1000
         running: true

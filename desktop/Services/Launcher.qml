@@ -315,6 +315,7 @@ Singleton {
 
     // ---- plumbing -----------------------------------------------------
 
+    // Timer (debounce): one search per 150 ms pause in typing
     Timer {
         id: debounce
         interval: 150

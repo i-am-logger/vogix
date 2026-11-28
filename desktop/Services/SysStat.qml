@@ -370,6 +370,7 @@ Singleton {
 
     // The fast tick — cpu/net at meters.sampleMs (default 10 Hz), so the
     // readouts move like instruments, not like a status page.
+    // Timer (poll): the cpu and network counters (/proc/stat, /proc/net/dev), read at meters.sampleMs
     Timer {
         interval: root.sampleMs
         running: root.cpuWanted || root.netWanted
@@ -389,6 +390,7 @@ Singleton {
     // sysfs GPU sources sample here — 1 Hz is their natural rate (memory's
     // three-digit percentage does not move faster), and nvidia-smi streams
     // at the same period.
+    // Timer (poll): the 1 Hz history samples and the 1 Hz sources (meminfo, diskstats, GPU sysfs)
     Timer {
         interval: 1000
         running: root.cpuWanted || root.memoryWanted || root.netWanted
@@ -413,12 +415,14 @@ Singleton {
 
     // Uptime is read once a minute, just after the minute turns over: the
     // cell shows whole minutes, so a faster read changes nothing on screen.
+    // Timer (timeout): the next whole minute of uptime (the cell shows whole minutes)
     Timer {
         id: uptimeTick
         repeat: false
         onTriggered: uptimeFile.reload()
     }
 
+    // Timer (poll): the hwmon temperature and fan sensors, every 3 s
     Timer {
         interval: 3000
         running: (root.tempWanted && root.tempPath !== "") || (root.fansWanted && root.fans.length > 0)
@@ -433,6 +437,7 @@ Singleton {
         }
     }
 
+    // Timer (poll): mount usage (df), every 30 s
     Timer {
         interval: 30000
         running: root.mountsWanted
