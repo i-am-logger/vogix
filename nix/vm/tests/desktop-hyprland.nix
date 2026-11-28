@@ -916,6 +916,27 @@ pkgs.testers.nixosTest {
         assert d.prop("vogix-desktop", "MainPID") == pid, "the shell restarted across the lock"
 
 
+    def gate_display_monitor_eval(d: Desktop) -> None:
+        # The display runtime's premise (D1): one hl.monitor{...} eval re-applies
+        # an existing output live on the Lua provider, as `vogix display set`
+        # will. The scale moves and comes back, read from monitors -j.
+        mon = json.loads(d.run("hyprctl -j monitors"))[0]
+        name, before = mon["name"], mon["scale"]
+        target = 1.0 if abs(before - 2.0) < 0.01 else 2.0
+
+        def apply(scale: float) -> None:
+            lua = f'hl.monitor({{ output = "{name}", mode = "preferred", position = "auto", scale = "{scale:g}" }})'
+            d.run(f"hyprctl eval '{lua}'")
+
+        def scale_is(scale: float) -> Callable[[str], bool]:
+            return lambda o: abs(json.loads(o)[0]["scale"] - scale) < 0.01
+
+        apply(target)
+        d.poll("hyprctl -j monitors", scale_is(target), 10, f"{name} takes scale {target:g} from an hl.monitor eval")
+        apply(before)
+        d.poll("hyprctl -j monitors", scale_is(before), 10, f"{name} returns to scale {before:g}")
+
+
     def gate_network_lock(d: Desktop) -> None:
         d.m.succeed("systemctl stop NetworkManager")
         d.run("systemctl --user restart vogix-desktop")
@@ -957,6 +978,7 @@ pkgs.testers.nixosTest {
     gate("lua network-lock", lambda: gate_network_lock(lua_desktop))
     gate("lua mode-border-stall", lambda: gate_mode_border_stall(lua_desktop))
     gate("lua mode-border-reload", lambda: gate_mode_border_reload(lua_desktop))
+    gate("lua display-monitor-eval", lambda: gate_display_monitor_eval(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''
