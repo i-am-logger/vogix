@@ -229,3 +229,20 @@ fn a_write_that_never_completes_still_ends_the_osc_string() {
         "a cut-off OSC is ended with ST so the parser recovers"
     );
 }
+
+#[test]
+fn a_privileged_caller_never_pushes() {
+    assert!(may_push(THIS_USER, THIS_USER), "an ordinary user pushes");
+    assert!(
+        !may_push(ROOT_UID, ROOT_UID),
+        "root has no terminals to theme"
+    );
+    assert!(
+        !may_push(THIS_USER, ROOT_UID),
+        "a set-uid root caller does not push"
+    );
+    assert!(
+        !may_push(ROOT_UID, THIS_USER),
+        "the effective uid must be the real one"
+    );
+}

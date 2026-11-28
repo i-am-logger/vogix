@@ -333,6 +333,15 @@ impl OpenPty for fs::File {
 /// How many writes one pty gets before the push gives up on it (OSC1f).
 pub(crate) const MAX_WRITE_ATTEMPTS: usize = 8;
 
+/// root: no terminals of its own to theme (OSC1g).
+pub(crate) const ROOT_UID: u32 = 0;
+
+/// Whether this process may push: not root, and not set-uid (euid == uid), so a
+/// privileged vogix never paints another user's terminals (OSC1g).
+pub(crate) fn may_push(uid: u32, euid: u32) -> bool {
+    euid != ROOT_UID && euid == uid
+}
+
 /// What writing the sequence into one pty did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PtyWrite {
@@ -381,6 +390,20 @@ pub(crate) fn push(palette: &TerminalPalette, themed_apps: &[&str]) -> PushRepor
     let sequence = palette.sequence();
     let uid = rustix::process::getuid().as_raw();
     let mut report = PushReport::default();
+    let euid = rustix::process::geteuid().as_raw();
+    if !may_push(uid, euid) {
+        log::info!("terminal palette: not pushed, privileged caller (uid {uid}, euid {euid})");
+        report.skipped = fs::read_dir(PTS).map_or(0, |ptys| {
+            ptys.flatten()
+                .filter(|pty| {
+                    pty.file_name()
+                        .to_str()
+                        .is_some_and(|name| name.parse::<u32>().is_ok())
+                })
+                .count()
+        });
+        return report;
+    }
     let Ok(ptys) = fs::read_dir(PTS) else {
         return report;
     };
