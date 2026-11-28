@@ -137,3 +137,95 @@ fn every_slot_name_round_trips() {
         "ANSI slots stop at 15"
     );
 }
+
+/// A pty for write_sequence: an owner, and how many bytes each write takes
+/// (None is EAGAIN); after the script, every write takes everything.
+struct FakePty {
+    owner: u32,
+    takes: Vec<Option<usize>>,
+    received: Vec<u8>,
+    writes: usize,
+}
+
+impl FakePty {
+    fn new(owner: u32, takes: Vec<Option<usize>>) -> Self {
+        Self {
+            owner,
+            takes,
+            received: Vec::new(),
+            writes: 0,
+        }
+    }
+}
+
+impl OpenPty for FakePty {
+    fn is_owned_by(&self, uid: u32) -> bool {
+        self.owner == uid
+    }
+    fn write_some(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.writes += 1;
+        let take = if self.takes.is_empty() {
+            Some(bytes.len())
+        } else {
+            self.takes.remove(0)
+        };
+        let Some(take) = take else {
+            return Err(std::io::ErrorKind::WouldBlock.into());
+        };
+        let take = take.min(bytes.len());
+        self.received.extend_from_slice(&bytes[..take]);
+        Ok(take)
+    }
+}
+
+const THIS_USER: u32 = 1000;
+const ANOTHER_USER: u32 = 1001;
+// Not a multiple of one OSC 4 entry (20 bytes), so the cut lands inside a string
+const PART_OF_A_WRITE: usize = 107;
+
+fn fixture_sequence() -> OscSequence {
+    TerminalPalette::parse_file(Path::new(FIXTURE_FILE), &fixture_file())
+        .expect("the fixture parses")
+        .sequence()
+}
+
+#[test]
+fn another_users_pty_is_never_written() {
+    let mut pty = FakePty::new(ANOTHER_USER, Vec::new());
+    assert_eq!(
+        write_sequence(&mut pty, THIS_USER, &fixture_sequence()),
+        PtyWrite::NotOurs
+    );
+    assert_eq!(pty.writes, 0, "the ownership check comes before any write");
+}
+
+#[test]
+fn a_short_write_is_completed() {
+    let sequence = fixture_sequence();
+    let mut pty = FakePty::new(THIS_USER, vec![Some(PART_OF_A_WRITE), None]);
+    assert_eq!(
+        write_sequence(&mut pty, THIS_USER, &sequence),
+        PtyWrite::Pushed
+    );
+    assert_eq!(
+        pty.received,
+        sequence.bytes(),
+        "the rest is written after a short write and an EAGAIN"
+    );
+}
+
+#[test]
+fn a_write_that_never_completes_still_ends_the_osc_string() {
+    let mut takes = vec![Some(PART_OF_A_WRITE)];
+    // every attempt after the first refuses; the ST write after them is taken
+    takes.extend(std::iter::repeat_n(None, MAX_WRITE_ATTEMPTS - 1));
+    let mut pty = FakePty::new(THIS_USER, takes);
+    assert_eq!(
+        write_sequence(&mut pty, THIS_USER, &fixture_sequence()),
+        PtyWrite::Truncated
+    );
+    assert!(
+        pty.received.ends_with(STRING_TERMINATOR.as_bytes()),
+        "a cut-off OSC is ended with ST so the parser recovers"
+    );
+}

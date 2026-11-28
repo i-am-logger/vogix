@@ -313,6 +313,68 @@ fn pty_masters() -> HashMap<PtyIndex, MasterExecutable> {
     masters
 }
 
+/// One opened pty, as the push sees it: whose it is, and a single write.
+pub(crate) trait OpenPty {
+    /// Whether it is a character device owned by `uid`.
+    fn is_owned_by(&self, uid: u32) -> bool;
+    fn write_some(&mut self, bytes: &[u8]) -> std::io::Result<usize>;
+}
+
+impl OpenPty for fs::File {
+    fn is_owned_by(&self, uid: u32) -> bool {
+        self.metadata()
+            .is_ok_and(|meta| meta.uid() == uid && meta.file_type().is_char_device())
+    }
+    fn write_some(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.write(bytes)
+    }
+}
+
+/// How many writes one pty gets before the push gives up on it (OSC1f).
+pub(crate) const MAX_WRITE_ATTEMPTS: usize = 8;
+
+/// What writing the sequence into one pty did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PtyWrite {
+    Pushed,
+    NotOurs,
+    NotReading,
+    Truncated,
+}
+
+/// Write the whole sequence into one pty, ownership first: nothing is written
+/// into a pty that isn't this user's character device (root or the tty group
+/// can open others'). A short write or EAGAIN is retried, at most
+/// MAX_WRITE_ATTEMPTS writes; if the sequence still doesn't fit, it is ended
+/// with ST, so the emulator's parser leaves the OSC string instead of
+/// swallowing the program's next output (OSC1f).
+pub(crate) fn write_sequence(pty: &mut impl OpenPty, uid: u32, sequence: &OscSequence) -> PtyWrite {
+    if !pty.is_owned_by(uid) {
+        return PtyWrite::NotOurs;
+    }
+    let bytes = sequence.bytes();
+    let mut written = 0;
+    for _ in 0..MAX_WRITE_ATTEMPTS {
+        match pty.write_some(&bytes[written..]) {
+            Ok(count) => {
+                written += count;
+                if written == bytes.len() {
+                    return PtyWrite::Pushed;
+                }
+            }
+            Err(error)
+                if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted) => {}
+            Err(_) => break,
+        }
+    }
+    if written == 0 {
+        return PtyWrite::NotReading;
+    }
+    // Best effort: a pty that is full may refuse this too.
+    let _ = pty.write_some(STRING_TERMINATOR.as_bytes());
+    PtyWrite::Truncated
+}
+
 /// Push `palette` into every pty of this user whose master `decide` allows.
 pub(crate) fn push(palette: &TerminalPalette, themed_apps: &[&str]) -> PushReport {
     let masters = pty_masters();
@@ -343,19 +405,16 @@ pub(crate) fn push(palette: &TerminalPalette, themed_apps: &[&str]) -> PushRepor
             report.skipped += 1;
             continue;
         };
-        let ours = file
-            .metadata()
-            .is_ok_and(|meta| meta.uid() == uid && meta.file_type().is_char_device());
-        match (ours, file.write(sequence.bytes())) {
-            (true, Ok(written)) if written == sequence.bytes().len() => report.pushed += 1,
-            (true, Err(error)) if error.kind() == ErrorKind::WouldBlock => {
+        match write_sequence(&mut file, uid, &sequence) {
+            PtyWrite::Pushed => report.pushed += 1,
+            PtyWrite::NotReading => {
                 log::debug!(
                     "terminal palette: {} is not reading, skipped",
                     pty.path().display()
                 );
                 report.skipped += 1;
             }
-            _ => report.skipped += 1,
+            PtyWrite::NotOurs | PtyWrite::Truncated => report.skipped += 1,
         }
     }
     report
