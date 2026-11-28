@@ -670,6 +670,9 @@
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
 
+          # Animation durations come from Motion.qml, never literals (decisions/0247 B; MT1b1).
+          desktop-motion = import ./nix/checks/desktop-motion.nix { inherit pkgs; };
+
           # A panel shows state, it never loads it on show (screen-reflects-state; QG3).
           desktop-no-load-on-show = import ./nix/checks/desktop-no-load-on-show.nix { inherit pkgs; };
 

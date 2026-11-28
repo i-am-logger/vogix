@@ -4,6 +4,7 @@ singleton Theme 1.0 Theme.qml
 singleton Config 1.0 Config.qml
 singleton Tokens 1.0 Tokens.qml
 singleton Metrics 1.0 Metrics.qml
+singleton Motion 1.0 Motion.qml
 singleton Mode 1.0 Mode.qml
 singleton PluginRegistry 1.0 PluginRegistry.qml
 singleton Time 1.0 Time.qml

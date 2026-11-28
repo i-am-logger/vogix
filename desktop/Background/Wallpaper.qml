@@ -54,7 +54,7 @@ Scope {
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 opacity: wall.showingA ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: 400 } }
+                Behavior on opacity { NumberAnimation { duration: Motion.wallpaperFade } }
             }
 
             Image {
@@ -63,7 +63,7 @@ Scope {
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 opacity: wall.showingA ? 0 : 1
-                Behavior on opacity { NumberAnimation { duration: 400 } }
+                Behavior on opacity { NumberAnimation { duration: Motion.wallpaperFade } }
             }
 
             // The live-background layers, above the image slots (which hold
