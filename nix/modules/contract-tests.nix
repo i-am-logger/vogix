@@ -169,6 +169,20 @@ let
     (assertEq "yazi: the flavor is flavors/vogix.yazi/flavor.toml" "flavors/vogix.yazi/flavor.toml" ((apps.yazi or { }).themeFile or ""))
   ];
 
+  # ── tmux (#14): `set -g <option> "<style>"` lines in vogix.conf ──
+  tmuxConf = colors: let r = render "tmux" colors; in if builtins.isString r then r else "";
+  tmuxOption = conf: name:
+    let row = lib.findFirst (l: lib.hasPrefix "set -g ${name} " l) "" (lib.splitString "\n" conf);
+    in lib.removeSuffix "\"" (lib.removePrefix "set -g ${name} \"" row);
+  tmuxTests = [
+    (assertEq "tmux: status-style is text on the surface" "fg=${hexAt 5},bg=${hexAt 1}" (tmuxOption (tmuxConf darkColors) "status-style"))
+    (assertEq "tmux: pane-active-border-style is active (night)" "fg=${hexAt 12}" (tmuxOption (tmuxConf darkColors) "pane-active-border-style"))
+    (assertEq "tmux: pane-active-border-style is active (day)" "fg=${lightAt 12}" (tmuxOption (tmuxConf lightColors) "pane-active-border-style"))
+    (assertEq "tmux: the current window's text is the readable candidate on active"
+      "fg=${appLib.readableOn (hexAt 12) [ (hexAt 0) (hexAt 7) ]},bg=${hexAt 12},bold"
+      (tmuxOption (tmuxConf darkColors) "window-status-current-style"))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -228,7 +242,8 @@ let
     ]
     ++ toolkitTests
     ++ helixTests
-    ++ yaziTests;
+    ++ yaziTests
+    ++ tmuxTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);
