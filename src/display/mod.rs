@@ -9,5 +9,6 @@ pub(crate) mod scale;
 
 pub(crate) mod identity;
 pub(crate) mod profiles;
+pub(crate) mod report;
 pub(crate) mod rule;
 pub(crate) mod safe_apply;

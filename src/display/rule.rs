@@ -22,6 +22,11 @@ impl RefreshMillihertz {
     pub(crate) const fn new(millihertz: u32) -> Self {
         Self(millihertz)
     }
+
+    /// How far apart two refresh rates are, in millihertz.
+    pub(crate) const fn distance(self, other: Self) -> u32 {
+        self.0.abs_diff(other.0)
+    }
 }
 
 /// Hertz with up to three decimals, trailing zeros dropped: 143998 is `143.998`, 60000 is `60`.
@@ -124,6 +129,21 @@ pub(crate) enum Transform {
 }
 
 impl Transform {
+    /// Hyprland's transform number, 0-7.
+    pub(crate) const fn from_number(number: u8) -> Option<Self> {
+        Some(match number {
+            0 => Self::Normal,
+            1 => Self::Rotated90,
+            2 => Self::Rotated180,
+            3 => Self::Rotated270,
+            4 => Self::Flipped,
+            5 => Self::FlippedRotated90,
+            6 => Self::FlippedRotated180,
+            7 => Self::FlippedRotated270,
+            _ => return None,
+        })
+    }
+
     const fn number(self) -> u8 {
         match self {
             Self::Normal => 0,

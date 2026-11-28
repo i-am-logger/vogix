@@ -132,6 +132,19 @@ impl Scale {
         self.0.is_multiple_of(QUARTER_STEPS)
     }
 
+    /// The scale Hyprland reports as a number, if it is a whole number of
+    /// 1/120 steps valid for `size`: Hyprland never sets any other (C5).
+    pub(crate) fn from_number(number: f64, size: PixelSize) -> Option<Self> {
+        /// How far from a whole step a reported scale may be: its decimals are rounded.
+        const TOLERANCE_IN_STEPS: f64 = 0.05;
+        let steps = number * f64::from(STEPS_PER_UNIT);
+        let whole = steps.round();
+        let in_range = (f64::from(FEWEST_STEPS)..=f64::from(MOST_STEPS)).contains(&whole);
+        ((steps - whole).abs() <= TOLERANCE_IN_STEPS && in_range)
+            .then_some(Self(whole as u32))
+            .filter(|scale| scale.gives_whole_logical_pixels(size))
+    }
+
     /// The scale as a number, for the Hyprland rule and for display.
     pub(crate) fn as_number(self) -> f64 {
         f64::from(self.0) / f64::from(STEPS_PER_UNIT)
