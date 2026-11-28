@@ -255,6 +255,11 @@ let
         | sed 's/^/export /')"
     '';
 
+    # F4t: the deploy the switch-while-locked gate makes. It changes the
+    # shell's unit (ExecStart), not desktop.json.
+    specialisation.switched.configuration.home-manager.users.vogix.programs.vogix.desktop.detailedLogs =
+      lib.mkForce true;
+
     home-manager = {
       useGlobalPkgs = true;
       useUserPackages = true;
@@ -1056,6 +1061,43 @@ pkgs.testers.nixosTest {
         d.lock()
         d.unlock()
 
+    def gate_switch_while_locked(d: Desktop) -> None:
+        # F4t: a deploy while locked leaves the shell, and the lock it holds,
+        # running; the shell restarts itself right after the unlock.
+        def switch(system: str) -> None:
+            # The log names the command and its exit code (F4w).
+            command = f"{system}/bin/switch-to-configuration test"
+            status, out = d.m.execute(command)
+            print(f"switch: `{command}` exit {status}")
+            assert status == 0, f"`{command}` exited {status}: {out[-400:]}"
+
+        def hyprland_unlocked(what: str) -> None:
+            # The compositor's own answer, not the shell's claim (F4r, F4w).
+            d.poll("hyprctl locked", lambda o: o == "false", 10, what)
+
+        before = d.prop("vogix-desktop.service", "MainPID")
+        d.lock()
+        switch("/run/current-system/specialisation/switched")
+        time.sleep(5)
+        assert d.prop("vogix-desktop.service", "MainPID") == before, "a switch while locked restarted the shell"
+        assert d.run("vogix desktop lock status").strip() in ("locked", "secure"), "the session lost its lock"
+        d.unlock()
+        d.poll("systemctl --user show vogix-desktop.service -p MainPID --value",
+               lambda o: o not in ("", "0", before), 20, "the shell restarts after the unlock")
+        hyprland_unlocked("Hyprland reports the session unlocked after the restart")
+        # 0240 call 3: a shell that runs but doesn't answer its IPC is left
+        # running through a switch, so a lock it holds is never dropped.
+        d.poll("vogix desktop lock status", lambda o: o == "unlocked", 20, "the restarted shell answers")
+        before = d.prop("vogix-desktop.service", "MainPID")
+        d.lock()
+        d.run("find $XDG_RUNTIME_DIR/quickshell -type s -exec chmod u-w {} +")
+        switch("/run/booted-system")
+        time.sleep(5)
+        assert d.prop("vogix-desktop.service", "MainPID") == before, "a switch with the shell's IPC blocked restarted the shell"
+        d.run("find $XDG_RUNTIME_DIR/quickshell -type s -exec chmod u+w {} +")
+        assert d.run("vogix desktop lock status").strip() in ("locked", "secure"), "the session lost its lock"
+        d.unlock()
+        hyprland_unlocked("Hyprland reports the session unlocked after the IPC-blocked switch")
 
     def gate_display_runtime(d: Desktop) -> None:
         # D1 acceptance, through the daemon and CLI: `set` applies, an
@@ -1185,6 +1227,8 @@ pkgs.testers.nixosTest {
     gate("lua border-follows-theme", lambda: gate_border_follows_theme(lua_desktop))
     gate("lua polkit-over-fullscreen", lambda: gate_polkit_over_fullscreen(lua_desktop))
     gate("lua lock-rechecks-pam", lambda: gate_lock_rechecks_pam(lua_desktop))
+    # The last lua gate: it leaves the node on the switched specialisation.
+    gate("lua switch-while-locked", lambda: gate_switch_while_locked(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''

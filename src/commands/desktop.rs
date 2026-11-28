@@ -794,17 +794,34 @@ fn lock_status(shell: &mut dyn Shell) -> Result<()> {
     Ok(())
 }
 
-/// Restart the shell — refused while locked: the WlSessionLock lives in the
-/// shell process, so restarting it would drop the lock and expose the
-/// session.
+/// Restart the shell (F4t). A running shell restarts itself: at once when
+/// unlocked, right after the next unlock when locked, since the session lock
+/// lives in its process. With no shell answering, systemd restarts the unit only
+/// when it isn't running: a running shell that doesn't answer may hold the lock,
+/// so it is left running with a warning (decisions/0240 call 3).
 fn restart(shell: &mut dyn Shell) -> Result<()> {
-    match shell.call(&IpcCall::new("lock", "status")).as_deref() {
-        Some("locked") | Some("secure") => Err(VogixError::Config(
-            "refusing to restart the shell while the session is locked \
-             (the lock lives in the shell; restarting would unlock the screen)"
-                .to_string(),
-        )),
-        _ => {
+    match shell.call(&IpcCall::new("shell", "restart")).as_deref() {
+        Some(answer @ ("restarting" | "after-unlock")) => {
+            println!("{answer}");
+            Ok(())
+        }
+        Some(refusal) => Err(VogixError::Config(format!(
+            "the shell refused to restart: {refusal}"
+        ))),
+        None => {
+            // Fails closed: a state systemctl can't report counts as running.
+            let running = Command::new("systemctl")
+                .args(["--user", "is-active", "--quiet", "vogix-desktop.service"])
+                .status()
+                .map(|status| status.success())
+                .unwrap_or(true);
+            if running {
+                log::warn!(
+                    "vogix-desktop.service runs but its shell doesn't answer; \
+                     leaving it running, since it may hold the session lock"
+                );
+                return Ok(());
+            }
             let ok = Command::new("systemctl")
                 .args(["--user", "restart", "vogix-desktop.service"])
                 .status()
@@ -1387,11 +1404,12 @@ mod tests {
     }
 
     /// A shell that answers every call, reporting the lock SECURE (so
-    /// `lock --wait-secure` returns at once and `restart` is refused
-    /// before it could reach systemctl).
+    /// `lock --wait-secure` returns at once and `restart` is the
+    /// shell's own, so it never reaches systemctl).
     fn answer(call: &IpcCall) -> Option<String> {
         Some(match (call.target, call.function) {
             ("lock", "status") => "secure".to_string(),
+            ("shell", "restart") => "after-unlock".to_string(),
             _ => "ok".to_string(),
         })
     }
@@ -1470,6 +1488,7 @@ mod tests {
                 vec![call("notify", "dndStatus", &[])],
             ),
             (vec!["lock"], vec![call("lock", "lock", &[])]),
+            (vec!["restart"], vec![call("shell", "restart", &[])]),
             (
                 vec!["lock", "--wait-secure", "1"],
                 vec![call("lock", "lock", &[]), call("lock", "status", &[])],
@@ -1611,15 +1630,17 @@ mod tests {
         assert!(calls.is_empty(), "{calls:?}");
     }
 
-    /// `restart` asks for the lock state first and refuses while locked,
-    /// before it would restart anything.
+    /// `restart` asks the shell, which restarts itself at once or after the next
+    /// unlock; a running shell is never restarted from outside (F4t).
     #[test]
-    fn restart_is_refused_while_locked() {
-        for state in ["locked", "secure"] {
-            let (result, calls) = drive(&["restart"], |_| Some(state.to_string()));
-            assert!(result.is_err(), "{state}");
-            assert_eq!(calls, [call("lock", "status", &[])]);
+    fn restart_is_the_shells_own() {
+        for answer in ["restarting", "after-unlock"] {
+            let (result, calls) = drive(&["restart"], |_| Some(answer.to_string()));
+            assert!(result.is_ok(), "{answer}");
+            assert_eq!(calls, [call("shell", "restart", &[])]);
         }
+        let (result, _) = drive(&["restart"], |_| Some("refused: busy".to_string()));
+        assert!(result.is_err());
     }
 
     /// A lock the shell refuses, or no shell at all, is a failure; a name
@@ -1634,9 +1655,10 @@ mod tests {
             Some("unknown custom cell: nope".to_string())
         });
         assert!(result.is_err());
-        // Every other verb tolerates a missing shell.
+        // Every other verb tolerates a missing shell; `restart` without one hands
+        // the unit to systemd, which this kit doesn't stand in for.
         for (argv, _) in relayed_verbs() {
-            if argv[0] == "lock" || argv[..] == ["power", "lock"] {
+            if argv[0] == "lock" || argv[0] == "restart" || argv[..] == ["power", "lock"] {
                 continue;
             }
             let (result, _) = drive(&argv, |_| None);

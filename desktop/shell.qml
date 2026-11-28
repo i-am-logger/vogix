@@ -147,6 +147,12 @@ ShellRoot {
     }
 
     IpcHandler {
+        target: "shell"
+
+        function restart(): string { return ShellRestart.request(); }
+    }
+
+    IpcHandler {
         target: "background"
 
         function set(path: string): string { return Backgrounds.set(path); }

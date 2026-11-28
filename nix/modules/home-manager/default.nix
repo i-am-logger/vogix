@@ -519,6 +519,12 @@ in
             # re-reads loaded components. Without this, a rebuild that only
             # touches the QML package leaves the OLD shell running.
             X-Restart-Triggers = [ "${vogixDesktopQml}" ];
+            # A switch never stops the running shell: the session lock lives in
+            # it. The activation step below asks the shell to restart itself,
+            # at once when unlocked, else right after the unlock (F4t). A
+            # desktop.json-only change still reloads (sd-switch's reload_eq
+            # comes before the switch method; research/F4t.md).
+            X-SwitchMethod = "keep-old";
           };
 
           Service = {
@@ -653,6 +659,21 @@ in
 
       # Create state directory, config.toml, current-theme symlink, and app config symlinks via activation
       # We use activation instead of xdg.configFile to avoid conflicts with programs.*.enable
+      # keep-old left the old shell running through a unit change: ask it to
+      # restart itself. A change confined to desktop.json was a reload (F4t).
+      home.activation.vogixDesktopRestart = lib.mkIf cfg.desktop.enable (lib.hm.dag.entryAfter [ "reloadSystemd" ] ''
+        # Activation runs on home-manager's fixed PATH, which has neither the
+        # shell's qs (its IPC) nor systemctl (F4u, seen in the VM).
+        PATH="${lib.makeBinPath [ config.programs.quickshell.package pkgs.systemd ]}:$PATH"
+        unit=.config/systemd/user/vogix-desktop.service
+        if [ -n "''${oldGenPath:-}" ] && [ -e "$oldGenPath/home-files/$unit" ] \
+          && ! cmp -s <(grep -v '^X-Reload-Triggers=' "$oldGenPath/home-files/$unit") \
+                      <(grep -v '^X-Reload-Triggers=' "$newGenPath/home-files/$unit") \
+          && ${pkgs.systemd}/bin/systemctl --user is-active -q vogix-desktop.service; then
+          run ${cfg.package}/bin/vogix desktop restart
+        fi
+      '');
+
       home.activation.vogixSetup = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         # Create state directory
         $DRY_RUN_CMD mkdir -p "${config.xdg.stateHome}/vogix"
