@@ -11,13 +11,13 @@ TestCase {
     // (Metrics.px(n)): panel, notification card, polkit dialog, lock box,
     // OSD, power menu, launcher.
     readonly property var surfaces: ({ panel: 380, card: 440, polkit: 440, lock: 320, osd: 280, power: 300, launcher: 640 })
-    // Outputs as Hyprland scales them: physical width and scale.
+    // Outputs as Hyprland scales them: physical width and scale. 1080p at
+    // scale 1 is the smallest output vogix supports (decision 0193).
     readonly property var outputs: [
         { name: "1080p@1", width: 1920, dpr: 1 },
         { name: "1440p@1.25", width: 2560, dpr: 1.25 },
         { name: "4K@1.5", width: 3840, dpr: 1.5 },
-        { name: "4K@2", width: 3840, dpr: 2 },
-        { name: "narrow@1", width: 400, dpr: 1 }
+        { name: "4K@2", width: 3840, dpr: 2 }
     ]
 
     // At the shipped type root a tuned size is exactly what it was tuned at,
@@ -41,8 +41,9 @@ TestCase {
         }
     }
 
-    function test_narrow_output_clamps() {
-        compare(Scale.fit(440, 400, 0.9), 360);
+    // Content wider than k of the smallest supported output is clamped to it.
+    function test_wide_content_clamps_on_1080p() {
+        compare(Scale.fit(2000, 1920, 0.9), 1728);
     }
 
     function test_unknown_output_keeps_content() {
