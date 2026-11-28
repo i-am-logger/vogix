@@ -4,7 +4,7 @@
   "name": "Workspaces",
   "version": "1.0.0",
   "description": "Hyprland workspaces as blocks: the focused one filled, urgent ones framed.",
-  "kinds": ["barWidget"],
+  "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Workspaces.qml" },
   "barWidget": {
     "displayName": "Workspaces",

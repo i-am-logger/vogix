@@ -4,7 +4,7 @@
   "name": "Audio",
   "version": "1.0.0",
   "description": "The default output's volume; a click opens the audio panel, middle-click mutes, the wheel nudges.",
-  "kinds": ["barWidget"],
+  "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "VolumeWidget.qml" },
   "barWidget": {
     "displayName": "Audio",

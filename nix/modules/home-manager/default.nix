@@ -323,10 +323,23 @@ in
         # ships no plugin for fails evaluation.
         shippedPlugins = (import ../desktop/plugins.nix).manifests;
         unknownPlugins = builtins.filter (id: !(shippedPlugins ? ${id})) (builtins.attrNames cfg.desktop.plugins);
-        pluginOverride = id: cfg.desktop.plugins.${id} or { enable = true; settings = { }; placement = { }; };
+        pluginOverride = id: cfg.desktop.plugins.${id} or { enable = true; settings = { }; placement = { section = null; group = null; }; };
+        # A bar that places a plugin turned off fails here, at evaluation,
+        # naming where (P1C), not only when `vogix desktop check` builds the
+        # document.
+        placedOff = lib.concatMap
+          (edge: lib.concatMap
+            (section: map (name: "bars.${edge}.layout.${section}: '${name}' (${shippedPlugins."vogix.${name}".id})")
+              (builtins.filter
+                (name: shippedPlugins ? "vogix.${name}" && !(pluginOverride "vogix.${name}").enable)
+                cfg.desktop.bars.${edge}.layout.${section}))
+            [ "start" "center" "end" ])
+          [ "top" "bottom" "left" "right" ];
         pluginEntries =
           if unknownPlugins != [ ] then
             throw "programs.vogix.desktop.plugins: no plugin with id ${lib.concatStringsSep ", " unknownPlugins} (vogix ships: ${lib.concatStringsSep ", " (builtins.attrNames shippedPlugins)})"
+          else if placedOff != [ ] then
+            throw "programs.vogix.desktop: a bar places a plugin that is off: ${lib.concatStringsSep "; " placedOff}"
           else
             map
               (id:

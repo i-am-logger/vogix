@@ -11,7 +11,7 @@ QtObject {
     readonly property var bar: {
         const out = {};
         for (const p of (Config.supported ? (Config.doc.plugins ?? []) : [])) {
-            if (p.trust !== "first-party" || !(p.kinds ?? []).includes("barWidget"))
+            if (p.trust !== "first-party" || !(p.kinds ?? []).includes("bar-widget"))
                 continue;
             out[p.layout] = {
                 id: p.id,

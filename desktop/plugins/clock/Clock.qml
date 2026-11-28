@@ -12,10 +12,9 @@ FrameCell {
     property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
 
-    // The time shown. desktop-smoke's screenshot run pins it, so its shots
-    // don't change with the time. Null: the system clock's.
-    property var pinnedDate: null
-    readonly property date shownDate: root.pinnedDate ?? clock.date
+    // The time shown: the host's time source (Vogix.Time) over this cell's
+    // own clock.
+    readonly property date shownDate: Time.shown(clock.date)
 
     title: "CLOCK"
     padH: 12

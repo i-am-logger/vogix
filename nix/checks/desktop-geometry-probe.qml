@@ -293,13 +293,10 @@ ShellRoot {
             root.failures++;
             return root.finish();
         }
-        // A widget that shows the time takes a pinned one, so a shot
-        // reads the same on every run.
-        const pinned = new Date(2026, 0, 1, 12, 34, 56);
-        for (const shot of shots) {
-            if ("pinnedDate" in shot.item)
-                shot.item["pinnedDate"] = pinned;
-        }
+        // The host's time is pinned, so every widget that shows it reads
+        // the same on every run.
+        Time.pinnedAt = new Date(2026, 0, 1, 12, 34, 56);
+        Time.source = Time.Pinned;
         for (const shot of shots) {
             const path = shot.path;
             const grabbed = shot.item.grabToImage(result => {

@@ -524,12 +524,15 @@
       },
       "id": "vogix.audio",
       "kinds": [
-        "barWidget"
+        "bar-widget"
       ],
       "layout": "audio",
       "orientation": null,
       "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/audio",
-      "placement": {},
+      "placement": {
+        "group": null,
+        "section": null
+      },
       "settings": {},
       "trust": "first-party"
     },
@@ -539,12 +542,15 @@
       },
       "id": "vogix.clock",
       "kinds": [
-        "barWidget"
+        "bar-widget"
       ],
       "layout": "clock",
       "orientation": null,
       "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/clock",
-      "placement": {},
+      "placement": {
+        "group": null,
+        "section": null
+      },
       "settings": {},
       "trust": "first-party"
     },
@@ -554,12 +560,15 @@
       },
       "id": "vogix.workspaces",
       "kinds": [
-        "barWidget"
+        "bar-widget"
       ],
       "layout": "workspaces",
       "orientation": null,
       "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/workspaces",
-      "placement": {},
+      "placement": {
+        "group": null,
+        "section": null
+      },
       "settings": {},
       "trust": "first-party"
     }

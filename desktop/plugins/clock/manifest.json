@@ -4,7 +4,7 @@
   "name": "Clock",
   "version": "1.0.0",
   "description": "The time, HH:mm:ss (stacked on a rail); a click opens the calendar.",
-  "kinds": ["barWidget"],
+  "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "Clock.qml" },
   "barWidget": {
     "displayName": "Clock",

@@ -292,9 +292,22 @@ in
                 description = "The plugin's own settings, passed to it as written.";
               };
               placement = mkOption {
-                type = types.attrsOf types.anything;
+                type = types.submodule {
+                  options = {
+                    section = mkOption {
+                      type = types.nullOr (types.enum [ "start" "center" "end" ]);
+                      default = null;
+                      description = "The bar section the plugin goes in; null, its manifest's defaultSection.";
+                    };
+                    group = mkOption {
+                      type = types.nullOr (types.strMatching "[a-z][a-z0-9-]*");
+                      default = null;
+                      description = "A named frame the host draws around plugins placed together (for example `sky`); null, none.";
+                    };
+                  };
+                };
                 default = { };
-                description = "Where the host places the plugin (for example a named group).";
+                description = "Where the host places the plugin.";
               };
             };
           });

@@ -10,7 +10,9 @@ let
   root = ../../../desktop/plugins;
   folders = attrNames (filter' (_: t: t == "directory") (readDir root));
   filter' = p: s: listToAttrs (map (n: { name = n; value = s.${n}; }) (filter (n: p n s.${n}) (attrNames s)));
-  kinds = [ "barWidget" ];
+  kinds = [ "bar-widget" ];
+  # The entryPoints key of each kind (the block names stay camelCase).
+  entryKey = { "bar-widget" = "barWidget"; };
   # The host capabilities a plugin may require (V2 §2's closed list).
   capabilities = [ "pipewire" "bluetooth" "upower" "networkmanager" "tailscale" "mpris" "hyprland" ];
   sections = [ "start" "center" "end" ];
@@ -31,8 +33,8 @@ let
     else if any (c: elem c [ "." "/" ]) (builtins.genList (i: builtins.substring i 1 name) (builtins.stringLength name)) then fail "the folder name holds a '.' or '/'"
     else if !(all isString [ (m.name or null) (m.version or null) (m.description or null) ]) then fail "name, version and description must be strings"
     else if !(isList (m.kinds or null)) || m.kinds == [ ] || any (k: !(elem k kinds)) m.kinds then fail "kinds must be a non-empty list of ${toString kinds}"
-    else if any (k: !isString (m.entryPoints.${k} or null) || !pathExists (root + "/${name}/${m.entryPoints.${k}}")) m.kinds then fail "every kind needs an entry point file in entryPoints"
-    else if elem "barWidget" m.kinds && !(isAttrs bar && isString (bar.displayName or null) && isString (bar.category or null) && isBool (bar.allowMultiple or null) && elem (bar.defaultSection or null) sections) then fail "barWidget needs displayName, category, allowMultiple and defaultSection (${toString sections})"
+    else if any (k: !isString (m.entryPoints.${entryKey.${k}} or null) || !pathExists (root + "/${name}/${m.entryPoints.${entryKey.${k}}}")) m.kinds then fail "every kind needs an entry point file in entryPoints"
+    else if elem "bar-widget" m.kinds && !(isAttrs bar && isString (bar.displayName or null) && isString (bar.category or null) && isBool (bar.allowMultiple or null) && elem (bar.defaultSection or null) sections) then fail "barWidget needs displayName, category, allowMultiple and defaultSection (${toString sections})"
     else if !(elem (bar.orientation or null) ([ null ] ++ orientations)) then fail "barWidget.orientation is neither \"horizontal\" nor \"vertical\""
     else if !(isList (m.requires or [ ])) || any (c: !(elem c capabilities)) (m.requires or [ ]) then fail "requires names a capability outside ${toString capabilities}"
     else if !isBool (m.keepLoaded or false) then fail "keepLoaded must be a boolean"
@@ -45,5 +47,5 @@ in
   ids = attrNames manifests;
   # Layout name → manifest, for the plugins that render on a bar.
   bar = listToAttrs (map (m: { name = m.layout; value = m; })
-    (filter (m: elem "barWidget" m.kinds) (map (id: manifests.${id}) (attrNames manifests))));
+    (filter (m: elem "bar-widget" m.kinds) (map (id: manifests.${id}) (attrNames manifests))));
 }

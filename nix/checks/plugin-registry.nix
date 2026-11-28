@@ -5,7 +5,7 @@
 #   each is listed with a /nix/store path, its id `vogix.<name>`, its layout
 #   name and its bar entry point.
 # - A plugin turned off is left out of the document, and a bar that still
-#   places it fails the build.
+#   places it fails evaluation (P1C).
 # - A plugin id vogix ships no manifest for fails evaluation.
 { pkgs, home-manager, hmModule }:
 
@@ -40,19 +40,28 @@ let
 
   # The default top bar places the clock: off, it leaves that bar too.
   clockOff = document { plugins."vogix.clock".enable = false; bars.top.layout.end = [ "theme" ]; };
-  # A bar still placing a plugin that is off fails `vogix desktop check`,
-  # and with it the build of desktop.json.
-  placedOff = pkgs.testers.testBuildFailure (document { plugins."vogix.clock".enable = false; });
   refused = !(evaluates { plugins."vogix.nope".enable = true; });
+  # A bar placing a plugin that is off fails at evaluation, before any
+  # build (P1C). `vogix desktop check` refusing such a document made
+  # outside these options is the Rust test
+  # plugins_listed_in_the_document_place_their_layout_names.
+  placedOffRefused = !(evaluates { plugins."vogix.clock".enable = false; });
+  # placement is typed (P1C): a section outside start/center/end fails;
+  # a section and a group name pass.
+  placementTyped = !(evaluates { plugins."vogix.clock".placement.section = "middle"; })
+    && evaluates { plugins."vogix.clock".placement = { section = "end"; group = "sky"; }; };
 in
 assert refused || throw "an unknown plugin id evaluated";
+assert placedOffRefused || throw "a bar layout naming a disabled plugin evaluated (P1C: it must fail at evaluation)";
+assert placementTyped || throw "placement is not typed: section = \"middle\" evaluated, or { section = \"end\"; group = \"sky\"; } did not (P1C)";
 pkgs.runCommand "vogix-plugin-registry" { nativeBuildInputs = [ pkgs.jq ]; } ''
   set -euo pipefail
   for id in vogix.clock vogix.workspaces vogix.audio; do
     jq -e --arg id "$id" --arg store "${builtins.storeDir}/" '
       [.plugins[] | select(.id == $id)] | length == 1 and (.[0] |
         (.path | startswith($store)) and .layout == ($id | ltrimstr("vogix."))
-        and (.entry.barWidget | type == "string") and .trust == "first-party")
+        and (.entry.barWidget | type == "string") and .trust == "first-party"
+        and .kinds == ["bar-widget"])
     ' ${document { }} >/dev/null \
       || { echo "desktop.json does not list $id with a store path, its layout name, a bar entry point and first-party trust"; exit 1; }
     test -f "$(jq -r --arg id "$id" '.plugins[] | select(.id == $id) | .path + "/" + .entry.barWidget' ${document { }})" \
@@ -61,7 +70,5 @@ pkgs.runCommand "vogix-plugin-registry" { nativeBuildInputs = [ pkgs.jq ]; } ''
   if jq -e '.plugins[] | select(.id == "vogix.clock")' ${clockOff} >/dev/null; then
     echo "a disabled plugin is still listed in desktop.json"; exit 1
   fi
-  grep -F "bars.top.layout.end: unknown widget 'clock'" ${placedOff}/testBuildFailure.log \
-    || { echo "a bar placing a disabled plugin did not fail the check"; exit 1; }
   touch $out
 ''

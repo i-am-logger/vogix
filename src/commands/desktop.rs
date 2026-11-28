@@ -397,7 +397,7 @@ fn plugin_bar_widgets(
         let is_bar = plugin
             .get("kinds")
             .and_then(|k| k.as_array())
-            .is_some_and(|k| k.iter().any(|k| k.as_str() == Some("barWidget")));
+            .is_some_and(|k| k.iter().any(|k| k.as_str() == Some("bar-widget")));
         if !is_bar {
             continue;
         }
@@ -1222,9 +1222,9 @@ mod tests {
             })
         };
         let clock = serde_json::json!([{ "id": "vogix.clock", "layout": "clock",
-            "kinds": ["barWidget"], "orientation": null }]);
+            "kinds": ["bar-widget"], "orientation": null }]);
         let wide = serde_json::json!([{ "id": "vogix.wide", "layout": "wide",
-            "kinds": ["barWidget"], "orientation": "horizontal" }]);
+            "kinds": ["bar-widget"], "orientation": "horizontal" }]);
         assert!(
             validate(&doc("top", "clock", clock.clone()), None)
                 .errors
@@ -1245,8 +1245,8 @@ mod tests {
                 "bars.left.layout.start: 'wide' is horizontal-only and cannot render on a vertical bar"
             ]
         );
-        let bad = serde_json::json!([{ "id": "vogix.x", "kinds": ["barWidget"] },
-            { "id": "vogix.y", "layout": "y", "kinds": ["barWidget"], "orientation": "diagonal" }]);
+        let bad = serde_json::json!([{ "id": "vogix.x", "kinds": ["bar-widget"] },
+            { "id": "vogix.y", "layout": "y", "kinds": ["bar-widget"], "orientation": "diagonal" }]);
         assert_eq!(
             validate(&doc("top", "menu", bad), None).errors,
             [
