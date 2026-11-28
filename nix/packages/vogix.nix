@@ -30,6 +30,8 @@ rustPlatform.buildRustPackage {
       ../../tests/fixtures
       # The templates the template tests render and include
       ../../templates
+      # The reload-method list the config tests tie to ReloadMethod (OSC1b)
+      ../../nix/modules/lib/reload-methods.nix
       # Every example in it is parsed by a CLI test.
       ../../docs/cli.md
       # The shell sources the desktop and CLI tests pin: the section,
