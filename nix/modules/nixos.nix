@@ -235,11 +235,19 @@ in
     (mkIf cfg.input.systemDaemon.enable {
       hardware.uinput.enable = true;
       users.groups.vogix-input = { };
-      users.users.vogix-input = {
-        isSystemUser = true;
-        group = "vogix-input";
-        extraGroups = [ "input" "uinput" ];
-      };
+      # Members may connect to the session socket; the daemon admits only the
+      # seat's active user (F1b).
+      users.groups.vogix-input-session = { };
+      users.users = lib.mkMerge [
+        (lib.genAttrs homeManagerUsers (_user: { extraGroups = [ "vogix-input-session" ]; }))
+        {
+          vogix-input = {
+            isSystemUser = true;
+            group = "vogix-input";
+            extraGroups = [ "input" "uinput" ];
+          };
+        }
+      ];
       systemd.services.vogix-input = {
         description = "vogix input engine as the vogix-input system user";
         wantedBy = [ "multi-user.target" ];
@@ -255,11 +263,13 @@ in
           RUST_LOG = "vogix=info";
         };
         serviceConfig = {
-          ExecStart = "${pkgs.vogix}/bin/vogix input run --config ${cfg.input.systemDaemon.config}";
+          ExecStart = "${pkgs.vogix}/bin/vogix input run --config ${cfg.input.systemDaemon.config} --session-socket /run/vogix-input/session.sock";
           User = "vogix-input";
-          Group = "vogix-input";
+          # The socket takes this group, so its members can connect.
+          Group = "vogix-input-session";
           StateDirectory = "vogix-input";
           RuntimeDirectory = "vogix-input";
+          RuntimeDirectoryMode = "0755";
           Restart = "on-failure";
           RestartSec = 2;
           ProtectSystem = "strict";

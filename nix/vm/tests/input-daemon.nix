@@ -19,6 +19,11 @@ let
   };
   behavior = import ../../modules/behavior { inherit (pkgs) lib; inherit pkgs; };
   schema = pkgs.writeText "vogix-input-schema.json" (behavior.mkSchemaJSON { });
+  # A relay's hello, then the connection held open for $1 seconds.
+  hello = pkgs.writeShellScript "vogix-relay-hello" ''
+    printf '%s\n' '{"hello":{"protocol":1}}'
+    sleep "$1"
+  '';
 in
 pkgs.testers.nixosTest {
   name = "vogix-input-daemon";
@@ -32,7 +37,9 @@ pkgs.testers.nixosTest {
         config = schema;
       };
     };
-    environment.systemPackages = [ pkgs.evtest ];
+    environment.systemPackages = [ pkgs.evtest pkgs.socat ];
+    # An active session on seat0, so the session socket has a user to admit.
+    services.getty.autologinUser = "vogix";
   };
 
   testScript = ''
@@ -63,5 +70,18 @@ pkgs.testers.nixosTest {
         machine.wait_until_succeeds("grep -q 'Testing ...' /tmp/emitted", timeout=10)
         machine.send_key("a")
         machine.wait_until_succeeds("grep -q 'KEY_A), value 1' /tmp/emitted", timeout=10)
+
+    with subtest("only the seat's active user is admitted, and only once"):
+        machine.wait_until_succeeds("grep -q '^ACTIVE_UID=' /run/systemd/seats/seat0", timeout=60)
+        active = machine.succeed("sed -n 's/^ACTIVE_UID=//p' /run/systemd/seats/seat0").strip()
+        uid = machine.succeed("id -u vogix").strip()
+        assert active == uid, f"seat0's active user is {active}, not vogix ({uid})"
+        connect = "socat -t 2 - UNIX-CONNECT:/run/vogix-input/session.sock"
+        refused = machine.succeed(f"${hello} 0 | {connect}")
+        assert "not-the-active-user" in refused, f"root was answered {refused!r}"
+        machine.succeed(f"su -s /bin/sh vogix -c '${hello} 30 | {connect} > /tmp/first' >&2 &")
+        machine.wait_until_succeeds("grep -q welcome /tmp/first", timeout=10)
+        second = machine.succeed(f"su -s /bin/sh vogix -c '${hello} 0 | {connect}'")
+        assert "relay-already-connected" in second, f"a second relay was answered {second!r}"
   '';
 }

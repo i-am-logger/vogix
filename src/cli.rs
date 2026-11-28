@@ -146,6 +146,9 @@ pub enum InputCommands {
         /// Path to the input schema JSON (defaults to ~/.local/state/vogix/input.json)
         #[arg(long)]
         config: Option<String>,
+        /// Serve the session socket here: only the active seat user's relay is admitted (F1b)
+        #[arg(long)]
+        session_socket: Option<std::path::PathBuf>,
     },
     /// Read-only diagnostics for a running engine: which keyboards are grabbed
     /// and their event flow (so a silent device localises a fault to the
