@@ -378,6 +378,7 @@ vogix desktop stay-awake status
 vogix desktop remind add 'Stretch' --in 10m   # also 45s, 1h30m, 2d; a bare number is minutes
 vogix desktop remind list
 vogix desktop remind clear
+vogix desktop remind watch --file ~/.local/state/vogix/desktop/reminders.json   # the desktop runs it: prints `due` on a time, a clock move or a save
 vogix desktop custom status updates      # what custom/updates shows: its value, "failed: …", "pending" or "inactive"
 vogix desktop custom refresh updates     # run the cell's command now, or once its bar is back on screen
 ```
