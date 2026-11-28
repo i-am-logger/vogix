@@ -70,6 +70,21 @@ impl SwitchPlan {
 }
 
 impl ProfileStore {
+    /// Every stored profile and its confirmed overrides, for saving.
+    pub(crate) fn profiles(
+        &self,
+    ) -> impl Iterator<
+        Item = (
+            ProfileKey,
+            impl Iterator<Item = (MonitorKey, Override)> + '_,
+        ),
+    > + '_ {
+        self.profiles
+            .iter()
+            .flatten()
+            .map(|stored| (stored.key, stored.overrides()))
+    }
+
     fn profile(&self, key: &ProfileKey) -> Option<&StoredProfile> {
         self.profiles
             .iter()

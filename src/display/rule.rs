@@ -84,6 +84,18 @@ pub(crate) struct LogicalX(i32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct LogicalY(i32);
 
+impl fmt::Display for LogicalX {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{}", self.0)
+    }
+}
+
+impl fmt::Display for LogicalY {
+    fn fmt(&self, out: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(out, "{}", self.0)
+    }
+}
+
 impl LogicalX {
     pub(crate) const fn new(x: i32) -> Self {
         Self(x)
@@ -144,7 +156,7 @@ impl Transform {
         })
     }
 
-    const fn number(self) -> u8 {
+    pub(crate) const fn number(self) -> u8 {
         match self {
             Self::Normal => 0,
             Self::Rotated90 => 1,

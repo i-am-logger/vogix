@@ -134,6 +134,27 @@ pub(crate) struct ProfileKey {
 pub(crate) struct TooManyMonitors;
 
 impl ProfileKey {
+    /// The monitor keys in the set, sorted.
+    pub(crate) fn keys(&self) -> impl Iterator<Item = MonitorKey> + '_ {
+        self.keys[..].iter().flatten().copied()
+    }
+
+    /// A profile key from stored monitor keys, as display.toml holds them.
+    pub(crate) fn from_keys(stored: &[MonitorKey]) -> Result<Self, TooManyMonitors> {
+        if stored.len() > PROFILE_CAPACITY {
+            return Err(TooManyMonitors);
+        }
+        let mut keys = [None; PROFILE_CAPACITY];
+        for (slot, key) in keys.iter_mut().zip(stored) {
+            *slot = Some(*key);
+        }
+        keys.sort_unstable();
+        Ok(Self {
+            count: stored.len(),
+            keys,
+        })
+    }
+
     /// The profile key for the `connected` set.
     pub(crate) fn for_connected(
         connected: &[ConnectedMonitor],

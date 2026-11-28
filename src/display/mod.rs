@@ -12,3 +12,4 @@ pub(crate) mod profiles;
 pub(crate) mod report;
 pub(crate) mod rule;
 pub(crate) mod safe_apply;
+pub(crate) mod state_file;
