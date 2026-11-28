@@ -17,8 +17,7 @@ use std::ffi::OsString;
 use std::fmt;
 use std::fs::File;
 use std::io;
-use std::mem::MaybeUninit;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Component, Path, PathBuf};
 use std::str::FromStr;
 
@@ -240,38 +239,31 @@ impl HidrawMonitor {
         let mut arrivals = Arrivals::default();
         let mut overflowed = false;
         loop {
-            // SAFETY: an all-zero sockaddr_nl is valid.
-            let mut source: libc::sockaddr_nl = unsafe { std::mem::zeroed() };
-            let mut source_len = std::mem::size_of::<libc::sockaddr_nl>() as libc::socklen_t;
-            // SAFETY: `buf` and `source` are valid for writes of the sizes given.
-            let n = unsafe {
-                libc::recvfrom(
-                    self.socket.as_raw_fd(),
-                    self.buf.as_mut_ptr().cast(),
-                    self.buf.len(),
-                    libc::MSG_TRUNC,
-                    (&mut source as *mut libc::sockaddr_nl).cast(),
-                    &mut source_len,
-                )
-            };
-            if n < 0 {
-                let err = io::Error::last_os_error();
-                match err.raw_os_error() {
-                    Some(libc::EAGAIN) => break,
-                    Some(libc::EINTR) => continue,
-                    Some(libc::ENOBUFS) => {
-                        overflowed = true;
-                        continue;
-                    }
-                    _ => return Err(err),
+            let received = rustix::net::recvfrom(
+                &self.socket,
+                &mut self.buf[..],
+                rustix::net::RecvFlags::TRUNC,
+            );
+            // With TRUNC, `n` is the datagram's whole length, which may exceed the buffer.
+            let (_, n, source) = match received {
+                Ok(received) => received,
+                Err(rustix::io::Errno::AGAIN) => break,
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(rustix::io::Errno::NOBUFS) => {
+                    overflowed = true;
+                    continue;
                 }
-            }
-            let n = n as usize;
+                Err(errno) => return Err(errno.into()),
+            };
             if n > self.buf.len() {
                 log::warn!("skipped a {n}-byte uevent larger than the receive buffer");
                 continue;
             }
-            if let Some(hidraw) = self.arrival(&self.buf[..n], source.nl_pid) {
+            // The kernel sends from port 0; a sender with no netlink address is not it.
+            let sender_port = source
+                .and_then(|address| rustix::net::netlink::SocketAddrNetlink::try_from(address).ok())
+                .map_or(u32::MAX, |address| address.pid());
+            if let Some(hidraw) = self.arrival(&self.buf[..n], sender_port) {
                 arrivals.devices.push(hidraw);
             }
         }
@@ -324,38 +316,16 @@ impl AsFd for HidrawMonitor {
 
 /// A non-blocking `NETLINK_KOBJECT_UEVENT` socket joined to the kernel group.
 fn kernel_uevent_socket() -> io::Result<OwnedFd> {
-    // SAFETY: plain socket(2) call.
-    let fd = unsafe {
-        libc::socket(
-            libc::AF_NETLINK,
-            libc::SOCK_DGRAM | libc::SOCK_CLOEXEC | libc::SOCK_NONBLOCK,
-            libc::NETLINK_KOBJECT_UEVENT,
-        )
-    };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: socket returned a fresh fd that nothing else owns.
-    let socket = unsafe { OwnedFd::from_raw_fd(fd) };
-    let mut addr = MaybeUninit::<libc::sockaddr_nl>::zeroed();
-    // SAFETY: all-zero is a valid sockaddr_nl; the fields are then set.
-    let addr = unsafe {
-        let a = addr.as_mut_ptr();
-        (*a).nl_family = libc::AF_NETLINK as libc::sa_family_t;
-        (*a).nl_groups = KERNEL_GROUP;
-        addr.assume_init()
-    };
-    // SAFETY: `addr` is a valid sockaddr_nl of the length given.
-    let rc = unsafe {
-        libc::bind(
-            socket.as_raw_fd(),
-            (&addr as *const libc::sockaddr_nl).cast(),
-            std::mem::size_of::<libc::sockaddr_nl>() as libc::socklen_t,
-        )
-    };
-    if rc != 0 {
-        return Err(io::Error::last_os_error());
-    }
+    let socket = rustix::net::socket_with(
+        rustix::net::AddressFamily::NETLINK,
+        rustix::net::SocketType::DGRAM,
+        rustix::net::SocketFlags::CLOEXEC | rustix::net::SocketFlags::NONBLOCK,
+        Some(rustix::net::netlink::KOBJECT_UEVENT),
+    )?;
+    rustix::net::bind(
+        &socket,
+        &rustix::net::netlink::SocketAddrNetlink::new(0, KERNEL_GROUP),
+    )?;
     Ok(socket)
 }
 
@@ -628,8 +598,7 @@ mod tests {
         assert!(!arrivals.rescanned);
         // Arrivals resolve against this empty sysfs root, so none can match.
         assert!(arrivals.devices.is_empty());
-        // SAFETY: fcntl F_GETFL on an fd this monitor owns.
-        let flags = unsafe { libc::fcntl(monitor.as_fd().as_raw_fd(), libc::F_GETFL) };
-        assert_ne!(flags & libc::O_NONBLOCK, 0);
+        let flags = rustix::fs::fcntl_getfl(monitor.as_fd()).expect("F_GETFL");
+        assert!(flags.contains(rustix::fs::OFlags::NONBLOCK));
     }
 }
