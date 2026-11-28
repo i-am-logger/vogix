@@ -1551,22 +1551,38 @@ impl Undelivered {
     }
 }
 
+/// Where `Effect::Emit` writes key events: the uinput device in the daemon,
+/// a device that fails on purpose in tests.
+trait KeyEmitter {
+    fn emit_keys(&mut self, events: &[evdev::InputEvent]) -> std::io::Result<()>;
+}
+
+impl KeyEmitter for evdev::uinput::VirtualDevice {
+    fn emit_keys(&mut self, events: &[evdev::InputEvent]) -> std::io::Result<()> {
+        self.emit(events)
+    }
+}
+
+/// Emits one key event. A wedged virtual device would otherwise silently eat
+/// all typing, so the failure is surfaced instead of dropped. The key itself
+/// is never logged: typing into a wedged device would put a password into
+/// the journal one key at a time.
+fn emit_key(device: &mut impl KeyEmitter, code: u16, value: i32) {
+    use evdev::{EventType, InputEvent};
+    if let Err(e) = device.emit_keys(&[InputEvent::new(EventType::KEY.0, code, value)]) {
+        log::warn!("uinput emit failed: {e}");
+    }
+}
+
 fn execute(
     vdev: &mut evdev::uinput::VirtualDevice,
     hypr: &mut Option<super::hypr::Hypr>,
     undelivered: &mut Undelivered,
     fx: Vec<Effect>,
 ) {
-    use evdev::{EventType, InputEvent};
     for e in fx {
         match e {
-            Effect::Emit { code, value } => {
-                // A wedged virtual device would otherwise silently eat all
-                // typing — surface it instead of dropping the error.
-                if let Err(e) = vdev.emit(&[InputEvent::new(EventType::KEY.0, code, value)]) {
-                    log::warn!("uinput emit failed (code={code} value={value}): {e}");
-                }
-            }
+            Effect::Emit { code, value } => emit_key(vdev, code, value),
             Effect::Dispatch(action) => {
                 // Best-effort + self-healing: if we have no socket yet (no
                 // compositor when we started, or it restarted) try to find one
@@ -2635,5 +2651,98 @@ mod tests {
         };
         drop(reacquired);
         let _ = std::fs::remove_file(&path);
+    }
+}
+
+#[cfg(test)]
+mod emit_failure_log_tests {
+    use super::*;
+    use std::sync::{Mutex, Once};
+
+    /// One captured log record: the thread that logged it, its level, its text.
+    struct CapturedRecord {
+        thread: std::thread::ThreadId,
+        level: log::Level,
+        text: String,
+    }
+
+    struct CapturingLogger;
+
+    static CAPTURED: Mutex<Vec<CapturedRecord>> = Mutex::new(Vec::new());
+    static INSTALL: Once = Once::new();
+
+    impl log::Log for CapturingLogger {
+        fn enabled(&self, _: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            CAPTURED.lock().unwrap().push(CapturedRecord {
+                thread: std::thread::current().id(),
+                level: record.level(),
+                text: record.args().to_string(),
+            });
+        }
+        fn flush(&self) {}
+    }
+
+    fn install_capturing_logger() {
+        INSTALL.call_once(|| {
+            log::set_logger(&CapturingLogger).expect("no other logger in this test binary");
+            log::set_max_level(log::LevelFilter::Trace);
+        });
+    }
+
+    /// Records logged by the calling thread only, so parallel tests don't mix.
+    fn records_of_this_thread() -> Vec<(log::Level, String)> {
+        let me = std::thread::current().id();
+        CAPTURED
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.thread == me)
+            .map(|r| (r.level, r.text.clone()))
+            .collect()
+    }
+
+    /// A virtual device that has wedged: every write fails.
+    struct WedgedDevice;
+
+    const WEDGED_ERROR: &str = "virtual device wedged";
+
+    impl KeyEmitter for WedgedDevice {
+        fn emit_keys(&mut self, _: &[evdev::InputEvent]) -> std::io::Result<()> {
+            Err(std::io::Error::other(WEDGED_ERROR))
+        }
+    }
+
+    /// A key typed into a password field while the device is wedged.
+    const PASSWORD_KEY: KeyCode = KeyCode::KEY_P;
+    /// evdev's value for a key press.
+    const PRESS: i32 = 1;
+
+    #[test]
+    fn emit_failure_is_logged_without_the_key() {
+        install_capturing_logger();
+        emit_key(&mut WedgedDevice, PASSWORD_KEY.0, PRESS);
+
+        let records = records_of_this_thread();
+        let warnings: Vec<&String> = records
+            .iter()
+            .filter(|(level, _)| *level == log::Level::Warn)
+            .map(|(_, text)| text)
+            .collect();
+        assert!(
+            warnings.iter().any(|text| text.contains(WEDGED_ERROR)),
+            "the failure is still surfaced: {warnings:?}"
+        );
+        for (_, text) in &records {
+            assert!(
+                !text.contains(&PASSWORD_KEY.0.to_string())
+                    && !text.contains(&format!("{PASSWORD_KEY:?}"))
+                    && !text.contains("code=")
+                    && !text.contains("value="),
+                "no keycode or key value reaches the log: {text:?}"
+            );
+        }
     }
 }
