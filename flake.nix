@@ -848,6 +848,7 @@
 
           # Theme/variant switching with config verification
           theme-switching = import ./nix/vm/tests/theme-switching.nix testArgs;
+          toolkit-palette = import ./nix/vm/tests/toolkit-palette.nix testArgs;
 
           # Cross-scheme tests, palette format validation
           scheme-switching = import ./nix/vm/tests/scheme-switching.nix testArgs;
