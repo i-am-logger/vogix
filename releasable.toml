@@ -32,8 +32,9 @@ signer = "machine"
 principal = "pre-release@releasable"
 
 # Every check of this repository. `devenv up` runs a stream of each (a pass
-# now, and another each time what it reads moves); each verdict is in
-# target/releasable/watch/status.json and each log beside it.
+# now, and another each time what it reads moves); each stream's verdict is in
+# target/releasable/watch/streams/<check>.json, and each land in
+# .git/releasable/land/ledger.tsv.
 [watch]
 # One bound for every run. flake-check's evaluation of the NixOS checks took
 # more than 8G (killed at machine-contract at 8G).
