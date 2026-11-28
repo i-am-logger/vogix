@@ -17,6 +17,8 @@
   };
 
   programs = {
+    # fzf through Home Manager (#38)
+    fzf.enable = true;
     # Starship through Home Manager (#15), with one user setting that must survive
     starship = {
       enable = true;

@@ -754,6 +754,11 @@ in
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # fzf (#38): fzf reads FZF_DEFAULT_OPTS_FILE before Home Manager's
+    # FZF_DEFAULT_OPTS, so the user's own colours still win.
+    (mkIf (lib.elem "fzf" themedApps) {
+      home.sessionVariables.FZF_DEFAULT_OPTS_FILE = lib.mkDefault "${config.xdg.configHome}/fzf/vogix-colors";
+    })
     # Starship (#15): Home Manager's STARSHIP_CONFIG points at vogix's merged
     # file (the user's settings + the palette) and its own file there is off,
     # so the file has one owner. A configPath the user set wins, with a warning.

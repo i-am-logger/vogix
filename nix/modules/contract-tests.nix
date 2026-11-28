@@ -207,6 +207,21 @@ let
     (assertEq "starship: cyan is active (day)" (lightAt 12) (starshipColor lightColors "cyan"))
   ];
 
+  # ── fzf (#38): one `--color=name:#hex,…` line ──
+  fzfLine = colors: let r = render "fzf" colors; in if builtins.isString r then r else "";
+  fzfColor = colors: name:
+    let
+      spec = lib.removePrefix "--color=" (lib.trim (fzfLine colors));
+      pair = lib.findFirst (p: lib.hasPrefix "${name}:" p) "" (lib.splitString "," spec);
+    in
+    lib.removePrefix "${name}:" pair;
+  fzfTests = [
+    (assertEq "fzf: bg is background (night)" (hexAt 0) (fzfColor darkColors "bg"))
+    (assertEq "fzf: bg is background (day)" (lightAt 0) (fzfColor lightColors "bg"))
+    (assertEq "fzf: fg is foreground_text" (hexAt 5) (fzfColor darkColors "fg"))
+    (assertEq "fzf: bg+ is background_selection" (hexAt 2) (fzfColor darkColors "bg+"))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -269,7 +284,8 @@ let
     ++ yaziTests
     ++ tmuxTests
     ++ fishTests
-    ++ starshipTests;
+    ++ starshipTests
+    ++ fzfTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

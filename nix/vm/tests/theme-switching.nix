@@ -131,6 +131,18 @@ testLib.mkTest "theme-switching" ''
   starship_before = machine.succeed(starship_cmd)
   assert "38;2;" in starship_before, f"starship printed no truecolour: {starship_before!r}"
 
+  # fzf (#38): fzf in a terminal paints the theme's background, and Home
+  # Manager's session variables point FZF_DEFAULT_OPTS_FILE at vogix's file
+  assert "fzf" in app_sections, f"fzf is not a themed app: {app_sections}"
+  def fzf_paint():
+      machine.succeed("su - vogix -c 'tmux new-session -d -s fzf -x 40 -y 5 \"printf a | FZF_DEFAULT_OPTS_FILE=$HOME/.config/fzf/vogix-colors fzf\"'")
+      machine.sleep(2)
+      screen = machine.succeed("su - vogix -c 'tmux capture-pane -p -e -t fzf; tmux kill-session -t fzf'")
+      return sorted(set(re.findall(r"48;2;[0-9]+;[0-9]+;[0-9]+", screen)))
+  fzf_before = fzf_paint()
+  assert fzf_before, "fzf painted no truecolour background"
+  assert "/.config/fzf/vogix-colors" in hm_vars, f"FZF_DEFAULT_OPTS_FILE is not vogix's file: {hm_vars}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
@@ -138,6 +150,7 @@ testLib.mkTest "theme-switching" ''
   fish_normal_after = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
   assert fish_normal_after != fish_normal_before, f"a new fish kept the old colour: {fish_normal_after}"
   assert machine.succeed(starship_cmd) != starship_before, "starship kept the old colour after the switch"
+  assert fzf_paint() != fzf_before, "fzf painted the old background after the switch"
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)
