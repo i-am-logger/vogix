@@ -176,6 +176,17 @@ Sources (clones under `~/Code/github`):
   rust-template's `deny` gate checks RustSec on every commit (`deny.toml`, `advisory-db.rev`).
 - **Rejected: mlockall.** The rustix call is safe, but the GUI's fonts and buffers press on the 8 MiB limit,
   and allocations past it fail. UNVERIFIED: the size at first frame; the measuring was stopped (§8).
+- **Vet R1-R4** (security §11, PE1b 2026-11-28; `.build/pinentry-myoslabs/vet.sh`, `vet.log`):
+  - R1: `region = "=4.0.2"`. The Cargo.lock checksum 2b10e978…4c63f1c5 equals the sha256 of the registry's
+    region-4.0.2.crate.
+  - R2: the registry copy that builds (region-4.0.2/src) is byte-identical to the git checkout at 61ec3c6
+    (`diff -r` exit 0). So this section's reading holds for the published crate.
+  - R3: crates.io lists darfink as the publisher of 4.0.0-4.0.2 and of 3.0.0-3.0.2
+    (`vet-region-versions.json`).
+  - R4: our crate reaches region's unsafe only through the safe `lock` (src/lock.rs:35-38), which calls
+    `libc::mlock` (src/os/unix.rs:56), and through the guard's drop, which calls `libc::munlock`
+    (src/os/unix.rs:63). The unsafe `unlock` (src/lock.rs:68) is never called. region has 98 `unsafe`
+    mentions in all; the rest serve query, protect and alloc, which we don't call.
 
 ### 5.4 The design this supports (for the shape page)
 - **One buffer.** `#[repr(C, align(4096))] SecretPage { pin: [u8; 256], length, reply: [u8; 1024] }`.
@@ -260,6 +271,29 @@ Why SCTK + tiny-skia:
 - The cost is our own layout and drawing code. UNVERIFIED: about 1-2k lines.
 - The look stays open: the designers' options draw on the same primitives. There is no GUI code before the
   owner's pick (brief).
+
+### 5.5 The SIGINT path: signal-hook (PE1b)
+- **Why.** gpg-agent sends SIGINT when its client goes away (gnupg agent/call-pinentry.c:1319, libassuan
+  assuan-pipe-connect.c:483). Its default action would end the process with the terminal's echo still off.
+  rustix has no safe sigaction (only the unsafe `kernel_sigprocmask`), so our crate needs one from a crate.
+- **The call.** `signal_hook::low_level::pipe::register(SIGINT, OwnedFd)` is a safe fn (signal-hook 0.4.6
+  src/low_level/pipe.rs:196).
+  - The handler writes one byte to our pipe, and every wait polls it.
+  - signal-hook-registry sets SA_RESTART (lib.rs:187). poll still returns EINTR, and the pipe makes the wake
+    race-free.
+- **Vet, as for region:**
+  - R1: `signal-hook = "=0.4.6"`. The lock checksums 49f7447a… (signal-hook) and c4db69cb…
+    (signal-hook-registry 1.4.8) equal the registry .crate sha256s.
+  - R2: read in the registry copy that builds; no git checkout was read.
+  - R3: vorner publishes every listed version of both crates (`vet-signal-hook-versions.json`,
+    `vet-signal-hook-registry-versions.json`).
+  - R4: the unsafe we reach:
+    - pipe.rs:175 `libc::send` (a 0-byte probe)
+    - pipe.rs:185 `super::register`
+    - the handler's wake (pipe.rs:103-129)
+    - the registry's `libc::sigaction` (lib.rs:165-199)
+    The registry has 31 `unsafe` mentions in all.
+- Only the binary uses it, behind `host`. The library stays no_std, with no signal code.
 
 ## 6. The no-display fallback
 - security-myoslabs C14: fall back to the TTY when WAYLAND_DISPLAY is unset.

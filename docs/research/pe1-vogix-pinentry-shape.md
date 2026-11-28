@@ -96,6 +96,8 @@ skipped.
 - **The page.** `#[repr(C, align(4096))] SecretPage { pin: [u8; 256], length: PinLength, reply: [u8; 1024] }`.
   - It lives on main's stack, never moved, and is only lent `&mut`. It is ZeroizeOnDrop.
   - It is locked by `region::lock`, which is safe and vetted (N§5.3). The guard drops after the wipe.
+  - The unsafe it reaches (R4, N§5.3): `libc::mlock` (region src/os/unix.rs:56) and, on the guard's drop,
+    `libc::munlock` (:63). The SIGINT path reaches signal-hook's pipe write and `libc::sigaction` (N§5.5).
   - No Vec and no String, so no stale copies.
 - **Startup, first in main:**
   1. `set_dumpable_behavior(NotDumpable)`

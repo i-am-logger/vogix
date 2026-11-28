@@ -15,15 +15,21 @@ categories = ["no-std", "authentication"]
 # The binary's edge: stdin and stdout, the process hardening, the page lock. The
 # library builds without it, for a target with no std at all.
 default = ["host"]
-host = ["dep:rustix", "dep:region"]
+host = ["dep:rustix", "dep:region", "dep:signal-hook"]
 
 [dependencies]
 # Derive only, no default features: no std, no alloc, no unsafe in our code.
 zeroize = { version = "1.8", default-features = false, features = ["derive"] }
-rustix = { version = "1.1", default-features = false, features = ["std", "process", "stdio"], optional = true }
+rustix = { version = "1.1", default-features = false, features = ["std", "process", "stdio", "termios", "fs", "event", "pipe"], optional = true }
 # A safe `lock` over mlock(2), pinned to the version whose source was read
 # (docs/research/pe1-vogix-pinentry.md §5.3).
 region = { version = "=4.0.2", optional = true }
+# The agent's SIGINT as a byte on a pipe, through a safe call (low_level::pipe::register);
+# pinned to the version whose source was read (docs/research/pe1-vogix-pinentry.md §5.5).
+signal-hook = { version = "=0.4.6", default-features = false, optional = true }
+
+[dev-dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "pty", "termios", "fs", "process", "event"] }
 
 [[bin]]
 name = "vogix-pinentry"

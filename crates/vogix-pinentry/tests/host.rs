@@ -15,9 +15,6 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 /// The greeting's start, before the process id.
 const GREETING: &str = "OK Pleased to meet you, process ";
 
-/// The owner of a non-dumpable process's /proc files: root (proc(5)).
-const ROOT: u32 = 0;
-
 /// The smallest lock: the one secret page.
 const PAGE_KIB: u64 = 4;
 
@@ -64,7 +61,13 @@ fn it_is_hardened_before_it_greets() {
         .uid();
     drop(child.stdin.take());
     let exit = child.wait().expect("it exits");
-    assert_eq!(owner, ROOT, "non-dumpable: /proc/<pid> belongs to root");
+    let ours = fs::metadata("/proc/self").expect("our own /proc").uid();
+    // proc(5): a non-dumpable process's files belong to root, which a user
+    // namespace such as the Nix build sandbox shows as the overflow id.
+    assert_ne!(
+        owner, ours,
+        "non-dumpable: /proc/<pid> no longer belongs to its user"
+    );
     let core = limits
         .lines()
         .find(|line| line.starts_with("Max core file size"))

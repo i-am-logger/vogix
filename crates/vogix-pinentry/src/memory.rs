@@ -7,6 +7,12 @@ use zeroize::{Zeroize, ZeroizeOnDrop};
 /// The longest PIN or passphrase the page holds.
 const PIN_LIMIT: usize = 256;
 
+/// Room for the line end a terminal read brings after the PIN.
+const LINE_END: usize = 1;
+
+/// The PIN's room in the page: the PIN, and its line end while it is read.
+const PIN_ROOM: usize = PIN_LIMIT + LINE_END;
+
 /// The reply line: "D ", the PIN with every byte escaped at worst into three,
 /// and LF.
 const REPLY_LIMIT: usize = 1024;
@@ -39,6 +45,64 @@ pub enum Pushed {
     Full,
 }
 
+/// The page's unused room, lent to one read from a terminal.
+///
+/// Whatever the read writes lands inside the page. Bytes past the count it
+/// reports are not part of the PIN, but they stay in the page until
+/// [`SecretPage::wipe`] zeroes them with the rest.
+#[derive(Debug)]
+pub struct FreeSpace<'page> {
+    /// The page's unused tail.
+    bytes: &'page mut [u8],
+}
+
+impl FreeSpace<'_> {
+    /// The seam where a terminal's bytes enter: the room to read into.
+    pub const fn bytes(&mut self) -> &mut [u8] {
+        self.bytes
+    }
+
+    /// What the read reports it wrote. A count past the room is refused, so
+    /// a wrong count is a typed error, never a cut or a panic.
+    ///
+    /// # Errors
+    ///
+    /// [`Overfilled`] when `count` is more than the room.
+    pub const fn filled(self, count: usize) -> Result<Filled, Overfilled> {
+        if count <= self.bytes.len() {
+            Ok(Filled { count })
+        } else {
+            Err(Overfilled)
+        }
+    }
+}
+
+/// How much one read wrote into a [`FreeSpace`], checked against its room.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Filled {
+    /// The bytes written.
+    count: usize,
+}
+
+/// A read reported more bytes than its room holds.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Overfilled;
+
+/// What one read from a terminal left in the page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LineRead {
+    /// The line ended: the page holds the PIN, which may be empty, without
+    /// its line end.
+    Complete,
+    /// Part of a line came, with no line end yet: read again.
+    Partial,
+    /// The line passed what the page holds. The page is wiped; the rest of
+    /// the line is the host's to flush, and the PIN is refused, never cut.
+    TooLong,
+    /// The terminal ended with nothing more to read.
+    EndOfInput,
+}
+
 /// The PIN and the line that carries it, in one page-aligned block.
 ///
 /// It is meant to sit on `main`'s stack, lent out as `&mut`, never moved,
@@ -61,7 +125,7 @@ pub enum Pushed {
 #[repr(C, align(4096))]
 pub struct SecretPage {
     /// The PIN's bytes, of which the first `length` are entered.
-    pin: [u8; PIN_LIMIT],
+    pin: [u8; PIN_ROOM],
     /// The reply line, built by [`SecretPage::reply`].
     reply: [u8; REPLY_LIMIT],
     /// How many bytes of `pin` are entered.
@@ -85,7 +149,7 @@ impl SecretPage {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            pin: [0; PIN_LIMIT],
+            pin: [0; PIN_ROOM],
             reply: [0; REPLY_LIMIT],
             length: 0,
         }
@@ -93,6 +157,9 @@ impl SecretPage {
 
     /// Appends one byte of the PIN.
     pub fn push(&mut self, byte: PinByte) -> Pushed {
+        if self.length >= PIN_LIMIT {
+            return Pushed::Full;
+        }
         let Some(slot) = self.pin.get_mut(self.length) else {
             return Pushed::Full;
         };
@@ -107,6 +174,52 @@ impl SecretPage {
         if let Some(slot) = self.pin.get_mut(self.length) {
             *slot = 0;
         }
+    }
+
+    /// Lends the page's unused room to one read from a terminal, straight
+    /// into `pin`, and says what it left. A terminal in canonical mode hands
+    /// over at most one line per read, its line end included.
+    ///
+    /// ```rust
+    /// use vogix_pinentry::{LineRead, Overfilled, SecretPage};
+    ///
+    /// let mut page = SecretPage::new();
+    /// let read = page.read_line(|mut space| {
+    ///     space.bytes().get_mut(..4).ok_or(Overfilled)?.copy_from_slice(b"123\n");
+    ///     space.filled(4)
+    /// });
+    /// assert_eq!(read, Ok(LineRead::Complete));
+    /// assert_eq!(page.reply(), b"D 123\n");
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Whatever `read` fails with; the page keeps what it held before.
+    pub fn read_line<Failure, Reader>(&mut self, read: Reader) -> Result<LineRead, Failure>
+    where
+        Reader: FnOnce(FreeSpace<'_>) -> Result<Filled, Failure>,
+    {
+        let start = self.length;
+        let room = self.pin.get_mut(start..).unwrap_or_default();
+        let Filled { count } = read(FreeSpace { bytes: room })?;
+        let stop = start.saturating_add(count).min(PIN_ROOM);
+        let arrived = self.pin.get(start..stop).unwrap_or_default();
+        if arrived.is_empty() {
+            return Ok(LineRead::EndOfInput);
+        }
+        let Some(end) = arrived.iter().position(|&byte| byte == b'\n') else {
+            if stop > PIN_LIMIT {
+                self.wipe();
+                return Ok(LineRead::TooLong);
+            }
+            self.length = stop;
+            return Ok(LineRead::Partial);
+        };
+        self.length = start.saturating_add(end);
+        if let Some(rest) = self.pin.get_mut(self.length..stop) {
+            rest.zeroize();
+        }
+        Ok(LineRead::Complete)
     }
 
     /// Whether nothing is entered.

@@ -52,7 +52,7 @@ mod wire;
 pub use machine::{
     Answer, Buttons, Dialog, Effect, Effects, Event, Machine, ProcessId, Repeat, Seconds,
 };
-pub use memory::{PinByte, Pushed, SecretPage};
+pub use memory::{Filled, FreeSpace, LineRead, Overfilled, PinByte, Pushed, SecretPage};
 pub use reply::{Datum, Encoder, Reply, Status, WireError};
 pub use text::Text;
 pub use wire::{Line, Splitter, Wire};
