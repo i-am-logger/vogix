@@ -6,6 +6,7 @@
 // device list. Reads on both bar orientations: two wrapped lines on a
 // rail, one elided line on a horizontal bar.
 import QtQuick
+import Quickshell.Services.Pipewire
 import qs.Bar.widgets
 import qs.Services
 import qs.Vogix
@@ -14,7 +15,7 @@ FrameCell {
     id: root
 
     readonly property bool vertical: axis?.vertical ?? false
-    readonly property var audio: Audio.sink?.audio ?? null
+    readonly property PwNodeAudio audio: Audio.sink?.audio ?? null
     readonly property bool muted: audio?.muted ?? false
 
     // On a rail the bar's own thickness is the budget; the fallback is

@@ -9,7 +9,7 @@ import Quickshell.Services.UPower
 Singleton {
     id: root
 
-    readonly property var device: UPower.displayDevice
+    readonly property UPowerDevice device: UPower.displayDevice
     // UPower answered: the display device only turns ready once the
     // daemon's properties arrive, so false means no UPower on the bus —
     // battery state is UNKNOWN then, not "on mains".

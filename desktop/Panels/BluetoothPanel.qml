@@ -9,7 +9,7 @@ import qs.Vogix
 ColumnLayout {
     id: root
 
-    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property BluetoothAdapter adapter: Bluetooth.defaultAdapter
 
     Component.onCompleted: {
         if (root.adapter)

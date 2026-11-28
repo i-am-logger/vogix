@@ -666,6 +666,9 @@
           # A panel shows state, it never loads it on show (screen-reflects-state; QG3).
           desktop-no-load-on-show = import ./nix/checks/desktop-no-load-on-show.nix { inherit pkgs; };
 
+          # `property var` in desktop QML may only fall (QG2).
+          desktop-var-ratchet = import ./nix/checks/desktop-var-ratchet.nix { inherit pkgs; };
+
           # The focused-window border is >= 3:1 against the background in every
           # built-in theme, night and day (spec 17, HB1).
           border-contrast = import ./nix/checks/border-contrast.nix {

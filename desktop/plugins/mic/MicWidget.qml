@@ -7,7 +7,7 @@ import qs.Vogix
 BarText {
     id: root
 
-    readonly property var source: Pipewire.defaultAudioSource
+    readonly property PwNode source: Pipewire.defaultAudioSource
 
     PwObjectTracker {
         objects: root.source ? [root.source] : []

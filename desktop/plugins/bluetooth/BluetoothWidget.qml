@@ -9,7 +9,7 @@ import qs.Vogix
 BarText {
     id: root
 
-    readonly property var adapter: Bluetooth.defaultAdapter
+    readonly property BluetoothAdapter adapter: Bluetooth.defaultAdapter
     readonly property bool anyConnected:
         Bluetooth.devices.values.some(d => d.connected)
 

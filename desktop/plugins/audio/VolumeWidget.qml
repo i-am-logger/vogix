@@ -1,13 +1,14 @@
 // Sink volume: icon + percent; click opens the audio panel, middle-click
 // mutes, wheel nudges.
 import QtQuick
+import Quickshell.Services.Pipewire
 import qs.Bar.widgets
 import qs.Services
 
 BarText {
     id: root
 
-    readonly property var audio: Audio.sink?.audio ?? null
+    readonly property PwNodeAudio audio: Audio.sink?.audio ?? null
 
     text: {
         if (!root.audio)
