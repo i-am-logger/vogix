@@ -82,6 +82,90 @@ pub(super) const DERIVED_LEVELS: [(&str, Scale, Level); 3] = [
     ("warning_minus_4", Scale::Warning, Level { steps: -4 }),
 ];
 
+/// A palette's polarity: the near extreme its background sinks toward.
+#[derive(Clone, Copy)]
+pub(super) enum Polarity {
+    Dark,
+    Light,
+}
+
+impl Polarity {
+    pub(super) fn parse(name: &str) -> Option<Polarity> {
+        match name {
+            "dark" => Some(Polarity::Dark),
+            "light" => Some(Polarity::Light),
+            _ => None,
+        }
+    }
+
+    fn near_extreme(self) -> &'static str {
+        match self {
+            Polarity::Dark => "#000000",
+            Polarity::Light => "#ffffff",
+        }
+    }
+}
+
+/// The design system's default step count.
+const DEFAULT_STEPS: u8 = 10;
+/// How far background[-steps] runs toward the near extreme: sunken surfaces.
+const SUNKEN: f64 = 0.5;
+
+/// Level `j` of ±`steps` of `scale`, as the reference's `level` computes it
+/// (scripts/vogix.py, DS §4): below 0 toward `background`, above 0 toward the
+/// scale's bright; the background below 0 sinks toward the polarity's near
+/// extreme, half way at -steps (DSY1V). Stored colours come back exactly at
+/// t = 0 and t = 1.
+pub(super) fn level(
+    colors: &HashMap<String, String>,
+    scale: Scale,
+    j: i8,
+    steps: u8,
+    polarity: Option<Polarity>,
+) -> Result<String, String> {
+    if steps == 0 || j.unsigned_abs() > steps {
+        return Err(format!("level {j} of ±{steps}"));
+    }
+    let stored = |key: &str| colors.get(key).ok_or_else(|| format!("no {key}"));
+    let t = f64::from(j.unsigned_abs()) / f64::from(steps);
+    // (from, toward, t, whether toward is reached at ±steps)
+    let (from, toward, t, reaches) = match (scale, j < 0) {
+        (Scale::Background, true) => {
+            let polarity =
+                polarity.ok_or_else(|| format!("background[{j}] needs the palette's polarity"))?;
+            (
+                stored(scale.key())?.as_str(),
+                polarity.near_extreme(),
+                SUNKEN * t,
+                false,
+            )
+        }
+        (_, true) => (
+            stored(scale.key())?.as_str(),
+            stored(Scale::Background.key())?.as_str(),
+            t,
+            true,
+        ),
+        (_, false) => (
+            stored(scale.key())?.as_str(),
+            stored(&scale.bright_key())?.as_str(),
+            t,
+            true,
+        ),
+    };
+    let exact = |hex: &str| format!("#{}", hex.trim_start_matches('#').to_lowercase());
+    if j == 0 {
+        return Ok(exact(from));
+    }
+    if reaches && j.unsigned_abs() == steps {
+        return Ok(exact(toward));
+    }
+    match (hex_to_oklab(from), hex_to_oklab(toward)) {
+        (Some(from), Some(toward)) => Ok(mix(from, toward, t)),
+        _ => Err(format!("not a hex colour: {from} or {toward}")),
+    }
+}
+
 /// A level below 0 of `from`: |steps|/10 of the way toward `background`, as the
 /// reference's `level` computes it; `None` when either colour is not hex.
 pub(super) fn below(from: &str, background: &str, level: Level) -> Option<String> {
@@ -134,6 +218,7 @@ pub(super) fn missing_roles(colors: &HashMap<String, String>) -> Vec<String> {
 /// role whose value is not a `#rrggbb` colour.
 pub(super) fn to_vogix16(
     colors: &HashMap<String, String>,
+    polarity: Option<Polarity>,
 ) -> Result<HashMap<String, String>, String> {
     let stored = |key: &str| -> Result<Lab, String> {
         colors
@@ -149,20 +234,8 @@ pub(super) fn to_vogix16(
             colors[key].trim_start_matches('#').to_lowercase()
         ))
     };
-    // A level: toward background below 0, toward the scale's bright above, as `level` does
-    let leveled = |scale: Scale, level: Level| -> Result<String, String> {
-        let from = stored(scale.key())?;
-        let toward = if level.steps < 0 {
-            stored(Scale::Background.key())?
-        } else {
-            stored(&scale.bright_key())?
-        };
-        Ok(mix(
-            from,
-            toward,
-            f64::from(level.steps.unsigned_abs()) / STEPS,
-        ))
-    };
+    // A slot's level, in the default ±10 steps
+    let leveled = |scale: Scale, at: Level| level(colors, scale, at.steps, DEFAULT_STEPS, polarity);
     TABLE
         .iter()
         .map(|(slot, source)| {

@@ -306,3 +306,38 @@ red = "#ff5555"
     assert!(!colors.contains_key("color02"));
     assert!(!colors.contains_key("cursor_bg"));
 }
+
+/// The background below 0 sinks toward the palette's near extreme, half way at
+/// -steps (DSY1V): every background scale vector of the design system's
+/// conformance vectors (tests/fixtures/design-system-v1/background-levels.json),
+/// hex for hex, at -steps..+steps.
+#[test]
+fn background_levels_are_the_design_system_vectors() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/design-system-v1/background-levels.json"
+    ))
+    .unwrap();
+    let vectors = fixture["vectors"].as_array().unwrap();
+    assert_eq!(vectors.len(), 12);
+    for vector in vectors {
+        let colors: HashMap<String, String> =
+            serde_json::from_value(vector["colors"].clone()).unwrap();
+        let polarity = design_system_v1::Polarity::parse(vector["polarity"].as_str().unwrap());
+        let steps = u8::try_from(vector["steps"].as_u64().unwrap()).unwrap();
+        let top = i8::try_from(steps).unwrap();
+        let got: Vec<String> = (top.checked_neg().unwrap()..=top)
+            .map(|j| {
+                design_system_v1::level(
+                    &colors,
+                    design_system_v1::Scale::Background,
+                    j,
+                    steps,
+                    polarity,
+                )
+                .unwrap()
+            })
+            .collect();
+        let want: Vec<String> = serde_json::from_value(vector["levels"].clone()).unwrap();
+        assert_eq!(got, want, "{} ±{steps}", vector["palette"]);
+    }
+}
