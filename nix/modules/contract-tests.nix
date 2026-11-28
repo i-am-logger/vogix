@@ -352,7 +352,28 @@ let
     ++ lazygitTests
     ++ dircolorsTests
     ++ reloadMethodTests
-    ++ terminalPaletteTests;
+    ++ terminalPaletteTests
+    ++ mediaTests;
+
+  # ── Blender (#90) and Spicetify (#60) (AP10): the roles in each app's own format ──
+  mediaRole = colors: name: colors.${name} or colors.${builtins.replaceStrings [ "_" ] [ "-" ] name};
+  blenderPreset = colors:
+    let r = render "blender" colors;
+    in if builtins.isAttrs r then r.files."4.5/scripts/presets/interface_theme/vogix.xml" or "" else "";
+  spicetifyIni = colors: let r = render "spicetify" colors; in if builtins.isString r then r else "";
+  mediaTests = lib.concatMap
+    (colors: [
+      (check "blender: the 3D view background is background"
+        (lib.hasInfix "gradient=\"${mediaRole colors "background"}\"" (blenderPreset colors)))
+      (check "blender: widget text is foreground_text"
+        (lib.hasInfix "text=\"${mediaRole colors "foreground_text"}\"" (blenderPreset colors)))
+      (check "spicetify: [vogix] main is background"
+        (lib.hasInfix "[vogix]" (spicetifyIni colors)
+          && lib.hasInfix "main = ${bare (mediaRole colors "background")}\n" (spicetifyIni colors)))
+      (check "spicetify: text is foreground_text"
+        (lib.hasInfix "text = ${bare (mediaRole colors "foreground_text")}\n" (spicetifyIni colors)))
+    ])
+    [ darkColors lightColors ];
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);
