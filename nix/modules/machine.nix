@@ -279,7 +279,8 @@ in
           CapabilityBoundingSet = "CAP_SYS_TTY_CONFIG";
           DevicePolicy = "closed";
           DeviceAllow = [
-            "/dev/tty0 rw"
+            # The owner writes ESC ] R to each allocated /dev/ttyN (VU1, C3).
+            "char-tty w"
             "char-hidraw rw"
             "char-usb_device rw"
           ];

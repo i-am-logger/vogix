@@ -9,7 +9,7 @@
 { pkgs }:
 
 let
-  budget = 2;
+  budget = 0;
   fs = pkgs.lib.fileset;
 in
 pkgs.runCommand "vogix-unsafe-count"
@@ -20,12 +20,12 @@ pkgs.runCommand "vogix-unsafe-count"
   };
   nativeBuildInputs = [ pkgs.gnugrep pkgs.findutils ];
 } ''
-  count=$(find "$src" -name '*.rs' -print0 \
-    | xargs -0 grep -hE 'unsafe *(\{|fn|impl)' \
-    | wc -l)
+  # awk counts matching lines like grep -c, and exits 0 when there are none.
+  count=$(find "$src" -name '*.rs' -exec cat {} + \
+    | awk '/unsafe *(\{|fn|impl)/ { n++ } END { print n + 0 }')
   if [ "$count" -ne ${toString budget} ]; then
     echo "unsafe-count: $count sites, budget ${toString budget}" >&2
-    find "$src" -name '*.rs' -print0 | xargs -0 grep -nE 'unsafe *(\{|fn|impl)' >&2 || true
+    find "$src" -name '*.rs' -exec awk '/unsafe *(\{|fn|impl)/ { print FILENAME ":" FNR ": " $0 }' {} + >&2
     exit 1
   fi
   echo "unsafe-count: $count sites, budget ${toString budget}" > "$out"

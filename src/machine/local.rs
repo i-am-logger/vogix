@@ -107,7 +107,7 @@ pub fn serve(config_path: &Path) -> OwnerExit {
             return OwnerExit::TempFail;
         }
     };
-    let mut owner = LocalOwner::new(config, PathBuf::from(console::CONSOLE_DEVICE), &trampoline);
+    let mut owner = LocalOwner::new(config, console::ConsolePaths::system(), &trampoline);
     let mut reporter = Reporter::new(status_dir, notifier);
     start(
         &mut owner,
@@ -234,7 +234,7 @@ struct CommandTrack {
 #[derive(Debug)]
 struct LocalOwner {
     console_enabled: bool,
-    console_device: PathBuf,
+    console_device: console::ConsolePaths,
     /// The last palette accepted from the drop zone.
     palette: Option<MachinePalette>,
     /// Why the drop zone's current palette was rejected, while it is.
@@ -245,7 +245,11 @@ struct LocalOwner {
 }
 
 impl LocalOwner {
-    fn new(config: MachineConfig, console_device: PathBuf, trampoline: &Trampoline) -> Self {
+    fn new(
+        config: MachineConfig,
+        console_device: console::ConsolePaths,
+        trampoline: &Trampoline,
+    ) -> Self {
         let tracks = config
             .command_devices()
             .map(|(name, slot, device)| {
@@ -643,7 +647,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), true),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(MachinePalette::load_from_zone(dir.path()));
@@ -661,7 +665,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, false)));
@@ -689,7 +693,7 @@ mod tests {
         fs::write(dir.path().join("exit"), "3").unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, false)));
@@ -720,7 +724,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, false)));
@@ -743,7 +747,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, false)));
@@ -774,7 +778,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, false)));
@@ -808,7 +812,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         let mut p = palette(NORD1, false);
@@ -829,7 +833,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut owner = LocalOwner::new(
             config(dir.path(), false),
-            dir.path().join("tty0"),
+            console::ConsolePaths::under(dir.path()),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, false)));
@@ -859,10 +863,10 @@ mod tests {
     #[test]
     fn a_console_write_failure_is_an_error_and_a_palette_without_console_waits() {
         let dir = tempfile::tempdir().unwrap();
-        // /dev/null is no VT: the owner reports the GIO_CMAP failure.
+        // No vt parameters there: the owner reports the read failure.
         let mut owner = LocalOwner::new(
             config(dir.path(), true),
-            PathBuf::from("/dev/null"),
+            console::ConsolePaths::under(&dir.path().join("no-console")),
             &crate::machine::reactor::test_trampoline(),
         );
         owner.accept(Ok(palette(NORD1, true)));
@@ -874,7 +878,7 @@ mod tests {
                 .detail
                 .as_deref()
                 .unwrap()
-                .starts_with("GIO_CMAP on /dev/null"),
+                .starts_with("cannot read the VT palette from"),
             "{console:?}"
         );
 
@@ -898,11 +902,11 @@ mod tests {
         let status_dir = dir.path().join("status");
         fs::create_dir(&status_dir).unwrap();
         let mut reporter = Reporter::new(status_dir, Some(notifier));
-        // /dev/null is no VT, so the reconcile's outcome is a GIO_CMAP error,
+        // No vt parameters there, so the reconcile's outcome is a read error,
         // which only a reconcile reports.
         let mut owner = LocalOwner::new(
             config(dir.path(), true),
-            PathBuf::from("/dev/null"),
+            console::ConsolePaths::under(&dir.path().join("no-console")),
             &crate::machine::reactor::test_trampoline(),
         );
 
@@ -915,7 +919,7 @@ mod tests {
         };
         let first = next();
         assert!(
-            first.starts_with("STATUS=console error: GIO_CMAP on /dev/null"),
+            first.starts_with("STATUS=console error: cannot read the VT palette from"),
             "{first}"
         );
         assert_eq!(next(), "READY=1");
