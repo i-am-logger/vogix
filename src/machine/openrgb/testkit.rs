@@ -15,9 +15,8 @@ use super::model::{
     ZoneType, ZoneV6,
 };
 use super::wire::{Frame, PacketId, RgbColor, WireString, Writer};
-use std::io;
-use std::net::Ipv4Addr;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::net::{Ipv4Addr, SocketAddrV4};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 /// Largest-allocation probe: a global allocator that, while armed on the
 /// current thread, records the largest single allocation or reallocation size
@@ -735,27 +734,20 @@ pub struct RefusingPort {
 
 impl RefusingPort {
     pub fn new() -> Self {
-        // SAFETY: plain socket(2) call.
-        let fd = unsafe { libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0) };
-        assert!(fd >= 0, "socket: {}", io::Error::last_os_error());
-        // SAFETY: socket returned a fresh fd that nothing else owns.
-        let socket = unsafe { OwnedFd::from_raw_fd(fd) };
-        // SAFETY: an all-zero sockaddr_in is valid; the fields are then set.
-        let mut addr: libc::sockaddr_in = unsafe { std::mem::zeroed() };
-        addr.sin_family = libc::AF_INET as libc::sa_family_t;
-        addr.sin_addr.s_addr = u32::from(Ipv4Addr::LOCALHOST).to_be();
-        let mut len = std::mem::size_of::<libc::sockaddr_in>() as libc::socklen_t;
-        // SAFETY: `addr` is a valid sockaddr_in of the length given.
-        let rc = unsafe { libc::bind(socket.as_raw_fd(), (&raw const addr).cast(), len) };
-        assert_eq!(rc, 0, "bind: {}", io::Error::last_os_error());
-        // SAFETY: `addr` and `len` are valid for writes of a sockaddr_in.
-        let rc =
-            unsafe { libc::getsockname(socket.as_raw_fd(), (&raw mut addr).cast(), &raw mut len) };
-        assert_eq!(rc, 0, "getsockname: {}", io::Error::last_os_error());
-        Self {
-            socket,
-            port: u16::from_be(addr.sin_port),
-        }
+        // Bound but never listening: a connect to it is refused.
+        let socket = rustix::net::socket_with(
+            rustix::net::AddressFamily::INET,
+            rustix::net::SocketType::STREAM,
+            rustix::net::SocketFlags::CLOEXEC,
+            None,
+        )
+        .expect("socket");
+        rustix::net::bind(&socket, &SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bind");
+        let bound = rustix::net::getsockname(&socket).expect("getsockname");
+        let port = SocketAddrV4::try_from(bound)
+            .expect("an IPv4 address")
+            .port();
+        Self { socket, port }
     }
 
     pub fn port(&self) -> u16 {

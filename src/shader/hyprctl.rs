@@ -13,10 +13,12 @@ use std::path::Path;
 
 /// Check that Hyprland is running.
 pub fn check_environment() -> Result<()> {
-    if std::env::var("HYPRLAND_INSTANCE_SIGNATURE").is_err() {
-        return Err(VogixError::HyprlandNotRunning);
-    }
-    Ok(())
+    check_signature(std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok().as_deref())
+}
+
+/// Hyprland runs when the session names its instance.
+fn check_signature(signature: Option<&str>) -> Result<()> {
+    signature.map(|_| ()).ok_or(VogixError::HyprlandNotRunning)
 }
 
 /// Apply a screen shader from the given file path.
@@ -43,33 +45,19 @@ fn set_screen_shader(value: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serial_test::serial;
+
+    const INSTANCE: &str = "test_instance";
 
     #[test]
-    #[serial]
-    fn check_environment_no_signature() {
-        let original = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok();
-        unsafe { std::env::remove_var("HYPRLAND_INSTANCE_SIGNATURE") };
-
-        let err = check_environment().unwrap_err();
-        assert!(matches!(err, VogixError::HyprlandNotRunning));
-
-        if let Some(val) = original {
-            unsafe { std::env::set_var("HYPRLAND_INSTANCE_SIGNATURE", val) };
-        }
+    fn no_signature_means_hyprland_is_not_running() {
+        assert!(matches!(
+            check_signature(None),
+            Err(VogixError::HyprlandNotRunning)
+        ));
     }
 
     #[test]
-    #[serial]
-    fn check_environment_with_signature() {
-        let original = std::env::var("HYPRLAND_INSTANCE_SIGNATURE").ok();
-        unsafe { std::env::set_var("HYPRLAND_INSTANCE_SIGNATURE", "test_instance") };
-
-        assert!(check_environment().is_ok());
-
-        match original {
-            Some(val) => unsafe { std::env::set_var("HYPRLAND_INSTANCE_SIGNATURE", val) },
-            None => unsafe { std::env::remove_var("HYPRLAND_INSTANCE_SIGNATURE") },
-        }
+    fn a_signature_means_hyprland_runs() {
+        assert!(check_signature(Some(INSTANCE)).is_ok());
     }
 }

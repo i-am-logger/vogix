@@ -9,7 +9,7 @@
 { pkgs }:
 
 let
-  budget = 25;
+  budget = 13;
   fs = pkgs.lib.fileset;
 in
 pkgs.runCommand "vogix-unsafe-count"

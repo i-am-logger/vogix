@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::ffi::CString;
 use std::fs::{File, Metadata, OpenOptions};
 use std::io;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
@@ -152,20 +152,14 @@ fn open_beneath(dir: &File, name: &[u8]) -> io::Result<File> {
     let name = CString::new(name).map_err(|_| {
         io::Error::new(io::ErrorKind::InvalidInput, "file name contains a NUL byte")
     })?;
-    // SAFETY: `dir` is an open directory fd and `name` a NUL-terminated
-    // string, both alive for the call; openat has no other preconditions.
-    let fd = unsafe {
-        libc::openat(
-            dir.as_raw_fd(),
-            name.as_ptr(),
-            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC,
-        )
-    };
-    if fd < 0 {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: openat returned a fresh fd that nothing else owns.
-    Ok(File::from(unsafe { OwnedFd::from_raw_fd(fd) }))
+    use rustix::fs::OFlags;
+    let fd = rustix::fs::openat(
+        dir,
+        name.as_c_str(),
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+        rustix::fs::Mode::empty(),
+    )?;
+    Ok(File::from(fd))
 }
 
 /// What the acceptance rule looks at, taken from the opened file's fstat.
