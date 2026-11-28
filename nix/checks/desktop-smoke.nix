@@ -406,11 +406,15 @@ pkgs.runCommand "vogix-desktop-smoke"
   # time: the run's overall timeout is the only bound, and the result
   # names what a run it stopped was waiting for.
   waiting() { echo "$*" > $TMPDIR/awaiting; }
+  # A launched shell's waits stop early when it is gone (step_check,
+  # shell-runs.nix; IV156).
+  SHELL_UP=0
   # Runs its command every 0.1 s until it succeeds.
   await() {
     waiting "$1"
     shift
-    until "$@" > $TMPDIR/last 2>&1; do sleep 0.1; done
+    step_start
+    until "$@" > $TMPDIR/last 2>&1; do step_check; sleep 0.1; done
   }
   # A run of the shell ends as its unit's stop ends it, with everything
   # it started (end_run, shell-runs.nix).
@@ -420,8 +424,10 @@ pkgs.runCommand "vogix-desktop-smoke"
     RUN=$1
     VOGIX_SHELL_RUN=$1 ${execStart} > $TMPDIR/$1 2>&1 &
     QSPID=$!
+    SHELL_UP=1
   }
   stop() {
+    SHELL_UP=0
     end_run $RUN
     wait $QSPID 2>/dev/null
   }
@@ -437,10 +443,12 @@ pkgs.runCommand "vogix-desktop-smoke"
     local label=$1 expected=$2 reply
     shift 2
     waiting "vogix desktop $* to answer /$expected/"
+    step_start
     while :; do
       reply=$(vogix desktop "$@" 2>&1)
       [[ $reply =~ $expected ]] && break
       printf '%s\n' "$reply" > $TMPDIR/last
+      step_check "$reply"
       sleep 0.1
     done
     printf '%s\n' "$reply" | sed "s|^|$label |" >> $R
@@ -470,10 +478,12 @@ pkgs.runCommand "vogix-desktop-smoke"
     local label=$1 answer=$2 reply
     shift 2
     waiting "qs ipc call $* to answer $answer"
+    step_start
     while :; do
       reply=$(qs -c vogix ipc call "$@" 2>&1)
       [ "$reply" = "$answer" ] && break
       printf '%s\n' "$reply" > $TMPDIR/last
+      step_check "$reply"
       sleep 0.1
     done
     echo "$label $reply" >> $R
@@ -782,7 +792,9 @@ pkgs.runCommand "vogix-desktop-smoke"
   # each probe that ran logged (a probe the run never reached has no log).
   grep -qx DONE $TMPDIR/result || {
     stopped_short $cage_status 900
-    for log in qs-geometry.log qs-state.log; do
+    # A step that stopped early says why (IV156).
+    stopped_report
+    for log in qs-geometry.log qs-state.log qs-shots-1.log qs-shots-1.25.log; do
       grep -h 'waiting for' $TMPDIR/$log 2>/dev/null | tail -n 1 || true
     done
     exit 1

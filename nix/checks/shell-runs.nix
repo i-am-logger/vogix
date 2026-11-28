@@ -59,6 +59,40 @@ pkgs.writeText "shell-runs.sh" ''
     done
   }
 
+  # A wait that gives up, saying why, instead of holding the run to its
+  # bound (IV156). A wait calls step_start once, then step_check REPLY on
+  # each pass. It stops the run when a launched shell (SHELL_UP=1, pid
+  # QSPID) has exited, when quickshell answers "No running instances"
+  # 50 times in a row, or when the step has run STEP_BOUND s (120 unless
+  # set). step_die writes the step, the last reply, `qs list --all` and
+  # the tail of the run RUN's log to $TMPDIR/stopped, which
+  # stopped_report prints, then ends the run's processes and the rest of
+  # the process group, so cage returns now rather than at the bound.
+  step_start() { STEP_T0=$SECONDS; STEP_ABSENT=0; }
+  step_check() {
+    case "''${1:-}" in
+      *"No running instances"*) STEP_ABSENT=$((STEP_ABSENT + 1)) ;;
+      *) STEP_ABSENT=0 ;;
+    esac
+    [ "$STEP_ABSENT" -lt 50 ] || step_die "quickshell answered \"No running instances\" 50 times in a row"
+    if [ "''${SHELL_UP:-0}" = 1 ] && ! kill -0 "$QSPID" 2>/dev/null; then
+      step_die "the shell (pid $QSPID) exited"
+    fi
+    [ $((SECONDS - STEP_T0)) -lt "''${STEP_BOUND:-120}" ] || step_die "the step ran ''${STEP_BOUND:-120} s"
+  }
+  step_die() {
+    {
+      echo "── stopped early: $1"
+      echo "── step: $(cat $TMPDIR/awaiting 2>/dev/null)"
+      echo "── last reply:"; cat $TMPDIR/last 2>/dev/null
+      echo "── qs list --all:"; qs list --all 2>&1
+      if [ -n "''${RUN:-}" ]; then echo "── tail of $RUN:"; tail -n 40 "$TMPDIR/$RUN" 2>/dev/null; fi
+    } > $TMPDIR/stopped 2>&1
+    if [ -n "''${RUN:-}" ]; then end_run "$RUN" 2>/dev/null; fi
+    kill -KILL 0
+  }
+  stopped_report() { cat $TMPDIR/stopped 2>/dev/null || true; }
+
   # How a run that stopped before it was done ended, from cage's STATUS
   # under a bound of BOUND s: at the bound, on the step the caller's
   # `waiting` last named, or with a status of its own after that step.
@@ -66,6 +100,12 @@ pkgs.writeText "shell-runs.sh" ''
   stopped_short() {
     local step
     step="$(cat $TMPDIR/awaiting 2>/dev/null || true) (last: $(cat $TMPDIR/last 2>/dev/null || true))"
+    # A step that stopped the run early (step_die) killed cage's group,
+    # so cage's 137 is that, not the bound.
+    if [ -s $TMPDIR/stopped ]; then
+      echo "── the run stopped early, on $step"
+      return
+    fi
     case $1 in
       124 | 137) echo "── the run stopped at the $2 s bound, waiting for $step" ;;
       *) echo "── the run ended with cage's status $1 before it was done; its last wait was for $step" ;;

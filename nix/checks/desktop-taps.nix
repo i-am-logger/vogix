@@ -172,10 +172,12 @@ let
     await() {
       local s
       waiting "meters: $1"
+      step_start
       while :; do
         s=$(meters)
         case "$s" in *"$1"*) echo "$s" > "$TMPDIR/matched"; note "ok: $1"; return 0 ;; esac
         echo "$s" > "$TMPDIR/last"
+        step_check "$s"
         sleep "''${POLL:-0.5}"
       done
     }
@@ -185,10 +187,12 @@ let
     await_within() {
       local s end=$(( $3 + $1 * 1000000000 ))
       waiting "meters: $2 within $1 s"
+      step_start
       while :; do
         s=$(meters)
         case "$s" in *"$2"*) note "ok: $2 within $1 s"; return 0 ;; esac
         echo "$s" > "$TMPDIR/last"
+        step_check "$s"
         if [ "$(date +%s%N)" -gt "$end" ]; then
           note "FAIL: not '$2' within $1 s (last: '$s'):" $(taps)
           return 1
@@ -200,10 +204,12 @@ let
     await_stats() {
       local s
       waiting "stats: $1"
+      step_start
       while :; do
         s=$(qs -p "$qml" ipc call stats status 2>&1)
         case "$s" in *"$1"*) note "ok: stats $1"; return 0 ;; esac
         echo "$s" > "$TMPDIR/last"
+        step_check "$s"
         sleep 0.5
       done
     }
@@ -211,10 +217,12 @@ let
     await_privacy() {
       local s
       waiting "privacy: $1"
+      step_start
       while :; do
         s=$(qs -p "$qml" ipc call privacy status 2>&1)
         [ "$s" = "$1" ] && { note "ok: privacy $1"; return 0; }
         echo "$s" > "$TMPDIR/last"
+        step_check "$s"
         sleep 0.5
       done
     }
@@ -273,6 +281,7 @@ let
     # Launched as the unit launches it (desktop.detailedLogs = false).
     VOGIX_SHELL_RUN=qs.log qs -p "$qml" --no-detailed-logs > "$TMPDIR/qs.log" 2>&1 &
     QSPID=$!
+    RUN=qs.log SHELL_UP=1
 
     # 1. Before PipeWire, and with PipeWire but nothing playing: idle.
     await "$idle vu-mic:on"
@@ -386,6 +395,7 @@ let
     # card. Hiding the cell's bar stops nvidia-smi; the bar is shown again
     # while that nvidia-smi has not exited yet, and once it exits a new
     # one runs and the cell stays on.
+    SHELL_UP=0
     end_run qs.log
     wait $QSPID
     nvsys=$TMPDIR/nvsys
@@ -405,6 +415,7 @@ let
       --ro-bind $nvsys /sys --die-with-parent -- \
       env VOGIX_SHELL_RUN=qs-gpu.log qs -p "$qml" --no-detailed-logs > "$TMPDIR/qs-gpu.log" 2>&1 &
     QSPID=$!
+    RUN=qs-gpu.log SHELL_UP=1
     await "stats:gpu,uptime"
     await_stats '"hasGpu":true'
     nv1=$(tap_pid nvidia-smi)
@@ -436,6 +447,7 @@ let
     # longer held.
     rm "$XDG_RUNTIME_DIR/nvidia-smi-release"
     echo > "$XDG_RUNTIME_DIR/nvidia-smi-release"
+    SHELL_UP=0
     end_run qs-gpu.log
     wait $QSPID
     kill $PWPID $PLAYPID 2>/dev/null
@@ -480,6 +492,8 @@ pkgs.runCommand "vogix-desktop-taps"
 
   echo "── result:"; cat $TMPDIR/result || true
   echo "── qs.log (vogix lines):"; grep -h vogix $TMPDIR/qs.log $TMPDIR/qs-gpu.log || true
+  # A run a step stopped early (IV156) reports why and ends here.
+  if [ -s $TMPDIR/stopped ]; then stopped_short $cage_status 600; stopped_report; exit 1; fi
   # --no-detailed-logs is accepted and keeps quickshell's DEBUG records
   # out of the log: about 3 KB of warnings for this run, against ~64 KB
   # with detailed logs on.
@@ -492,7 +506,7 @@ pkgs.runCommand "vogix-desktop-taps"
     exit 1
   fi
   if grep -q '^FAIL' $TMPDIR/result || ! grep -qx done $TMPDIR/result; then
-    grep -qx done $TMPDIR/result || stopped_short $cage_status 600
+    grep -qx done $TMPDIR/result || { stopped_short $cage_status 600; stopped_report; }
     echo "── qs.log:"; cat $TMPDIR/qs.log
     echo "── qs-gpu.log:"; cat $TMPDIR/qs-gpu.log || true
     echo "── pipewire.log:"; cat $TMPDIR/pipewire.log || true
