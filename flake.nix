@@ -413,6 +413,13 @@
           # pinned byte-for-byte (key-sorted): schema drift must arrive as a
           # deliberate, reviewed edit of the pin file, never as a side effect
           # of an option refactor.
+          # The display baseline option becomes Hyprland's monitor rules (D1d).
+          display-baseline = import ./nix/checks/display-baseline.nix {
+            inherit pkgs;
+            inherit (home-manager.lib) homeManagerConfiguration;
+            module = self.homeManagerModules.default;
+          };
+
           desktop-options =
             let
               hmConf = home-manager.lib.homeManagerConfiguration {

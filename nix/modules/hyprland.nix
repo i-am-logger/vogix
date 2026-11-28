@@ -22,6 +22,9 @@ let
 
   isLua = (config.wayland.windowManager.hyprland.configType or "hyprlang") == "lua";
 
+  # The host's display baseline and the monitor rules it becomes (D1d).
+  display = import ./desktop/display.nix { inherit lib; };
+
   # Import modules
   appearanceModule = import ./appearance { inherit lib; };
   behaviorModule = import ./behavior { inherit lib; };
@@ -64,5 +67,18 @@ in
         submaps = lib.mapAttrs (_: mkDefault) (behavior.submaps or { });
       };
     })
+
+    # The host's display baseline becomes Hyprland's monitor rules, which the
+    # display daemon snapshots after a reload as its Nix baseline (D1d).
+    (mkIf
+      (cfg.enable && (config.wayland.windowManager.hyprland.enable or false)
+        && cfg.desktop.display.baseline.layout != { })
+      {
+        assertions = [{
+          assertion = isLua;
+          message = "programs.vogix.desktop.display.baseline needs wayland.windowManager.hyprland.configType = \"lua\"";
+        }];
+        wayland.windowManager.hyprland.settings.monitor = display.rules cfg.desktop.display.baseline;
+      })
   ];
 }

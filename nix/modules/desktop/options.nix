@@ -186,6 +186,9 @@ in
       options = {
         enable = mkEnableOption "the vogix desktop shell (bar, notifications, lock, launcher)";
 
+        # The host's display baseline (D1d); see display.nix.
+        display = (import ./display.nix { inherit lib; }).option;
+
         detailedLogs = mkOption {
           type = types.bool;
           default = false;
