@@ -147,8 +147,11 @@ impl ReloadDispatcher {
                         e,
                     )
                 })?;
-                let palette: crate::terminal_palette::TerminalPalette =
-                    text.parse().map_err(VogixError::reload)?;
+                let palette = crate::terminal_palette::TerminalPalette::parse_file(
+                    std::path::Path::new(&metadata.config_path),
+                    &text,
+                )
+                .map_err(|e| VogixError::reload(e.to_string()))?;
                 let themed: Vec<&str> = config.apps.keys().map(String::as_str).collect();
                 let report = crate::terminal_palette::push(&palette, &themed);
                 Ok(ReloadOutcome::Reloaded(format!(

@@ -1,6 +1,9 @@
 //! Tests for the terminal palette push (OSC1b): sans-IO, so masters are stubs.
 
 use super::*;
+use std::path::Path;
+
+const FIXTURE_FILE: &str = "/home/user/.config/terminal-palette/palette";
 
 const ANSI_FIXTURE: [&str; ANSI_COLOUR_COUNT] = [
     "#101010", "#111111", "#121212", "#131313", "#141414", "#151515", "#161616", "#171717",
@@ -28,7 +31,8 @@ fn osc_text(palette: &TerminalPalette) -> String {
 
 #[test]
 fn the_app_file_parses_into_the_palette() {
-    let palette: TerminalPalette = fixture_file().parse().expect("the fixture parses");
+    let palette = TerminalPalette::parse_file(Path::new(FIXTURE_FILE), &fixture_file())
+        .expect("the fixture parses");
     let text = osc_text(&palette);
     assert!(
         text.starts_with("\x1b]4;0;rgb:10/10/10\x1b\\"),
@@ -42,7 +46,8 @@ fn the_app_file_parses_into_the_palette() {
 
 #[test]
 fn one_write_carries_foreground_background_and_cursor() {
-    let palette: TerminalPalette = fixture_file().parse().expect("the fixture parses");
+    let palette = TerminalPalette::parse_file(Path::new(FIXTURE_FILE), &fixture_file())
+        .expect("the fixture parses");
     let text = osc_text(&palette);
     assert!(
         text.contains("\x1b]10;rgb:17/17/17\x1b\\"),
@@ -61,9 +66,11 @@ fn one_write_carries_foreground_background_and_cursor() {
 #[test]
 fn a_file_missing_a_colour_is_refused() {
     let missing_cursor = fixture_file().replace(&format!("cursor {CURSOR_FIXTURE}\n"), "");
-    assert!(
-        missing_cursor.parse::<TerminalPalette>().is_err(),
-        "a palette without its cursor line must not parse"
+    let error = TerminalPalette::parse_file(Path::new(FIXTURE_FILE), &missing_cursor)
+        .expect_err("a palette without its cursor line must not parse");
+    assert_eq!(
+        error.kind(),
+        &PaletteFileErrorKind::MissingSlot(PaletteSlot::Cursor)
     );
 }
 
@@ -101,5 +108,32 @@ fn an_emulator_vogix_does_not_theme_is_pushed() {
     assert_eq!(
         decide(Some(&MasterExecutable::new("alacritty")), &themed),
         PushDecision::Push
+    );
+}
+
+#[test]
+fn an_unknown_key_is_refused_and_the_error_names_the_file() {
+    let extra = fixture_file() + "colour16 #202020\n";
+    let error = TerminalPalette::parse_file(Path::new(FIXTURE_FILE), &extra)
+        .expect_err("an unknown key must not parse");
+    assert_eq!(
+        error.kind(),
+        &PaletteFileErrorKind::UnknownKey("colour16".to_string())
+    );
+    assert!(
+        error.to_string().contains(FIXTURE_FILE),
+        "the error names the file: {error}"
+    );
+}
+
+#[test]
+fn every_slot_name_round_trips() {
+    for name in ["color0", "color15", "foreground", "background", "cursor"] {
+        let slot: PaletteSlot = name.parse().expect("a slot name parses");
+        assert_eq!(slot.to_string(), name);
+    }
+    assert!(
+        "color16".parse::<PaletteSlot>().is_err(),
+        "ANSI slots stop at 15"
     );
 }

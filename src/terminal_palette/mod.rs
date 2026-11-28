@@ -16,10 +16,11 @@
 //! TERM_PROGRAM, which a pane inherits from the outer emulator.
 
 use std::collections::HashMap;
+use std::fmt;
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use crate::machine::types::Rgb;
@@ -50,32 +51,129 @@ pub(crate) struct TerminalPalette {
     cursor: Rgb,
 }
 
-impl FromStr for TerminalPalette {
+/// One key of the terminal-palette file: the closed set of slots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum PaletteSlot {
+    Ansi(AnsiIndex),
+    Foreground,
+    Background,
+    Cursor,
+}
+
+/// An ANSI colour number, below ANSI_COLOUR_COUNT.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct AnsiIndex(u8);
+
+const ANSI_SLOT_PREFIX: &str = "color";
+const FOREGROUND_SLOT: &str = "foreground";
+const BACKGROUND_SLOT: &str = "background";
+const CURSOR_SLOT: &str = "cursor";
+
+impl FromStr for PaletteSlot {
     type Err = String;
-    fn from_str(text: &str) -> Result<Self, String> {
-        let mut named: HashMap<&str, Rgb> = HashMap::new();
+    fn from_str(name: &str) -> Result<Self, String> {
+        match name {
+            FOREGROUND_SLOT => Ok(Self::Foreground),
+            BACKGROUND_SLOT => Ok(Self::Background),
+            CURSOR_SLOT => Ok(Self::Cursor),
+            other => other
+                .strip_prefix(ANSI_SLOT_PREFIX)
+                .and_then(|number| number.parse::<u8>().ok())
+                .filter(|number| usize::from(*number) < ANSI_COLOUR_COUNT)
+                .map(|number| Self::Ansi(AnsiIndex(number)))
+                .ok_or_else(|| format!("not a terminal palette slot: {other:?}")),
+        }
+    }
+}
+
+impl fmt::Display for PaletteSlot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Ansi(AnsiIndex(number)) => write!(f, "{ANSI_SLOT_PREFIX}{number}"),
+            Self::Foreground => f.write_str(FOREGROUND_SLOT),
+            Self::Background => f.write_str(BACKGROUND_SLOT),
+            Self::Cursor => f.write_str(CURSOR_SLOT),
+        }
+    }
+}
+
+/// Why a terminal-palette file didn't parse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum PaletteFileErrorKind {
+    NotKeyValue(String),
+    UnknownKey(String),
+    BadColour { slot: PaletteSlot, reason: String },
+    MissingSlot(PaletteSlot),
+}
+
+/// A terminal-palette file that didn't parse, naming the file.
+#[derive(Debug)]
+pub(crate) struct PaletteFileError {
+    file: PathBuf,
+    kind: PaletteFileErrorKind,
+}
+
+impl PaletteFileError {
+    #[cfg(test)]
+    pub(crate) fn kind(&self) -> &PaletteFileErrorKind {
+        &self.kind
+    }
+}
+
+impl fmt::Display for PaletteFileError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let file = self.file.display();
+        match &self.kind {
+            PaletteFileErrorKind::NotKeyValue(line) => {
+                write!(f, "{file}: {line:?} is not `<slot> #rrggbb`")
+            }
+            PaletteFileErrorKind::UnknownKey(key) => write!(f, "{file}: unknown key {key:?}"),
+            PaletteFileErrorKind::BadColour { slot, reason } => {
+                write!(f, "{file}: {slot}: {reason}")
+            }
+            PaletteFileErrorKind::MissingSlot(slot) => write!(f, "{file}: no {slot} line"),
+        }
+    }
+}
+
+impl TerminalPalette {
+    /// The palette in a terminal-palette app file, every slot once.
+    pub(crate) fn parse_file(file: &Path, text: &str) -> Result<Self, PaletteFileError> {
+        let fail = |kind| PaletteFileError {
+            file: file.to_path_buf(),
+            kind,
+        };
+        let mut slots: HashMap<PaletteSlot, Rgb> = HashMap::new();
         for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
             let (name, colour) = line
                 .split_once(' ')
-                .ok_or_else(|| format!("terminal palette: {line:?} is not `<name> #rrggbb`"))?;
-            named.insert(name, colour.trim().parse::<Rgb>()?);
+                .ok_or_else(|| fail(PaletteFileErrorKind::NotKeyValue(line.to_string())))?;
+            let slot: PaletteSlot = name
+                .parse()
+                .map_err(|_| fail(PaletteFileErrorKind::UnknownKey(name.to_string())))?;
+            let rgb = colour
+                .trim()
+                .parse::<Rgb>()
+                .map_err(|reason| fail(PaletteFileErrorKind::BadColour { slot, reason }))?;
+            slots.insert(slot, rgb);
         }
-        let take = |name: &str| {
-            named
-                .get(name)
+        let take = |slot| {
+            slots
+                .get(&slot)
                 .copied()
-                .ok_or_else(|| format!("terminal palette: no {name} line"))
+                .ok_or_else(|| fail(PaletteFileErrorKind::MissingSlot(slot)))
         };
         let ansi: Vec<Rgb> = (0..ANSI_COLOUR_COUNT)
-            .map(|index| take(&format!("color{index}")))
+            .map(|index| u8::try_from(index).map(|number| PaletteSlot::Ansi(AnsiIndex(number))))
+            .map(|slot| take(slot.expect("ANSI_COLOUR_COUNT fits in u8")))
             .collect::<Result<_, _>>()?;
         Ok(Self {
             ansi: ansi
                 .try_into()
-                .map_err(|_| "terminal palette: not 16 ANSI colours".to_string())?,
-            foreground: take("foreground")?,
-            background: take("background")?,
-            cursor: take("cursor")?,
+                .expect("exactly ANSI_COLOUR_COUNT slots were taken"),
+            foreground: take(PaletteSlot::Foreground)?,
+            background: take(PaletteSlot::Background)?,
+            cursor: take(PaletteSlot::Cursor)?,
         })
     }
 }
