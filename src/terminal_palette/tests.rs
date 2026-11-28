@@ -1,0 +1,105 @@
+//! Tests for the terminal palette push (OSC1b): sans-IO, so masters are stubs.
+
+use super::*;
+
+const ANSI_FIXTURE: [&str; ANSI_COLOUR_COUNT] = [
+    "#101010", "#111111", "#121212", "#131313", "#141414", "#151515", "#161616", "#171717",
+    "#181818", "#191919", "#1a1a1a", "#1b1b1b", "#1c1c1c", "#1d1d1d", "#1e1e1e", "#1f1f1f",
+];
+const FOREGROUND_FIXTURE: &str = "#171717";
+const BACKGROUND_FIXTURE: &str = "#101010";
+const CURSOR_FIXTURE: &str = "#1f1f1f";
+
+fn fixture_file() -> String {
+    let mut text: String = ANSI_FIXTURE
+        .iter()
+        .enumerate()
+        .map(|(index, colour)| format!("color{index} {colour}\n"))
+        .collect();
+    text += &format!(
+        "foreground {FOREGROUND_FIXTURE}\nbackground {BACKGROUND_FIXTURE}\ncursor {CURSOR_FIXTURE}\n"
+    );
+    text
+}
+
+fn osc_text(palette: &TerminalPalette) -> String {
+    String::from_utf8_lossy(palette.sequence().bytes()).into_owned()
+}
+
+#[test]
+fn the_app_file_parses_into_the_palette() {
+    let palette: TerminalPalette = fixture_file().parse().expect("the fixture parses");
+    let text = osc_text(&palette);
+    assert!(
+        text.starts_with("\x1b]4;0;rgb:10/10/10\x1b\\"),
+        "ANSI 0 first, as OSC 4 with ST: {text:?}"
+    );
+    assert!(
+        text.contains("\x1b]4;15;rgb:1f/1f/1f\x1b\\"),
+        "ANSI 15: {text:?}"
+    );
+}
+
+#[test]
+fn one_write_carries_foreground_background_and_cursor() {
+    let palette: TerminalPalette = fixture_file().parse().expect("the fixture parses");
+    let text = osc_text(&palette);
+    assert!(
+        text.contains("\x1b]10;rgb:17/17/17\x1b\\"),
+        "OSC 10 foreground: {text:?}"
+    );
+    assert!(
+        text.contains("\x1b]11;rgb:10/10/10\x1b\\"),
+        "OSC 11 background: {text:?}"
+    );
+    assert!(
+        text.ends_with("\x1b]12;rgb:1f/1f/1f\x1b\\"),
+        "OSC 12 cursor last: {text:?}"
+    );
+}
+
+#[test]
+fn a_file_missing_a_colour_is_refused() {
+    let missing_cursor = fixture_file().replace(&format!("cursor {CURSOR_FIXTURE}\n"), "");
+    assert!(
+        missing_cursor.parse::<TerminalPalette>().is_err(),
+        "a palette without its cursor line must not parse"
+    );
+}
+
+#[test]
+fn the_pty_index_comes_from_the_ptmx_fdinfo() {
+    let fdinfo = "pos:\t0\nflags:\t0100002\nmnt_id:\t25\nino:\t2\ntty-index:\t7\n";
+    assert_eq!(tty_index_of(fdinfo), Some(PtyIndex::new(7)));
+    assert_eq!(
+        tty_index_of("pos:\t0\nflags:\t02\n"),
+        None,
+        "a non-ptmx fd has no tty-index"
+    );
+}
+
+#[test]
+fn a_config_themed_emulator_is_skipped_and_multiplexers_are_pushed() {
+    let themed = ["alacritty", "helix"];
+    let stub = |name: &str| MasterExecutable::new(name);
+    assert_eq!(
+        decide(Some(&stub("alacritty")), &themed),
+        PushDecision::Skip(SkipReason::ConfigThemedEmulator)
+    );
+    assert_eq!(decide(Some(&stub("herdr")), &themed), PushDecision::Push);
+    assert_eq!(decide(Some(&stub("tmux")), &themed), PushDecision::Push);
+    assert_eq!(decide(Some(&stub("foot")), &themed), PushDecision::Push);
+    assert_eq!(
+        decide(None, &themed),
+        PushDecision::Skip(SkipReason::NoMasterFound)
+    );
+}
+
+#[test]
+fn an_emulator_vogix_does_not_theme_is_pushed() {
+    let themed = ["helix"];
+    assert_eq!(
+        decide(Some(&MasterExecutable::new("alacritty")), &themed),
+        PushDecision::Push
+    );
+}

@@ -65,7 +65,7 @@ impl ReloadDispatcher {
         let mut success_count = 0;
 
         for (app_name, app_metadata) in &config.apps {
-            match self.reload_app(app_name, app_metadata) {
+            match self.reload_app(app_name, app_metadata, config) {
                 Ok(ReloadOutcome::Reloaded(how)) => {
                     debug!("{app_name}: {how}");
                     success_count += 1;
@@ -111,6 +111,7 @@ impl ReloadDispatcher {
         &self,
         app_name: &str,
         metadata: &crate::config::AppMetadata,
+        config: &Config,
     ) -> Result<ReloadOutcome> {
         match metadata.reload_method {
             ReloadMethod::Signal => {
@@ -139,6 +140,22 @@ impl ReloadDispatcher {
                 ))
             }
             ReloadMethod::None => Ok(ReloadOutcome::NotNeeded),
+            ReloadMethod::TerminalPalette => {
+                let text = std::fs::read_to_string(&metadata.config_path).map_err(|e| {
+                    VogixError::reload_with_source(
+                        format!("cannot read {}", metadata.config_path),
+                        e,
+                    )
+                })?;
+                let palette: crate::terminal_palette::TerminalPalette =
+                    text.parse().map_err(VogixError::reload)?;
+                let themed: Vec<&str> = config.apps.keys().map(String::as_str).collect();
+                let report = crate::terminal_palette::push(&palette, &themed);
+                Ok(ReloadOutcome::Reloaded(format!(
+                    "palette pushed to {} terminals, {} skipped",
+                    report.pushed, report.skipped
+                )))
+            }
         }
     }
 
@@ -392,7 +409,7 @@ mod tests {
             config_path: path.display().to_string(),
             ..app(ReloadMethod::Touch)
         };
-        match ReloadDispatcher::new().reload_app("test", &metadata) {
+        match ReloadDispatcher::new().reload_app("test", &metadata, &Config::default()) {
             Ok(ReloadOutcome::Reloaded(how)) => assert!(how.contains("touched"), "{how}"),
             other => panic!("expected a touch reload, got {other:?}"),
         }
@@ -400,7 +417,11 @@ mod tests {
 
     #[test]
     fn test_reload_app_with_none_method() {
-        let result = ReloadDispatcher::new().reload_app("test", &app(ReloadMethod::None));
+        let result = ReloadDispatcher::new().reload_app(
+            "test",
+            &app(ReloadMethod::None),
+            &Config::default(),
+        );
         assert_eq!(result.unwrap(), ReloadOutcome::NotNeeded);
     }
 
@@ -411,7 +432,7 @@ mod tests {
             process_name: Some(ABSENT_PROCESS.to_string()),
             ..app(ReloadMethod::Signal)
         };
-        let result = ReloadDispatcher::new().reload_app("btop", &metadata);
+        let result = ReloadDispatcher::new().reload_app("btop", &metadata, &Config::default());
         assert_eq!(result.unwrap(), ReloadOutcome::NotRunning);
     }
 
@@ -442,7 +463,7 @@ mod tests {
             ..app(ReloadMethod::Signal)
         };
         let err = ReloadDispatcher::new()
-            .reload_app("x", &metadata)
+            .reload_app("x", &metadata, &Config::default())
             .unwrap_err()
             .to_string();
         assert!(err.contains("unsupported signal: WINCH"), "{err}");

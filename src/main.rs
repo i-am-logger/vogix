@@ -15,6 +15,7 @@ mod shader;
 mod state;
 mod symlink;
 mod template;
+mod terminal_palette;
 mod theme;
 
 use cli::{

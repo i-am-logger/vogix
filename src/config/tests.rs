@@ -295,3 +295,23 @@ reload_method = "reload-by-magic"
         "an unknown reload method must fail at load, naming the app; got {error:?}"
     );
 }
+
+/// The Nix emitter's list of reload methods (nix/modules/lib/reload-methods.nix)
+/// and ReloadMethod name the same methods, in the same order (OSC1b).
+#[test]
+fn nix_and_rust_name_the_same_reload_methods() {
+    let nix = include_str!("../../nix/modules/lib/reload-methods.nix");
+    let list = nix
+        .lines()
+        .find(|line| line.trim_start().starts_with("methods = ["))
+        .unwrap_or_default();
+    let nix_names: Vec<&str> = list.split('"').skip(1).step_by(2).collect();
+    let rust_names: Vec<&str> = ReloadMethod::ALL
+        .into_iter()
+        .map(ReloadMethod::name)
+        .collect();
+    assert_eq!(
+        nix_names, rust_names,
+        "reload-methods.nix and ReloadMethod must list the same methods"
+    );
+}

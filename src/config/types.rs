@@ -17,20 +17,45 @@ pub enum ReloadMethod {
     Touch,
     /// Nothing to do: the app reads the theme when it starts.
     None,
+    /// Push the palette to this user's open terminals (src/terminal_palette).
+    TerminalPalette,
+}
+
+impl ReloadMethod {
+    /// Every method, in the order nix/modules/lib/reload-methods.nix lists them.
+    pub const ALL: [Self; 5] = [
+        Self::Signal,
+        Self::Command,
+        Self::Touch,
+        Self::None,
+        Self::TerminalPalette,
+    ];
+
+    /// The method's name in config.toml (serde's kebab-case).
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Signal => "signal",
+            Self::Command => "command",
+            Self::Touch => "touch",
+            Self::None => "none",
+            Self::TerminalPalette => "terminal-palette",
+        }
+    }
 }
 
 impl std::str::FromStr for ReloadMethod {
     type Err = String;
     fn from_str(method: &str) -> Result<Self, String> {
-        match method {
-            "signal" => Ok(Self::Signal),
-            "command" => Ok(Self::Command),
-            "touch" => Ok(Self::Touch),
-            "none" => Ok(Self::None),
-            unknown => Err(format!(
-                "unknown reload_method {unknown:?}: expected signal, command, touch or none"
-            )),
-        }
+        Self::ALL
+            .into_iter()
+            .find(|known| known.name() == method)
+            .ok_or_else(|| {
+                let names: Vec<&str> = Self::ALL.into_iter().map(Self::name).collect();
+                format!(
+                    "unknown reload_method {method:?}: expected one of {}",
+                    names.join(", ")
+                )
+            })
     }
 }
 
