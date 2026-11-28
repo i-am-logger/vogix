@@ -158,6 +158,32 @@ testLib.mkTest "theme-switching" ''
   assert lg_files and lg_files.group(1).split(",") == [f"/home/vogix/.config/lazygit/{f}" for f in ("vogix.yml", "config.yml")], \
       f"LG_CONFIG_FILE does not list vogix.yml before config.yml: {lg_files and lg_files.group(1)}"
 
+  # Helix (#25) in the running app (AT1): hx paints the colour its vogix theme
+  # file holds, read back from a tmux pane as truecolour SGR. Yazi (#23) stays
+  # proved by its file: it loads a flavor only once a terminal answers its probe,
+  # and a detached tmux has none (research/AT1.md)
+  import tomllib
+  PAINT_TRIES = 20
+  def background_sgr(hex_color):
+      digits = hex_color.lstrip("#")
+      return "48;2;" + ";".join(str(int(digits[i:i + 2], 16)) for i in (0, 2, 4))
+  def wait_for_paint(session, sgrs, message):
+      screen = ""
+      for _ in range(PAINT_TRIES):
+          screen = machine.succeed(f"su - vogix -c 'tmux capture-pane -p -e -t {session}'")
+          if all(sgr in screen for sgr in sgrs):
+              return screen
+          machine.sleep(1)
+      painted = sorted(set(re.findall(r"48;2;[0-9]+;[0-9]+;[0-9]+", screen)))
+      text = machine.succeed(f"su - vogix -c 'tmux capture-pane -p -t {session}'").strip()
+      raise AssertionError(f"{message}; the pane paints {painted} and shows {text[-600:]!r}")
+  def helix_background():
+      theme = tomllib.loads(machine.succeed("su - vogix -c 'cat ~/.config/helix/themes/vogix.toml'"))
+      return background_sgr(theme["ui.background"]["bg"])
+  helix_before = helix_background()
+  machine.succeed("su - vogix -c 'tmux new-session -d -s hx -x 80 -y 24 hx'")
+  helix_screen_before = wait_for_paint("hx", [helix_before], f"hx does not paint its theme's ui.background {helix_before}")
+
   # bash LS_COLORS (#34): Home Manager's ~/.dir_colors carries vogix's role
   # codes, bash's LS_COLORS is built from it, and ls paints a directory with
   # its di code
@@ -202,6 +228,12 @@ testLib.mkTest "theme-switching" ''
   assert machine.succeed(starship_cmd) != starship_before, "starship kept the old colour after the switch"
   assert fzf_paint() != fzf_before, "fzf painted the old background after the switch"
   assert lazygit_paint() != lazygit_before, "lazygit painted the old colours after the switch"
+  # AT1: the hx started before the switch repaints the new theme (SIGUSR1)
+  helix_after = helix_background()
+  assert helix_after != helix_before, f"the helix theme file kept {helix_before}"
+  assert helix_after not in helix_screen_before, f"hx already painted {helix_after} before the switch"
+  wait_for_paint("hx", [helix_after], f"the running hx did not repaint its theme's new ui.background {helix_after}")
+  machine.succeed("su - vogix -c 'tmux kill-session -t hx'")
 
   new_state = machine.succeed("su - vogix -c 'vogix theme status'")
   # status shows actual variant name (day), not polarity (light)

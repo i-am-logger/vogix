@@ -36,6 +36,8 @@
       enable = true;
       extraConfig = ''set -g pane-border-style "fg=default"'';
     };
+    # Helix (#25) through Home Manager, so AT1 asks the running app
+    helix.enable = true;
     # Enable vogix
     vogix = {
       enable = true;
