@@ -33,6 +33,14 @@ import "Bar"
 ShellRoot {
     id: root
 
+    // The screenshot run (P1b3) reads memory from a fixed file, so the memory
+    // widgets' shots don't follow the build machine.
+    Component.onCompleted: {
+        const meminfo = Quickshell.env("VOGIX_SHOTS_MEMINFO") ?? "";
+        if (meminfo !== "")
+            SysStat.meminfoPath = meminfo;
+    }
+
     readonly property list<string> names: Object.keys(PluginRegistry.bar)
     readonly property list<string> edges: Object.keys(Config.bars ?? {})
 

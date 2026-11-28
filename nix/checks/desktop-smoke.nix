@@ -61,7 +61,7 @@ let
   pin = builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json);
   # The widgets the screenshot run grabs and compares to nix/checks/goldens/
   # (P1h): the ones moved into plugins, whose look the move must keep.
-  shotWidgets = [ "clock" "workspaces" "audio" ];
+  shotWidgets = registry.names;
   # The output scales the shots are taken at: 1080p's 1 first (decision 0193).
   shotScales = [ "1" "1.25" ];
   registry = import ../modules/desktop/registry.nix;
@@ -715,12 +715,15 @@ pkgs.runCommand "vogix-desktop-smoke"
   # has no output scale of its own, so QT_SCALE_FACTOR stands in for
   # Hyprland's; it is not the compositor's scale. The probe pins the
   # clock's time, so its shots read the same each run.
+  # Memory as a fixed file (P1b3), so the memory widgets' shots don't
+  # follow the build machine's /proc/meminfo.
+  printf 'MemTotal: 16000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n' > $TMPDIR/shots-meminfo
   for scale in ${lib.concatStringsSep " " shotScales}; do
     mkdir -p $TMPDIR/shots/scale-$scale
     waiting "the screenshot probe at scale $scale to exit"
     feed_run env VOGIX_SHELL_RUN=qs-shots-$scale.log VOGIX_SHOTS=$TMPDIR/shots/scale-$scale \
       VOGIX_SHOTS_WIDGETS=${lib.escapeShellArg (lib.concatStringsSep " " shotWidgets)} \
-      QT_SCALE_FACTOR=$scale \
+      QT_SCALE_FACTOR=$scale VOGIX_SHOTS_MEMINFO=$TMPDIR/shots-meminfo \
       ${desktopEnv} qs -p $TMPDIR/geometry > $TMPDIR/qs-shots-$scale.log 2>&1
     echo "SHOTS-EXIT $scale $?" >> $R
     end_run qs-shots-$scale.log

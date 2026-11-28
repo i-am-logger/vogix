@@ -216,6 +216,14 @@ Singleton {
 
     property real cpu: 0        // 0..1
     property real memory: 0     // 0..1
+    // Where memory and swap are read from. desktop-smoke's screenshot run
+    // points it at a fixed file, so its memory shots don't follow the build
+    // machine (P1b3); a change starts the history again.
+    property string meminfoPath: "/proc/meminfo"
+    onMeminfoPathChanged: {
+        root.memoryHistory = [];
+        memFile.reload();
+    }
     property real swap: 0       // 0..1
     property bool hasSwap: false
     property bool hasTemp: false
@@ -459,7 +467,7 @@ Singleton {
 
     FileView {
         id: memFile
-        path: "/proc/meminfo"
+        path: root.meminfoPath
         watchChanges: false
         preload: true
         onLoaded: {
