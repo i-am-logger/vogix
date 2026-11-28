@@ -2,6 +2,11 @@ mod cache;
 mod cli;
 mod commands;
 mod config;
+#[expect(
+    dead_code,
+    reason = "D1 step 4 wires the display runtime into the daemon and CLI"
+)]
+mod display;
 mod engine;
 mod errors;
 mod fsutil;
