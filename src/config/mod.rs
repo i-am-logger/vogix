@@ -24,7 +24,9 @@ use std::fs;
 use std::path::PathBuf;
 
 // Re-export types
-pub use types::{AppMetadata, ApplyHook, ShaderConfig, TemplatesConfig, ThemeSourcesConfig};
+pub use types::{
+    AppMetadata, ApplyHook, ReloadMethod, ShaderConfig, TemplatesConfig, ThemeSourcesConfig,
+};
 
 /// Main configuration loaded from runtime manifest
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -104,7 +106,7 @@ impl Config {
             });
 
         // Parse app metadata from [apps] section
-        let apps = Self::parse_apps(&manifest);
+        let apps = Self::parse_apps(&manifest)?;
 
         // Parse user apply hooks from the [hooks] section
         let hooks = Self::parse_hooks(&manifest);
@@ -130,49 +132,54 @@ impl Config {
         })
     }
 
-    /// Parse the [apps] section from manifest
-    fn parse_apps(manifest: &toml::Value) -> HashMap<String, AppMetadata> {
-        manifest
-            .get("apps")
-            .and_then(|a| a.as_table())
-            .map(|apps_table| {
-                apps_table
-                    .iter()
-                    .filter_map(|(app_name, app_data)| {
-                        let config_path = app_data.get("config_path")?.as_str()?.to_string();
-                        let reload_method = app_data.get("reload_method")?.as_str()?.to_string();
-                        let reload_signal = app_data
-                            .get("reload_signal")
-                            .and_then(|v| v.as_str())
-                            .map(String::from);
-                        let process_name = app_data
-                            .get("process_name")
-                            .and_then(|v| v.as_str())
-                            .map(String::from);
-                        let reload_command = app_data
-                            .get("reload_command")
-                            .and_then(|v| v.as_str())
-                            .map(String::from);
-                        let theme_file_path = app_data
-                            .get("theme_file_path")
-                            .and_then(|v| v.as_str())
-                            .map(String::from);
-
-                        Some((
-                            app_name.clone(),
-                            AppMetadata {
-                                config_path,
-                                reload_method,
-                                reload_signal,
-                                process_name,
-                                reload_command,
-                                theme_file_path,
-                            },
-                        ))
-                    })
-                    .collect()
+    /// Parse the [apps] section from manifest. An entry without a
+    /// `config_path` or `reload_method` string is skipped, as before; an
+    /// unknown `reload_method` fails the load, naming the app (OSC1a).
+    fn parse_apps(manifest: &toml::Value) -> Result<HashMap<String, AppMetadata>> {
+        let Some(apps_table) = manifest.get("apps").and_then(|a| a.as_table()) else {
+            return Ok(HashMap::new());
+        };
+        apps_table
+            .iter()
+            .filter_map(|(app_name, app_data)| {
+                let config_path = app_data.get("config_path")?.as_str()?.to_string();
+                let method = app_data.get("reload_method")?.as_str()?;
+                Some((app_name, app_data, config_path, method))
             })
-            .unwrap_or_default()
+            .map(|(app_name, app_data, config_path, method)| {
+                let reload_method = method
+                    .parse::<ReloadMethod>()
+                    .map_err(|e| VogixError::Config(format!("[apps.{app_name}] {e}")))?;
+                let reload_signal = app_data
+                    .get("reload_signal")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                let process_name = app_data
+                    .get("process_name")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                let reload_command = app_data
+                    .get("reload_command")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+                let theme_file_path = app_data
+                    .get("theme_file_path")
+                    .and_then(|v| v.as_str())
+                    .map(String::from);
+
+                Ok((
+                    app_name.clone(),
+                    AppMetadata {
+                        config_path,
+                        reload_method,
+                        reload_signal,
+                        process_name,
+                        reload_command,
+                        theme_file_path,
+                    },
+                ))
+            })
+            .collect()
     }
 
     /// Parse the [hooks] section from manifest: `[hooks."<name>"]` tables

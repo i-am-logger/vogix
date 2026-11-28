@@ -190,21 +190,21 @@ reload_command = "polybar-msg cmd restart"
 "##;
 
     let manifest_value: toml::Value = toml::from_str(manifest).unwrap();
-    let apps = Config::parse_apps(&manifest_value);
+    let apps = Config::parse_apps(&manifest_value).expect("the [apps] section parses");
 
     assert_eq!(apps.len(), 3);
 
     let alacritty = apps.get("alacritty").unwrap();
-    assert_eq!(alacritty.reload_method, "touch");
+    assert_eq!(alacritty.reload_method, ReloadMethod::Touch);
     assert!(alacritty.reload_signal.is_none());
 
     let btop = apps.get("btop").unwrap();
-    assert_eq!(btop.reload_method, "signal");
+    assert_eq!(btop.reload_method, ReloadMethod::Signal);
     assert_eq!(btop.reload_signal.as_deref(), Some("USR1"));
     assert_eq!(btop.process_name.as_deref(), Some("btop"));
 
     let polybar = apps.get("polybar").unwrap();
-    assert_eq!(polybar.reload_method, "command");
+    assert_eq!(polybar.reload_method, ReloadMethod::Command);
     assert_eq!(
         polybar.reload_command.as_deref(),
         Some("polybar-msg cmd restart")
@@ -271,4 +271,27 @@ command = "liquidctl --match kraken set ring color fixed {{base01}}"
 
     let manifest_value: toml::Value = toml::from_str(manifest).unwrap();
     assert!(Config::parse_hooks(&manifest_value).is_empty());
+}
+
+/// An unknown reload method fails when config.toml loads, naming the app,
+/// instead of loading and failing at the first theme switch (OSC1a).
+#[test]
+fn unknown_reload_method_fails_at_load() {
+    let manifest = r##"
+[default]
+theme = "nordic"
+variant = "dark"
+
+[apps.alacritty]
+config_path = "/home/user/.config/alacritty/alacritty.toml"
+reload_method = "reload-by-magic"
+"##;
+    let error = Config::from_manifest(manifest)
+        .err()
+        .map(|e| e.to_string())
+        .unwrap_or_default();
+    assert!(
+        error.contains("alacritty") && error.contains("reload-by-magic"),
+        "an unknown reload method must fail at load, naming the app; got {error:?}"
+    );
 }

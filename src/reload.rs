@@ -1,4 +1,4 @@
-use crate::config::Config;
+use crate::config::{Config, ReloadMethod};
 use crate::errors::{Result, VogixError};
 use log::{debug, warn};
 use std::collections::HashMap;
@@ -112,15 +112,15 @@ impl ReloadDispatcher {
         app_name: &str,
         metadata: &crate::config::AppMetadata,
     ) -> Result<ReloadOutcome> {
-        match metadata.reload_method.as_str() {
-            "signal" => {
+        match metadata.reload_method {
+            ReloadMethod::Signal => {
                 let signal = metadata.reload_signal.as_ref().ok_or_else(|| {
                     VogixError::reload("signal reload method requires reload_signal")
                 })?;
                 let process_name = metadata.process_name.as_deref().unwrap_or(app_name);
                 self.send_signal(process_name, signal)
             }
-            "command" => {
+            ReloadMethod::Command => {
                 let cmd = metadata.reload_command.as_ref().ok_or_else(|| {
                     VogixError::reload("command reload method requires reload_command")
                 })?;
@@ -129,7 +129,7 @@ impl ReloadDispatcher {
                     "executed reload command".to_string(),
                 ))
             }
-            "touch" => {
+            ReloadMethod::Touch => {
                 self.touch_or_relink(&metadata.config_path)?;
                 if let Some(theme_path) = &metadata.theme_file_path {
                     let _ = self.touch_or_relink(theme_path);
@@ -138,11 +138,7 @@ impl ReloadDispatcher {
                     "touched to trigger auto-reload".to_string(),
                 ))
             }
-            "none" => Ok(ReloadOutcome::NotNeeded),
-            _ => Err(VogixError::reload(format!(
-                "unknown reload method: {}",
-                metadata.reload_method
-            ))),
+            ReloadMethod::None => Ok(ReloadOutcome::NotNeeded),
         }
     }
 
@@ -357,10 +353,10 @@ mod tests {
     use crate::config::{AppMetadata, ApplyHook};
     use std::collections::BTreeMap;
 
-    fn app(reload_method: &str) -> AppMetadata {
+    fn app(reload_method: ReloadMethod) -> AppMetadata {
         AppMetadata {
             config_path: "/tmp/test.conf".to_string(),
-            reload_method: reload_method.to_string(),
+            reload_method,
             reload_signal: None,
             process_name: None,
             reload_command: None,
@@ -394,7 +390,7 @@ mod tests {
         std::fs::write(&path, "x").unwrap();
         let metadata = AppMetadata {
             config_path: path.display().to_string(),
-            ..app("touch")
+            ..app(ReloadMethod::Touch)
         };
         match ReloadDispatcher::new().reload_app("test", &metadata) {
             Ok(ReloadOutcome::Reloaded(how)) => assert!(how.contains("touched"), "{how}"),
@@ -404,7 +400,7 @@ mod tests {
 
     #[test]
     fn test_reload_app_with_none_method() {
-        let result = ReloadDispatcher::new().reload_app("test", &app("none"));
+        let result = ReloadDispatcher::new().reload_app("test", &app(ReloadMethod::None));
         assert_eq!(result.unwrap(), ReloadOutcome::NotNeeded);
     }
 
@@ -413,7 +409,7 @@ mod tests {
         let metadata = AppMetadata {
             reload_signal: Some("SIGUSR1".to_string()),
             process_name: Some(ABSENT_PROCESS.to_string()),
-            ..app("signal")
+            ..app(ReloadMethod::Signal)
         };
         let result = ReloadDispatcher::new().reload_app("btop", &metadata);
         assert_eq!(result.unwrap(), ReloadOutcome::NotRunning);
@@ -427,10 +423,10 @@ mod tests {
             AppMetadata {
                 reload_signal: Some("USR1".to_string()),
                 process_name: Some(ABSENT_PROCESS.to_string()),
-                ..app("signal")
+                ..app(ReloadMethod::Signal)
             },
         );
-        apps.insert("alacritty".to_string(), app("none"));
+        apps.insert("alacritty".to_string(), app(ReloadMethod::None));
         let result = ReloadDispatcher::new().reload_apps(&config_with(apps, BTreeMap::new()), true);
         assert!(!result.has_failures(), "{:?}", result.failed_apps);
         assert_eq!(result.not_running, ["btop"]);
@@ -443,7 +439,7 @@ mod tests {
         let metadata = AppMetadata {
             reload_signal: Some("SIGWINCH".to_string()),
             process_name: Some(ABSENT_PROCESS.to_string()),
-            ..app("signal")
+            ..app(ReloadMethod::Signal)
         };
         let err = ReloadDispatcher::new()
             .reload_app("x", &metadata)
@@ -475,10 +471,10 @@ mod tests {
             "failing_app".to_string(),
             AppMetadata {
                 reload_command: Some("exit 1".to_string()),
-                ..app("command")
+                ..app(ReloadMethod::Command)
             },
         );
-        apps.insert("skipped_app".to_string(), app("none"));
+        apps.insert("skipped_app".to_string(), app(ReloadMethod::None));
         let result =
             ReloadDispatcher::new().reload_apps(&config_with(apps, BTreeMap::new()), false);
         assert!(

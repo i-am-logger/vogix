@@ -3,6 +3,37 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// How vogix tells a running app that its theme changed (config.toml's
+/// `reload_method`). Parsed when config.toml loads, so an unknown method
+/// fails there, naming the app, not at the first theme switch (OSC1a).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ReloadMethod {
+    /// Send `reload_signal` to every `process_name`.
+    Signal,
+    /// Run `reload_command` through `sh -c`.
+    Command,
+    /// Touch the config file, for apps that watch it.
+    Touch,
+    /// Nothing to do: the app reads the theme when it starts.
+    None,
+}
+
+impl std::str::FromStr for ReloadMethod {
+    type Err = String;
+    fn from_str(method: &str) -> Result<Self, String> {
+        match method {
+            "signal" => Ok(Self::Signal),
+            "command" => Ok(Self::Command),
+            "touch" => Ok(Self::Touch),
+            "none" => Ok(Self::None),
+            unknown => Err(format!(
+                "unknown reload_method {unknown:?}: expected signal, command, touch or none"
+            )),
+        }
+    }
+}
+
 /// Configuration for template-based rendering
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TemplatesConfig {
@@ -69,7 +100,7 @@ pub struct ApplyHook {
 #[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct AppMetadata {
     pub config_path: String,
-    pub reload_method: String,
+    pub reload_method: ReloadMethod,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reload_signal: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
