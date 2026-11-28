@@ -49,6 +49,13 @@ let
   };
 in
 {
+  # programs.vogix.baud.enable's description (decisions/0008)
+  description = ''
+    Enable vogix theming for baud. baud picks its half (vogix-dark or
+    vogix-light) from the desktop's light/dark, so a vogix variant switch
+    changes baud only when programs.vogix.colorScheme.enable writes that
+    preference to the portal.'';
+
   files = [ "themes/vogix-dark" "themes/vogix-light" ];
 
   reloadMethod = {

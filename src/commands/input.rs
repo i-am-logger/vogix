@@ -53,6 +53,7 @@ pub fn handle_input_check(config: Option<&str>) -> Result<()> {
     // Bindings that won't parse are silently dropped at router-build time, so
     // surface them here too — a mistyped key is a real, invisible config bug.
     let unparseable = schema.unparseable_bindings();
+    let duplicates = schema.duplicate_chords();
 
     // Remap-set axioms (praxis): the loaded paradigm's remaps must be injective,
     // and a macOS paradigm must cover the essential shortcuts (C/V/X/Z/S/A).
@@ -69,10 +70,17 @@ pub fn handle_input_check(config: Option<&str>) -> Result<()> {
     for u in &unparseable {
         println!("  binding DROPPED (unparseable, won't work): {u}");
     }
+    for duplicate in duplicates {
+        println!("  binding DROPPED (chord bound twice): {duplicate}");
+    }
     for f in &remap_failures {
         println!("  remap axiom FAILED: {f}");
     }
-    if graph_failures.is_empty() && unparseable.is_empty() && remap_failures.is_empty() {
+    if graph_failures.is_empty()
+        && unparseable.is_empty()
+        && duplicates.is_empty()
+        && remap_failures.is_empty()
+    {
         println!("  graph axioms: OK");
         println!("  bindings: all parse");
         println!("  remap axioms: OK");

@@ -83,8 +83,8 @@ let
     (check "defaults.modes has the app mode"
       (defaults.modes ? app))
 
-    (check "defaults.modes has ONLY the app mode"
-      (builtins.attrNames defaults.modes == [ "app" ]))
+    (check "defaults.modes has the app overlay and the notification mode (0229)"
+      (builtins.attrNames defaults.modes == [ "app" "notification" ]))
 
     # === Keybindings — paradigm SELECTION, engine owns the catalog ===
     (assertEq "paradigm is the house default (vogix)"
@@ -113,9 +113,13 @@ let
       "copy-paste"
       schemaJSON)
 
-    (assertExcludes "rendered schema is NOT modal — no submap entry"
-      "submap"
+    (assertContains "rendered schema enters the notification mode (decisions/0229)"
+      "submap, notification"
       schemaJSON)
+
+    (assertExcludes "rendered schema has no other modal entry"
+      "submap"
+      (builtins.replaceStrings [ "submap, notification" ] [ "" ] schemaJSON))
 
     # The overlay is the user's own non-paradigm keys — NOT the WM nav.
     (assertExcludes "no WM-nav (movefocus) leaks into the emitted overlay"

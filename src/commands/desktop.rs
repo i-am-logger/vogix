@@ -8,8 +8,8 @@
 //! a caller.
 
 use crate::cli::{
-    BarCommands, CustomCommands, DesktopCommands, DndCommands, LockCommands, NotifyCommands,
-    PowerCommands, RemindCommands, SwitchCommands,
+    BarCommands, CustomCommands, DesktopCommands, DndCommands, LockCommands, NotificationAction,
+    NotifyCommands, PowerCommands, RemindCommands, SwitchCommands,
 };
 use crate::errors::{Result, VogixError};
 use log::debug;
@@ -903,6 +903,20 @@ fn notify(shell: &mut dyn Shell, command: &NotifyCommands) -> Result<()> {
             }
             Ok(())
         }
+        NotifyCommands::Action { action } => {
+            let which = match action {
+                NotificationAction::First => "first",
+                NotificationAction::Second => "second",
+                NotificationAction::Third => "third",
+            };
+            if shell
+                .call(&IpcCall::new("notify", "action").arg(which))
+                .is_none()
+            {
+                debug!("desktop notify action {which}: no responsive shell instance");
+            }
+            Ok(())
+        }
         NotifyCommands::Dnd { state } => dnd(shell, state),
         NotifyCommands::History { count } => history(*count),
     }
@@ -1522,6 +1536,18 @@ mod tests {
             (
                 vec!["notify", "dismiss"],
                 vec![call("notify", "dismiss", &[])],
+            ),
+            (
+                vec!["notify", "action", "first"],
+                vec![call("notify", "action", &["first"])],
+            ),
+            (
+                vec!["notify", "action", "second"],
+                vec![call("notify", "action", &["second"])],
+            ),
+            (
+                vec!["notify", "action", "third"],
+                vec![call("notify", "action", &["third"])],
             ),
             (
                 vec!["notify", "dismiss", "--all"],

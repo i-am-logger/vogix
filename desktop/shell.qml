@@ -126,6 +126,8 @@ ShellRoot {
         target: "notify"
 
         function dismiss(): void { Notifs.dismissNewest(); }
+        // The notification mode's 1, 2 and 3 (decisions/0229).
+        function action(which: string): void { Notifs.invokeNewest(["first", "second", "third"].indexOf(which)); }
         function dismissAll(): void { Notifs.dismissAll(); }
         function dndOn(): void { Notifs.setDnd(true); }
         function dndOff(): void { Notifs.setDnd(false); }

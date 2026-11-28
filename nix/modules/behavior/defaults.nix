@@ -181,6 +181,7 @@ rec {
     move = { slot = "link"; label = "move"; };
     resize = { slot = "highlight"; label = "resize"; };
     console = { slot = "foreground_comment"; label = "console"; };
+    notification = { slot = "foreground_bright"; label = "notification"; };
   };
 
   # ── Modes ──
@@ -232,6 +233,7 @@ rec {
         # Help is now an ENGINE view: it reads the resolved schema (paradigm nav +
         # this overlay) and renders it — replacing the build-time Nix help scripts.
         help = { key = "super + slash"; action = "exec, vogix input keys"; description = "Show keybindings"; };
+        notificationMode = { key = "super + n"; action = "submap, notification"; description = "Notification actions"; };
 
         # ── Audio / brightness / media (XF86) ──
         volumeUp = { key = "XF86AudioRaiseVolume"; action = "exec, pamixer -i 5"; description = "Volume up"; };
@@ -244,6 +246,20 @@ rec {
         mediaPlay = { key = "XF86AudioPlay"; action = "exec, playerctl play-pause"; description = "Play/pause"; };
         mediaNext = { key = "XF86AudioNext"; action = "exec, playerctl next"; description = "Next track"; };
         mediaPrev = { key = "XF86AudioPrev"; action = "exec, playerctl previous"; description = "Previous track"; };
+      };
+    };
+
+    # The notification mode (decisions/0229): super + n enters it; 1, 2 and 3 run
+    # the newest card's first, second and third action, d dismisses it, escape
+    # leaves. Each action returns to app. The engine joins it to every paradigm.
+    notification = {
+      enter = null;
+      exit = "escape";
+      bindings = {
+        first = { key = "1"; action = "exec, vogix desktop notify action first"; exitAfter = true; description = "First action"; };
+        second = { key = "2"; action = "exec, vogix desktop notify action second"; exitAfter = true; description = "Second action"; };
+        third = { key = "3"; action = "exec, vogix desktop notify action third"; exitAfter = true; description = "Third action"; };
+        dismiss = { key = "d"; action = "exec, vogix desktop notify dismiss"; exitAfter = true; description = "Dismiss"; };
       };
     };
   };

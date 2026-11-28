@@ -36,6 +36,10 @@ pub struct Schema {
     #[serde(rename = "modeGraph", default)]
     pub mode_graph: ModeGraphSpec,
     pub modes: HashMap<String, ModeSpec>,
+    /// Bindings the load dropped for a chord another binding in the mode holds
+    /// (decisions/0229, run time): `input check` reports them.
+    #[serde(skip)]
+    duplicate_chords: Vec<String>,
     #[serde(default)]
     pub keybindings: Keybindings,
     /// Hyprland window classes that are terminals. When one is focused, the
@@ -251,7 +255,74 @@ impl Schema {
         let mut schema: Self = serde_json::from_str(text)
             .map_err(|e| VogixError::Config(format!("input schema parse error: {e}")))?;
         schema.resolve_paradigm();
+        schema.drop_duplicate_chords();
         Ok(schema)
+    }
+
+    /// An overlay mode the paradigm's graph lacks joins it as a submap of the
+    /// root, so vogix's own modes (the notification mode) work under every
+    /// paradigm (decisions/0229, NT1n). A name the paradigm has only merges
+    /// bindings. A mode without `exit` could never be left, so it isn't joined:
+    /// the bindings that enter it are dropped and an error is logged, and the
+    /// keyboard stays the user's.
+    fn join_overlay_modes(&mut self) {
+        let root = self.mode_graph.root.clone();
+        let mut stranded = Vec::new();
+        for (name, spec) in &self.modes {
+            if self.mode_graph.modes.contains_key(name) {
+                continue;
+            }
+            if spec.exit.is_some() {
+                let node = ModeNode {
+                    parent: Some(root.clone()),
+                    kind: Some("submap".to_owned()),
+                };
+                self.mode_graph.modes.insert(name.clone(), node);
+            } else {
+                log::error!(
+                    "input schema: mode {name} has no exit; not joined, its entry bindings dropped"
+                );
+                stranded.push(name.clone());
+            }
+        }
+        for name in &stranded {
+            let submap = format!("submap, {name}");
+            for spec in self.modes.values_mut() {
+                spec.bindings.retain(|_, binding| binding.action != submap);
+            }
+        }
+    }
+
+    /// A chord bound twice in one mode never fails the load (decisions/0229, run
+    /// time): the first binding by name order keeps it, the later one is dropped,
+    /// and both are logged. `input check` and checks.input-catalog fail on it.
+    fn drop_duplicate_chords(&mut self) {
+        for (mode, spec) in &mut self.modes {
+            let mut names: Vec<String> = spec.bindings.keys().cloned().collect();
+            names.sort();
+            let mut seen: HashMap<Chord, String> = HashMap::new();
+            for name in names {
+                let Some(chord) = parse_chord(&spec.bindings[&name].key) else {
+                    continue;
+                };
+                if let Some(kept) = seen.get(&chord) {
+                    let key = spec.bindings[&name].key.clone();
+                    log::warn!(
+                        "input schema: mode {mode} binds {key} twice; kept {kept}, dropped {name}"
+                    );
+                    self.duplicate_chords
+                        .push(format!("{mode}: {key} (kept {kept}, dropped {name})"));
+                    spec.bindings.remove(&name);
+                } else {
+                    seen.insert(chord, name);
+                }
+            }
+        }
+    }
+
+    /// What [`Self::drop_duplicate_chords`] dropped.
+    pub fn duplicate_chords(&self) -> &[String] {
+        &self.duplicate_chords
     }
 
     /// Resolve the selected paradigm's modes into the schema.
@@ -312,6 +383,7 @@ impl Schema {
             }
         }
         self.mode_graph = graph;
+        self.join_overlay_modes();
     }
 
     /// The CapsLock tap↔hold threshold (ms), from the dual-role layer.
