@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.power-glyph",
+  "name": "Power glyph",
+  "version": "1.0.0",
+  "description": "The power menu button.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "PowerGlyph.qml"
+  },
+  "barWidget": {
+    "displayName": "Power glyph",
+    "category": "power",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

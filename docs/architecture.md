@@ -314,8 +314,8 @@ this CLI's own parser.
   (`desktop-logic`).
 - `desktop/Bar/`: `Bar` creates the four bars on every screen (horizontal
   bars first, so the rails fit between their exclusive zones); `Section`
-  resolves widget names through the widget registry
-  (`desktop/Bar/widgets/registry.json`) and then desktop.json's `plugins`
+  resolves widget names through desktop.json's `plugins`
+  (a layout name, or a variant's name whose properties the widget is created with;
   (`desktop/Vogix/PluginRegistry.qml`; manifests in `desktop/plugins/<name>/`),
   the same names the Nix layout options
   and `vogix desktop check` read, and injects each widget's `BarAxis`

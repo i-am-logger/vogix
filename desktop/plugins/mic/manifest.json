@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.mic",
+  "name": "Mic",
+  "version": "1.0.0",
+  "description": "Microphone mute state; click toggles.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "MicWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Mic",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "pipewire"
+  ],
+  "keepLoaded": false
+}

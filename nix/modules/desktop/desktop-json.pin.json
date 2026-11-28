@@ -538,6 +538,96 @@
     },
     {
       "entry": {
+        "barWidget": "AudioInPicker.qml"
+      },
+      "id": "vogix.audio-in-picker",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "audio-in-picker",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/audio-in-picker",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "AudioOutPicker.qml"
+      },
+      "id": "vogix.audio-out-picker",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "audio-out-picker",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/audio-out-picker",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "BatteriesWidget.qml"
+      },
+      "id": "vogix.batteries",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "batteries",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/batteries",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "BatteryWidget.qml"
+      },
+      "id": "vogix.battery",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "battery",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/battery",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "BluetoothWidget.qml"
+      },
+      "id": "vogix.bluetooth",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "bluetooth",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/bluetooth",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
         "barWidget": "Clock.qml"
       },
       "id": "vogix.clock",
@@ -547,6 +637,758 @@
       "layout": "clock",
       "orientation": null,
       "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/clock",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "CpuWidget.qml"
+      },
+      "id": "vogix.cpu",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "cpu",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/cpu",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "DndWidget.qml"
+      },
+      "id": "vogix.dnd",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "dnd",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/dnd",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "GraphCpu.qml"
+      },
+      "id": "vogix.graph-cpu",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "graph-cpu",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/graph-cpu",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "GraphDisk.qml"
+      },
+      "id": "vogix.graph-disk",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "graph-disk",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/graph-disk",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "GraphGpu.qml"
+      },
+      "id": "vogix.graph-gpu",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "graph-gpu",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/graph-gpu",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "GraphMem.qml"
+      },
+      "id": "vogix.graph-mem",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "graph-mem",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/graph-mem",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "GraphNet.qml"
+      },
+      "id": "vogix.graph-net",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "graph-net",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/graph-net",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "IndicatorsWidget.qml"
+      },
+      "id": "vogix.indicators",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "indicators",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/indicators",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "KbdWidget.qml"
+      },
+      "id": "vogix.kbd",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "kbd",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/kbd",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "MediaWidget.qml"
+      },
+      "id": "vogix.media",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "media",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/media",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "MemoryWidget.qml"
+      },
+      "id": "vogix.memory",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "memory",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/memory",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "MenuButton.qml"
+      },
+      "id": "vogix.menu",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "menu",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/menu",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "MicWidget.qml"
+      },
+      "id": "vogix.mic",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "mic",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/mic",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "MicRail.qml"
+      },
+      "id": "vogix.mic-rail",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "mic-rail",
+      "orientation": "vertical",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/mic-rail",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "ModeIndicator.qml"
+      },
+      "id": "vogix.mode",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "mode",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/mode",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "NetworkWidget.qml"
+      },
+      "id": "vogix.network",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "network",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/network",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "Oscilloscope.qml"
+      },
+      "id": "vogix.oscilloscope",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "oscilloscope",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/oscilloscope",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "PowerGlyph.qml"
+      },
+      "id": "vogix.power-glyph",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "power-glyph",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/power-glyph",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "PrivacyWidget.qml"
+      },
+      "id": "vogix.privacy",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "privacy",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/privacy",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "Spacer.qml"
+      },
+      "id": "vogix.spacer",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "spacer",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/spacer",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "SpectrumWidget.qml"
+      },
+      "id": "vogix.spectrum",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "spectrum",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/spectrum",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party",
+      "variants": {
+        "spectrum-mini": {
+          "channel": "all"
+        },
+        "spectrum-rail": {
+          "channel": "all"
+        },
+        "spectrum-left": {
+          "channel": "left"
+        },
+        "spectrum-right": {
+          "channel": "right"
+        }
+      }
+    },
+    {
+      "entry": {
+        "barWidget": "StatCpu.qml"
+      },
+      "id": "vogix.stat-cpu",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-cpu",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-cpu",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatDisk.qml"
+      },
+      "id": "vogix.stat-disk",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-disk",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-disk",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatFans.qml"
+      },
+      "id": "vogix.stat-fans",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-fans",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-fans",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatGpu.qml"
+      },
+      "id": "vogix.stat-gpu",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-gpu",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-gpu",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatMem.qml"
+      },
+      "id": "vogix.stat-mem",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-mem",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-mem",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatMounts.qml"
+      },
+      "id": "vogix.stat-mounts",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-mounts",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-mounts",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatNet.qml"
+      },
+      "id": "vogix.stat-net",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-net",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-net",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatSwap.qml"
+      },
+      "id": "vogix.stat-swap",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-swap",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-swap",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "StatTemp.qml"
+      },
+      "id": "vogix.stat-temp",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "stat-temp",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/stat-temp",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "TailscaleWidget.qml"
+      },
+      "id": "vogix.tailscale",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "tailscale",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/tailscale",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "TailscaleGlyph.qml"
+      },
+      "id": "vogix.tailscale-glyph",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "tailscale-glyph",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/tailscale-glyph",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "ThemeIndicator.qml"
+      },
+      "id": "vogix.theme",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "theme",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/theme",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "TrayWidget.qml"
+      },
+      "id": "vogix.tray",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "tray",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/tray",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "UpdateWidget.qml"
+      },
+      "id": "vogix.update",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "update",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/update",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "UptimeWidget.qml"
+      },
+      "id": "vogix.uptime",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "uptime",
+      "orientation": null,
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/uptime",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "VuMic.qml"
+      },
+      "id": "vogix.vu-mic",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "vu-mic",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/vu-mic",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "VuOut.qml"
+      },
+      "id": "vogix.vu-out",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "vu-out",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/vu-out",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "VuRail.qml"
+      },
+      "id": "vogix.vu-rail",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "vu-rail",
+      "orientation": "vertical",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/vu-rail",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "WeatherWidget.qml"
+      },
+      "id": "vogix.weather",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "weather",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/weather",
+      "placement": {
+        "group": null,
+        "section": null
+      },
+      "settings": {},
+      "trust": "first-party"
+    },
+    {
+      "entry": {
+        "barWidget": "WindowTitle.qml"
+      },
+      "id": "vogix.window",
+      "kinds": [
+        "bar-widget"
+      ],
+      "layout": "window",
+      "orientation": "horizontal",
+      "path": "/nix/store/<hash>-vogix-desktop-qml/plugins/window",
       "placement": {
         "group": null,
         "section": null

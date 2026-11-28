@@ -50,10 +50,15 @@ let
   # a section and a group name pass.
   placementTyped = !(evaluates { plugins."vogix.clock".placement.section = "middle"; })
     && evaluates { plugins."vogix.clock".placement = { section = "end"; group = "sky"; }; };
+  # A plugin with variants places only by a variant's name: a bar naming
+  # bare `spectrum` fails evaluation (P1b1, architect rider 3).
+  bareVariantRefused = !(evaluates { bars.top.layout.end = [ "spectrum" ]; })
+    && evaluates { bars.bottom.layout.start = [ "spectrum-left" ]; };
 in
 assert refused || throw "an unknown plugin id evaluated";
 assert placedOffRefused || throw "a bar layout naming a disabled plugin evaluated (P1C: it must fail at evaluation)";
 assert placementTyped || throw "placement is not typed: section = \"middle\" evaluated, or { section = \"end\"; group = \"sky\"; } did not (P1C)";
+assert bareVariantRefused || throw "a bar placing bare spectrum evaluated, or spectrum-left did not (P1b1)";
 pkgs.runCommand "vogix-plugin-registry" { nativeBuildInputs = [ pkgs.jq ]; } ''
   set -euo pipefail
   for id in vogix.clock vogix.workspaces vogix.audio; do
@@ -67,6 +72,9 @@ pkgs.runCommand "vogix-plugin-registry" { nativeBuildInputs = [ pkgs.jq ]; } ''
     test -f "$(jq -r --arg id "$id" '.plugins[] | select(.id == $id) | .path + "/" + .entry.barWidget' ${document { }})" \
       || { echo "$id: the listed path and entry point name no file"; exit 1; }
   done
+  # spectrum-left is listed as a variant of vogix.spectrum with channel left (P1b1).
+  jq -e '[.plugins[] | select(.id == "vogix.spectrum")] | length == 1 and .[0].variants["spectrum-left"] == { channel: "left" }' ${document { }} >/dev/null \
+    || { echo "desktop.json does not list spectrum-left as a variant of vogix.spectrum with channel left"; exit 1; }
   if jq -e '.plugins[] | select(.id == "vogix.clock")' ${clockOff} >/dev/null; then
     echo "a disabled plugin is still listed in desktop.json"; exit 1
   fi

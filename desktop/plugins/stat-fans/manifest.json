@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-fans",
+  "name": "Stat fans",
+  "version": "1.0.0",
+  "description": "The fan row: one break-title cell per hwmon fan that has spun this session (SysStat.fansPresent), its RPM colored by the meters.thresholds.fan pair.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatFans.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat fans",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.graph-net",
+  "name": "Graph net",
+  "version": "1.0.0",
+  "description": "Network instrument: download solid, upload dashed, both normalized to the window's own peak, with the live download rate as the value.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "GraphNet.qml"
+  },
+  "barWidget": {
+    "displayName": "Graph net",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

@@ -71,10 +71,11 @@ let
   # One consumer per source, split over two bars so hiding one edge
   # stops exactly its own sources.
   desktop = {
-    # The schema the shell reads, from the pinned default document, so a
-    # schema bump can't leave this copy behind (P1R: it was 2 after P1a's
-    # move to 3, and the shell refused it).
-    inherit (builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json)) schema;
+    # The schema and the plugin list the shell reads, from the pinned
+    # default document, so neither copy is left behind (P1R: the schema was 2
+    # after P1a's move to 3; P1b1: every widget is a plugin, so a document
+    # without `plugins` places nothing).
+    inherit (builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json)) schema plugins;
     font = { family = "monospace"; size = 16; };
     bars = {
       top = {

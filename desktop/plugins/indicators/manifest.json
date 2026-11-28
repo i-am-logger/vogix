@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.indicators",
+  "name": "Indicators",
+  "version": "1.0.0",
+  "description": "Small indicators that only appear while active: night light and stay-awake (a click turns them off; turning on goes through the menu or verbs), and the count of pending reminders.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "IndicatorsWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Indicators",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

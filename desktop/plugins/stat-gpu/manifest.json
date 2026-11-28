@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-gpu",
+  "name": "Stat gpu",
+  "version": "1.0.0",
+  "description": "GPU busy cell — gauge over number over trace, exactly the CPU cell's shape, sitting right below it, colored by the meters.thresholds.gpu pair.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatGpu.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat gpu",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

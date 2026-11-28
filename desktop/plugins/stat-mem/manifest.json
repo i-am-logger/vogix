@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.stat-mem",
+  "name": "Stat mem",
+  "version": "1.0.0",
+  "description": "Memory-in-use cell, colored by the meters.thresholds.memory pair.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "StatMem.qml"
+  },
+  "barWidget": {
+    "displayName": "Stat mem",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

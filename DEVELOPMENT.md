@@ -422,21 +422,22 @@ The shell is the QML tree in `desktop/` (see
 - **A default changed**: `desktop-options` fails until
   `nix/modules/desktop/desktop-json.pin.json` matches the new rendering, so
   every change to what the shell receives is a reviewed edit of that file.
-- **A new widget**: add its QML under `desktop/Bar/widgets/` (declare
-  `property BarAxis axis` to receive the bar's context, and hold any data
-  source through a `Lease` on `axis.live`), give it an entry in
-  `desktop/Bar/widgets/registry.json` (its name, its component, and
-  `"orientation": "horizontal"` or `"vertical"` when it renders on one bar
-  orientation only), and list it in `docs/desktop.md`. Widgets are moving
-  into plugins (`desktop/plugins/<name>/`: a `manifest.json`, schemaVersion
-  1, beside its QML; id `vogix.<name>`, placed by `<name>`). desktop.json's
-  `plugins` lists them, and the shell, the options and the check read that
-  list after the registry. The registry is the
-  only list of widget names: the shell resolves names through it, the layout
-  options are typed from it per bar orientation, and `vogix desktop check`
-  compiles it in. `desktop-smoke` places every registry widget, and its
-  geometry probe lays each one out on every bar edge the registry lets it sit
-  on: a widget that overflows a bar it is allowed on fails the check until its
+- **A new widget** is a plugin: a folder `desktop/plugins/<name>/` holding its
+  QML and a `manifest.json` (schemaVersion 1; id `vogix.<name>`, kinds
+  `["bar-widget"]`, `entryPoints.barWidget`, the `barWidget` block with
+  `orientation` when it renders on one bar orientation only, and `requires`
+  from the closed capability list). The widget declares `property BarAxis
+  axis` to receive the bar's context and holds any data source through a
+  `Lease` on `axis.live`. A plugin offered under several names declares
+  `barWidget.variants` (name → properties, each key declared in
+  `barWidget.schema` and a `required property` of the widget); it then places
+  only by a variant's name. List it in `docs/desktop.md`. Nix reads and checks
+  every manifest at evaluation, and desktop.json's `plugins` is then the only
+  list of widget names: the shell resolves names through it, the layout
+  options are typed from the manifests per bar orientation, and `vogix
+  desktop check` reads it. `desktop-smoke` places every plugin, and its
+  geometry probe lays each one out on every bar edge it may sit on: a widget
+  that overflows a bar it is allowed on fails the check until its
   `orientation` says so, or it fits. A new widget is loaded and measured
   without editing the check when it shows with the data the probe is fed
   (`nix/checks/desktop-geometry-feed.nix`: UPower, BlueZ, sysfs, PipeWire,

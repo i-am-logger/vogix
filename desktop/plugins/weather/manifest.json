@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.weather",
+  "name": "Weather",
+  "version": "1.0.0",
+  "description": "Current weather from wttrbar; click opens the forecast panel.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "WeatherWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Weather",
+    "category": "time",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [],
+  "keepLoaded": false
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.spacer",
+  "name": "Spacer",
+  "version": "1.0.0",
+  "description": "A fixed gap along the bar's axis — layout punctuation, renders nothing.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Spacer.qml"
+  },
+  "barWidget": {
+    "displayName": "Spacer",
+    "category": "desktop",
+    "allowMultiple": true,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.graph-cpu",
+  "name": "Graph cpu",
+  "version": "1.0.0",
+  "description": "CPU load history — untitled: it sits beside the CPU stat cell.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "GraphCpu.qml"
+  },
+  "barWidget": {
+    "displayName": "Graph cpu",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

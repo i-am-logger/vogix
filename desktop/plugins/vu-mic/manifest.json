@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.vu-mic",
+  "name": "Vu mic",
+  "version": "1.0.0",
+  "description": "Mic VU cell: framed MIC title (urgent while something is actually capturing), segmented meter with peak cap, dB readout.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "VuMic.qml"
+  },
+  "barWidget": {
+    "displayName": "Vu mic",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [
+    "pipewire"
+  ],
+  "keepLoaded": false
+}

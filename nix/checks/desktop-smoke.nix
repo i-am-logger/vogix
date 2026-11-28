@@ -950,6 +950,11 @@ pkgs.runCommand "vogix-desktop-smoke"
     || { echo "Hyprland's request socket was asked:" $(sort -u $TMPDIR/feed/hypr-requests.log); exit 1; }
   grep -q 'GEOMETRY bottom oscilloscope [1-9][0-9.]*x[1-9][0-9.]*$' $TMPDIR/qs-geometry.log
   grep -q 'FIT bottom media [0-9]' $TMPDIR/qs-geometry.log
+  # A variant's values reach its widget as it is created (P1b1): spectrum-left
+  # draws the left channel, spectrum-mini both.
+  grep -q 'VARIANT bottom spectrum-left channel=left$' $TMPDIR/qs-geometry.log \
+    || { echo "spectrum-left's widget did not get channel=left:" $(grep VARIANT $TMPDIR/qs-geometry.log); exit 1; }
+  grep -q 'VARIANT top spectrum-mini channel=all$' $TMPDIR/qs-geometry.log
   # The window title from hyprctl; the mode label from input.json, then
   # the bare mode once input.json cannot be read; the texture on both
   # restored cards, and the times they arrived at in the first run; the

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.memory",
+  "name": "Memory",
+  "version": "1.0.0",
+  "description": "Memory-in-use gauge, urgent when nearly full.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "MemoryWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Memory",
+    "category": "system",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

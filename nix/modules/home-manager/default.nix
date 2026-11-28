@@ -324,14 +324,16 @@ in
         shippedPlugins = (import ../desktop/plugins.nix).manifests;
         unknownPlugins = builtins.filter (id: !(shippedPlugins ? ${id})) (builtins.attrNames cfg.desktop.plugins);
         pluginOverride = id: cfg.desktop.plugins.${id} or { enable = true; settings = { }; placement = { section = null; group = null; }; };
+        # Layout name → plugin id, variant names included (registry.nix).
+        layoutPlugin = builtins.mapAttrs (_: w: w.plugin) (import ../desktop/registry.nix).widgets;
         # A bar that places a plugin turned off fails here, at evaluation,
         # naming where (P1C), not only when `vogix desktop check` builds the
         # document.
         placedOff = lib.concatMap
           (edge: lib.concatMap
-            (section: map (name: "bars.${edge}.layout.${section}: '${name}' (${shippedPlugins."vogix.${name}".id})")
+            (section: map (name: "bars.${edge}.layout.${section}: '${name}' (${layoutPlugin.${name}})")
               (builtins.filter
-                (name: shippedPlugins ? "vogix.${name}" && !(pluginOverride "vogix.${name}").enable)
+                (name: layoutPlugin ? ${name} && !(pluginOverride layoutPlugin.${name}).enable)
                 cfg.desktop.bars.${edge}.layout.${section}))
             [ "start" "center" "end" ])
           [ "top" "bottom" "left" "right" ];
@@ -350,6 +352,10 @@ in
                   entry = m.entryPoints;
                   orientation = m.barWidget.orientation or null;
                   inherit (o) settings placement;
+                  # Each variant's layout name and the properties its widget takes
+                  # (absent: the plugin has none and places by `layout`).
+                } // lib.optionalAttrs (m.barWidget ? variants) {
+                  inherit (m.barWidget) variants;
                 })
               (builtins.filter (id: (pluginOverride id).enable) (builtins.attrNames shippedPlugins));
 

@@ -231,8 +231,8 @@ It fails on:
 - a `schema` other than 2
 - a surface token whose slot is not one of the 16 semantic keys, whose alpha
   is outside [0,1], or whose slot the current theme does not resolve
-- a bar widget missing from the shell's widget registry
-  (`desktop/Bar/widgets/registry.json`) or the document's `plugins`, a
+- a bar widget that is not a plugin's layout name or variant name in the
+  document's `plugins` (a plugin with variants places only by a variant), a
   `custom/<name>` for a cell
   `custom` does not define, or a widget the registry confines to one bar
   orientation on a bar of the other (a horizontal-only `window` on the left

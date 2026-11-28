@@ -107,9 +107,9 @@ programs.vogix.desktop.bars.right = {
     wider than a rail at the default bar and font sizes;
   - rails only: `vu-rail` and `mic-rail`, which are taller than a horizontal
     bar.
-- The layout options accept only the names in the shell's widget registry
-  (`desktop/Bar/widgets/registry.json`, and the plugins in `desktop/plugins/`,
-  each placed by its folder name) that render on the bar's
+- The layout options accept only the names of the plugins
+  in `desktop/plugins/`
+  each placed by its folder name, or by a variant's name) that render on the bar's
   orientation, and `custom/<name>`. A name that still reaches the shell
   unresolved renders as a magenta `?name` tile, with a journal warning saying
   why, so a mistake is visible rather than silently dropped.

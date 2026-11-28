@@ -12,11 +12,9 @@ Canvas {
     id: root
 
     property BarAxis axis: null
-    // Injected by Section; the registry name picks the channel view.
-    property string widgetName: ""
-    readonly property string channel: widgetName === "spectrum-left" ? "left"
-        : widgetName === "spectrum-right" ? "right"
-        : "all"
+    // The channel view: "all", "left" or "right", set by the variant the bar
+    // places (manifest barWidget.variants; Nix checks it is one of these).
+    required property string channel
     readonly property bool vertical: axis?.vertical ?? false
 
     function _view(arr: var): var {

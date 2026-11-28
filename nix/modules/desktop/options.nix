@@ -30,9 +30,9 @@ let
     };
   });
 
-  # A layout entry on a bar of one orientation: a name from the shell's
-  # widget registry that renders on that orientation, or `custom/<name>`
-  # for a custom cell. A widget the registry confines to the other
+  # A layout entry on a bar of one orientation: a name from the first-party
+  # plugins (desktop/plugins/; a layout or variant name) that renders on that orientation, or `custom/<name>`
+  # for a custom cell. A widget its manifest confines to the other
   # orientation is not of this type, so the option rejects it.
   registry = import ./registry.nix;
   widgetNames = orientation:
@@ -218,8 +218,8 @@ in
         # thickness: height for top/bottom, width for left/right. Sections
         # are start/center/end along the bar's axis (start = left on a
         # horizontal bar, top on a vertical one). The names a section takes
-        # are the shell's widget registry (desktop/Bar/widgets/
-        # registry.json), less the ones it confines to the other bar
+        # are the plugins' layout and variant names (desktop/plugins/,
+        # registry.nix), less the ones their manifests confine to the other bar
         # orientation.
         # `custom/<name>` places a `custom` cell.
         bars = lib.genAttrs barEdges (edge: {

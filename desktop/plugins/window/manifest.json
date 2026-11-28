@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.window",
+  "name": "Window",
+  "version": "1.0.0",
+  "description": "The focused window's title — quiet chrome, not a headline.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "WindowTitle.qml"
+  },
+  "barWidget": {
+    "displayName": "Window",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "start",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [
+    "hyprland"
+  ],
+  "keepLoaded": false
+}

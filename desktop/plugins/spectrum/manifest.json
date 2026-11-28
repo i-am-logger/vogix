@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.spectrum",
+  "name": "Spectrum",
+  "version": "1.0.0",
+  "description": "The cava spectrum: thin frequency bars.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "SpectrumWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Spectrum",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {
+      "channel": {
+        "enum": [
+          "all",
+          "left",
+          "right"
+        ]
+      }
+    },
+    "variants": {
+      "spectrum-mini": {
+        "channel": "all"
+      },
+      "spectrum-rail": {
+        "channel": "all"
+      },
+      "spectrum-left": {
+        "channel": "left"
+      },
+      "spectrum-right": {
+        "channel": "right"
+      }
+    }
+  },
+  "requires": [],
+  "keepLoaded": false
+}

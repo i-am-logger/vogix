@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.vu-rail",
+  "name": "Vu rail",
+  "version": "1.0.0",
+  "description": "The rail's STEREO VU panel: output L/R rising like a console pair, output dB below.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "VuRail.qml"
+  },
+  "barWidget": {
+    "displayName": "Vu rail",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {},
+    "orientation": "vertical"
+  },
+  "requires": [
+    "pipewire"
+  ],
+  "keepLoaded": false
+}

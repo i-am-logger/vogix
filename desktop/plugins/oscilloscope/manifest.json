@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.oscilloscope",
+  "name": "Oscilloscope",
+  "version": "1.0.0",
+  "description": "A real oscilloscope: the sink monitor's waveform (qs.Services.Waveform), centered zero line, accent trace.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Oscilloscope.qml"
+  },
+  "barWidget": {
+    "displayName": "Oscilloscope",
+    "category": "media",
+    "allowMultiple": false,
+    "defaultSection": "center",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [],
+  "keepLoaded": false
+}

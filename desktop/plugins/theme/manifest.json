@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.theme",
+  "name": "Theme",
+  "version": "1.0.0",
+  "description": "The THEME cell: name/variant with stepper arrows — ◂ darker, ▸ lighter, through `vogix theme set -v`, the same verb the keybindings use, so the palette flip recolors this very cell.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "ThemeIndicator.qml"
+  },
+  "barWidget": {
+    "displayName": "Theme",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {},
+    "orientation": "horizontal"
+  },
+  "requires": [],
+  "keepLoaded": false
+}

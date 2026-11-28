@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.menu",
+  "name": "Menu",
+  "version": "1.0.0",
+  "description": "The root menu button — the touch/pointer way into `vogix desktop menu`.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "MenuButton.qml"
+  },
+  "barWidget": {
+    "displayName": "Menu",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

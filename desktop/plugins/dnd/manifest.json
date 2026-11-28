@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.dnd",
+  "name": "Dnd",
+  "version": "1.0.0",
+  "description": "Do-not-disturb indicator: only shown while DND is on; click lifts it.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "DndWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Dnd",
+    "category": "desktop",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [],
+  "keepLoaded": false
+}

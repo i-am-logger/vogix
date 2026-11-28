@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "vogix.batteries",
+  "name": "Batteries",
+  "version": "1.0.0",
+  "description": "The BAT panel: every battery UPower knows (internal + peripherals), one terse MODEL + percent row each — absent entirely on a batteryless desktop.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BatteriesWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Batteries",
+    "category": "power",
+    "allowMultiple": false,
+    "defaultSection": "end",
+    "defaults": {},
+    "schema": {}
+  },
+  "requires": [
+    "upower"
+  ],
+  "keepLoaded": false
+}
