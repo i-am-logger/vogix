@@ -10,6 +10,11 @@ kind = "rust"
 # The branch releases happen from.
 branch = "master"
 
+# Versions restart at 1.0.0 (decision 0192). The newest vX.Y.Z tag in this
+# history is v0.4.0; the vogix-vX.Y.Z tags are not version tags to releasable.
+# While the base is below the target, the next version is the target.
+target = "1.0.0"
+
 # Pre-releases are made on a second branch from commits of `development` that
 # passed every check and move the version: X.Y.Z-unstable, the version their
 # changes reach.
