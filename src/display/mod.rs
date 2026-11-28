@@ -6,3 +6,5 @@
 //! .build/vogix-myoslabs/display-runtime.md (reviews R1-R5, C1-C10).
 
 pub(crate) mod scale;
+
+pub(crate) mod identity;
