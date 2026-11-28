@@ -7,8 +7,13 @@
 # custom_palette and vogix-colors.conf. Qt reads the palette at start, so
 # each probe is a new process. Research: research/APR2.md.
 #
-# PyQt lives only in this test's VM, so it stays out of every other test's
-# closure.
+# GTK4 (AP2): a plain (non libadwaita) GTK4 window, rendered on the broadway
+# backend, shows the theme's background through gtk-4.0/gtk.css, which
+# imports gtk.gtk4.theme's stylesheet and then vogix.css. Research:
+# research/AP2.md.
+#
+# PyQt and PyGObject live only in this test's VM, so they stay out of every
+# other test's closure.
 { pkgs
 , vogix16Themes
 , home-manager
@@ -41,6 +46,49 @@ let
   # Home Manager's QT_PLUGIN_PATH, which is what this test checks.
   platforms5 = "${pkgs.libsForQt5.qtbase.bin}/${pkgs.libsForQt5.qtbase.qtPluginPrefix}/platforms";
   platforms6 = "${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}/platforms";
+
+  # GTK4: one background pixel of an undecorated window, rendered to a texture
+  # by the Cairo renderer. The colour scheme is set here so the matching
+  # @media block of vogix.css applies; where a desktop gets it from is not
+  # this test's question.
+  pythonGtk = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+  typelibs = pkgs.lib.makeSearchPath "lib/girepository-1.0" (with pkgs; [
+    gtk4
+    graphene
+    pango.out
+    gdk-pixbuf
+    harfbuzz
+    glib.out
+    gobject-introspection
+  ]);
+  gtkProbe = pkgs.writeText "gtk4-background-probe.py" ''
+    import os, sys, gi
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Gsk", "4.0")
+    from gi.repository import Gtk, Gdk, Gsk, Graphene, GLib
+    Gtk.init()
+    scheme = Gtk.InterfaceColorScheme.DARK if sys.argv[1] == "dark" else Gtk.InterfaceColorScheme.LIGHT
+    Gtk.Settings.get_default().set_property("gtk-interface-color-scheme", scheme)
+    size = 120
+    window = Gtk.Window(decorated=False)
+    window.set_default_size(size, size)
+    window.present()
+    context = GLib.MainContext.default()
+    for _ in range(300):
+        context.iteration(False)
+    snapshot = Gtk.Snapshot()
+    Gtk.WidgetPaintable.new(window).snapshot(snapshot, size, size)
+    renderer = Gsk.CairoRenderer()
+    renderer.realize_for_display(Gdk.Display.get_default())
+    texture = renderer.render_texture(snapshot.to_node(), Graphene.Rect().init(0, 0, size, size))
+    renderer.unrealize()
+    downloader = Gdk.TextureDownloader.new(texture)
+    downloader.set_format(Gdk.MemoryFormat.R8G8B8A8)
+    data, stride = downloader.download_bytes()
+    pixel = data.get_data()[(size // 2) * stride + (size // 2) * 4:][:3]
+    print("#%02x%02x%02x" % tuple(pixel), flush=True)
+    os._exit(0)
+  '';
 in
 pkgs.testers.nixosTest {
   name = "vogix-toolkit-palette";
@@ -80,5 +128,23 @@ pkgs.testers.nixosTest {
             assert (window, highlight) == want, \
                 f"{qt} {variant}: Window/Highlight {window}/{highlight}, want {want[0]}/{want[1]}"
             print(f"  ✓ {qt} {variant}: Window {window}, Highlight {highlight}")
+
+    # GTK4: what gtk-4.0/gtk.css imports (a planted red shows it here)
+    print(machine.succeed("su - vogix -c 'cat ~/.config/gtk-4.0/gtk.css'"))
+    machine.succeed("su - vogix -c '${pkgs.gtk4}/bin/gtk4-broadwayd :5 >/home/vogix/broadway.log 2>&1 &'")
+    machine.wait_until_succeeds("su - vogix -c 'ls ~/.cache/broadway6.socket'")
+    for variant, polarity in (("night", "dark"), ("day", "light")):
+        machine.succeed(f"su - vogix -c 'vogix theme set -v {variant}'")
+        status, out = machine.execute(
+            f"su - vogix -c 'GDK_BACKEND=broadway BROADWAY_DISPLAY=:5 GI_TYPELIB_PATH=${typelibs} "
+            f"${pythonGtk}/bin/python3 ${gtkProbe} {polarity} 2>/home/vogix/probe.err'"
+        )
+        if status != 0:
+            print(machine.succeed("su - vogix -c 'cat ~/probe.err; tail -3 ~/broadway.log'"))
+            raise AssertionError(f"GTK4 probe exited {status}")
+        background = out.strip()
+        want = yoga_colors[variant]["base00"].lower()
+        assert background == want, f"GTK4 {variant}: window background {background}, want {want}"
+        print(f"  ✓ GTK4 {variant}: window background {background}")
   '';
 }

@@ -101,6 +101,9 @@ let
   # Apps that will be themed
   themedApps = builtins.filter (isAppEnabled config cfg) availableApps;
 
+  # The GTK4 theme stylesheet gtk-4.0/gtk.css imports before vogix.css (AP2)
+  gtk4Theme = config.gtk.gtk4.theme;
+
   # Shell test that empties _vogix_palette (so the OSC push is skipped) in a
   # terminal whose palette a themed app writes: by TERM_PROGRAM, or
   # alacritty's own variable
@@ -727,11 +730,18 @@ in
     # sub-module both on (gtk3.nix/gtk4.nix `mkIf (cfg.enable && cfgN.enable)`);
     # then it owns gtk.css and imports vogix.css. In every other case vogix
     # writes gtk.css as only that import, so the file always has exactly one
-    # owner (checks.gtk-css-owner).
+    # owner (checks.gtk-css-owner). For gtk-4.0 it imports gtk.gtk4.theme's
+    # stylesheet first, as Home Manager does: a plain GTK4 app takes vogix's
+    # colours only through adw-gtk3's libadwaita.css (AP2).
     {
       xdg.configFile = lib.mkMerge (lib.mapAttrsToList
         (dir: homeManagerWritesIt: mkIf (lib.elem dir themedApps && !homeManagerWritesIt) {
-          "${dir}/gtk.css".text = ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
+          "${dir}/gtk.css".text =
+            lib.optionalString (dir == "gtk-4.0" && gtk4Theme != null && gtk4Theme.package != null)
+              (
+                ''@import url("file://${gtk4Theme.package}/share/themes/${gtk4Theme.name}/gtk-4.0/gtk.css");'' + "\n"
+              )
+            + ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
         })
         {
           "gtk-3.0" = config.gtk.enable && config.gtk.gtk3.enable;
@@ -767,6 +777,10 @@ in
           name = "adw-gtk3";
           package = pkgs.adw-gtk3;
         };
+        # GTK4 follows gtk.theme on every home.stateVersion. From 26.05 Home
+        # Manager's own default is null, and a plain GTK4 app then keeps
+        # GTK's built-in colours (AP2's render check).
+        gtk4.theme = lib.mkDefault config.gtk.theme;
         gtk3.extraCss = mkIf (lib.elem "gtk-3.0" themedApps) (lib.mkBefore ''
           @import url("file://${config.xdg.configHome}/gtk-3.0/vogix.css");
         '');

@@ -13,7 +13,11 @@
 # - imports vogix.css exactly once: two owners merge their lines into one
 #   file, so the import shows twice;
 # - imports it after any theme stylesheet Home Manager imports, so the
-#   theme's colours never override vogix's.
+#   theme's colours never override vogix's;
+# - for gtk-4.0, imports a theme stylesheet before it: a plain (non
+#   libadwaita) GTK4 app keeps GTK's built-in colours under vogix.css alone,
+#   and takes vogix's only through adw-gtk3's libadwaita.css (AP2's render
+#   check, research/AP2.md in the logger workspace).
 { pkgs
 , home-manager
 , self
@@ -83,7 +87,9 @@ let
     in
     if !present then [ "${where} has no owner, so vogix.css is never read" ]
     else lib.optional (imports != 1) "${where} imports vogix.css ${toString imports} times, not once:\n${text}"
-      ++ lib.optional (imports == 1 && !themeFirst) "${where} imports a theme stylesheet after vogix.css:\n${text}";
+      ++ lib.optional (imports == 1 && !themeFirst) "${where} imports a theme stylesheet after vogix.css:\n${text}"
+      ++ lib.optional (imports == 1 && directory == "gtk-4.0" && !(lib.hasInfix themeStylesheetMarker beforeVogix))
+      "${where} imports no theme stylesheet before vogix.css, so a plain GTK4 app keeps GTK's own colours:\n${text}";
 
   cases = lib.concatLists (lib.mapAttrsToList
     (settingsName: gtkSettings: lib.mapAttrsToList
