@@ -9,7 +9,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
 
     title: "UP"
     padH: 8

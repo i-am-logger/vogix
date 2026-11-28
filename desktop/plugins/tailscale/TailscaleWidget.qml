@@ -11,7 +11,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
 
     title: "TS"
     titleColor: Tailscale.online ? Tokens.color("meter", "low") : Tokens.color("meter", "label")

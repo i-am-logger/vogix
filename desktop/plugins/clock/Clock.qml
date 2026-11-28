@@ -9,7 +9,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
 
     // The time shown: the host's time source (Vogix.Time) over this cell's

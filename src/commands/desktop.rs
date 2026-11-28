@@ -1151,6 +1151,13 @@ mod tests {
             !SECTION_QML.contains("case \""),
             "Section.qml carries its own widget names again"
         );
+        // Every widget gets its bar's axis as an initial property (P1b2), not
+        // written into the item after it loads.
+        assert!(SECTION_QML.contains("Object.assign({ axis: root.axis }, entry.properties)"));
+        assert!(
+            !SECTION_QML.contains("item[key]"),
+            "Section.qml writes into the loaded item again (duck typing)"
+        );
     }
 
     /// The shipped plugins (the pinned default document's `plugins`) place by

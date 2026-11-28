@@ -12,7 +12,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
 
     property var table: ({})

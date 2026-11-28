@@ -14,7 +14,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     // Injected by Section after load: "custom/<name>".
     property string widgetName: ""
 

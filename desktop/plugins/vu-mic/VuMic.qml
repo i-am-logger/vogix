@@ -9,7 +9,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
 
     title: "MIC"
     titleColor: Privacy.micInUse ? Tokens.color("bar", "urgent") : Tokens.color("meter", "label")

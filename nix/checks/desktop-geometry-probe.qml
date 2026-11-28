@@ -169,6 +169,17 @@ ShellRoot {
     // Each variant's widget with the property values it was created with
     // (`VARIANT <edge> <name> <key>=<value>`), so desktop-smoke can see a
     // variant's values reach its widget (P1b1).
+    // Every widget a section loads was created with that section's axis
+    // (P1b2: Section passes it as an initial property; no duck typing).
+    function checkAxes(s: var): void {
+        for (const w of root.loaded(s.edge, s.section, false)) {
+            if (w.item["axis"] !== s.section.axis) {
+                console.error("AXIS", s.edge, w.name, "missing: the widget did not get its section's axis");
+                root.failures++;
+            }
+        }
+    }
+
     function reportVariants(s: var): void {
         for (const w of root.loaded(s.edge, s.section, false)) {
             const properties = PluginRegistry.bar[w.name]?.properties ?? {};
@@ -265,6 +276,7 @@ ShellRoot {
                 root.measureCanvases(s, true);
                 root.measureFit(s);
                 root.reportVariants(s);
+                root.checkAxes(s);
             }
             // A frame of audio data. No tap is held here, so Cava's
             // ballistics do not run and the spectrums draw the frame

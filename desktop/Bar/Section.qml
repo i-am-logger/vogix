@@ -7,9 +7,9 @@ pragma ComponentBehavior: Bound
 // the orientation the registry keeps it off, or an undefined custom cell
 // renders LOUD — a magenta tile, and a warning naming why. The config is
 // Nix-generated and both the options and `vogix desktop check` reject
-// such placements, so seeing one is a generator bug. The axis context is
-// injected post-load into any widget that declares `property BarAxis
-// axis`.
+// such placements, so seeing one is a generator bug. Every widget is created
+// with its initial properties (setSource): a plugin widget its bar's `axis`
+// and its variant's values, a custom cell `axis` and its name, Unknown its name.
 import QtQuick
 import QtQuick.Layouts
 import qs.Bar.widgets
@@ -25,7 +25,8 @@ GridLayout {
     readonly property bool vertical: axis?.vertical ?? false
 
     // { source, properties, problem }: the component that renders `name`
-    // here, the properties it is created with (a variant's), and
+    // here, the properties it is created with (its axis, a variant's
+    // values, a name), and
     // why it cannot render ("" when it can).
     // null until desktop.json has loaded, and for an empty name (a delegate
     // whose model entry is going away): nothing resolves, and
@@ -33,10 +34,10 @@ GridLayout {
     function resolve(name: string): var {
         if (!Config.supported || name === "")
             return null;
-        const unknown = problem => ({ source: "widgets/Unknown.qml", properties: {}, problem: problem });
+        const unknown = problem => ({ source: "widgets/Unknown.qml", properties: { widgetName: name }, problem: problem });
         if (name.startsWith("custom/"))
             return (Config.doc.custom ?? {})[name.slice(7)] !== undefined
-                ? { source: "widgets/CustomCell.qml", properties: {}, problem: "" }
+                ? { source: "widgets/CustomCell.qml", properties: { axis: root.axis, widgetName: name }, problem: "" }
                 : unknown("desktop.json defines no such custom cell");
         const entry = PluginRegistry.bar[name];
         if (entry === undefined)
@@ -44,7 +45,7 @@ GridLayout {
         const orientation = root.vertical ? "vertical" : "horizontal";
         if ((entry.orientation ?? orientation) !== orientation)
             return unknown(entry.orientation + "-only, placed on a " + orientation + " bar");
-        return { source: entry.source, properties: entry.properties, problem: "" };
+        return { source: entry.source, properties: Object.assign({ axis: root.axis }, entry.properties), problem: "" };
     }
 
     flow: vertical ? GridLayout.TopToBottom : GridLayout.LeftToRight
@@ -81,14 +82,6 @@ GridLayout {
             onLoaded: {
                 if (slot.resolved !== null && slot.resolved.problem !== "")
                     console.warn("vogix: bar widget '" + slot.modelData + "' cannot render: " + slot.resolved.problem);
-                // Duck-typed injection: bracket access, because the static
-                // item type here is just Item. The keys are variables: Qt
-                // 6.12's qmllint resolves a literal key against Item.
-                const inject = { widgetName: slot.modelData, axis: root.axis };
-                for (const key in inject) {
-                    if (key in item)
-                        item[key] = inject[key];
-                }
             }
         }
     }

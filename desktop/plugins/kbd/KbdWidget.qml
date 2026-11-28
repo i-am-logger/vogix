@@ -16,7 +16,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
     // The fcitx5 engine in use, or "" while the keyboard is (or fcitx5 is
     // absent): while there is one it is the lit label, and the xkb layouts

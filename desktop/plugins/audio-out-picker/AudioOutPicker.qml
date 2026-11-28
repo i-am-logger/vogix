@@ -13,7 +13,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
     readonly property var audio: Audio.sink?.audio ?? null
     readonly property bool muted: audio?.muted ?? false

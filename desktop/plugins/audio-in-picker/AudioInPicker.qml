@@ -13,7 +13,6 @@ import qs.Vogix
 FrameCell {
     id: root
 
-    property BarAxis axis: null
     readonly property bool vertical: axis?.vertical ?? false
 
     // On a rail the bar's own thickness is the budget; the fallback is
