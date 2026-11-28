@@ -12,6 +12,10 @@
 # imports gtk.gtk4.theme's stylesheet and then vogix.css. Research:
 # research/AP2.md.
 #
+# GTK3 (AP2b, AP2c): a plain GTK3 window's resolved CSS background is the
+# theme's, through gtk-3.0/gtk.css importing gtk.theme's stylesheet and then
+# vogix.css. GTK3's built-in Adwaita ignores @window_bg_color.
+#
 # PyQt and PyGObject live only in this test's VM, so they stay out of every
 # other test's closure.
 { pkgs
@@ -89,6 +93,29 @@ let
     print("#%02x%02x%02x" % tuple(pixel), flush=True)
     os._exit(0)
   '';
+
+  # GTK3: the window's resolved CSS background-color (what GTK3 paints)
+  typelibs3 = pkgs.lib.makeSearchPath "lib/girepository-1.0" (with pkgs; [
+    gtk3
+    atk
+    pango.out
+    gdk-pixbuf
+    harfbuzz
+    glib.out
+    gobject-introspection
+  ]);
+  gtk3Probe = pkgs.writeText "gtk3-background-probe.py" ''
+    import os, gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import Gtk
+    window = Gtk.Window()
+    window.show()
+    while Gtk.events_pending():
+        Gtk.main_iteration_do(False)
+    c = window.get_style_context().get_background_color(Gtk.StateFlags.NORMAL)
+    print("#%02x%02x%02x" % (round(c.red * 255), round(c.green * 255), round(c.blue * 255)), flush=True)
+    os._exit(0)
+  '';
 in
 pkgs.testers.nixosTest {
   name = "vogix-toolkit-palette";
@@ -146,5 +173,23 @@ pkgs.testers.nixosTest {
         want = yoga_colors[variant]["base00"].lower()
         assert background == want, f"GTK4 {variant}: window background {background}, want {want}"
         print(f"  ✓ GTK4 {variant}: window background {background}")
+
+    # GTK3: what gtk-3.0/gtk.css imports (a red shows it here)
+    print(machine.succeed("su - vogix -c 'cat ~/.config/gtk-3.0/gtk.css'"))
+    machine.succeed("su - vogix -c '${pkgs.gtk3}/bin/broadwayd :6 >/home/vogix/broadway3.log 2>&1 &'")
+    print(machine.wait_until_succeeds("su - vogix -c 'grep \"Listening on\" ~/broadway3.log'"))
+    for variant in ("night", "day"):
+        machine.succeed(f"su - vogix -c 'vogix theme set -v {variant}'")
+        status, out = machine.execute(
+            "su - vogix -c 'GDK_BACKEND=broadway BROADWAY_DISPLAY=:6 GI_TYPELIB_PATH=${typelibs3} "
+            "${pythonGtk}/bin/python3 ${gtk3Probe} 2>/home/vogix/probe.err'"
+        )
+        if status != 0:
+            print(machine.succeed("su - vogix -c 'cat ~/probe.err; tail -3 ~/broadway3.log'"))
+            raise AssertionError(f"GTK3 probe exited {status}")
+        background = out.strip()
+        want = yoga_colors[variant]["base00"].lower()
+        assert background == want, f"GTK3 {variant}: window background {background}, want {want}"
+        print(f"  ✓ GTK3 {variant}: window background {background}")
   '';
 }
