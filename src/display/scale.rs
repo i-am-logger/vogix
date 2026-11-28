@@ -118,8 +118,13 @@ impl Scale {
         let nearest = |candidates: &mut dyn Iterator<Item = Self>| {
             candidates.min_by(|left, right| distance(left).total_cmp(&distance(right)))
         };
-        nearest(&mut Self::valid_for(size).filter(|scale| scale.is_quarter_step()))
-            .or_else(|| nearest(&mut Self::valid_for(size)))
+        // Only scales that keep the desktop at the supported logical size (0193).
+        let fitting = || {
+            Self::valid_for(size)
+                .filter(move |scale| scale.logical_fit(size) == LogicalFit::Supported)
+        };
+        nearest(&mut fitting().filter(|scale| scale.is_quarter_step()))
+            .or_else(|| nearest(&mut fitting()))
             .unwrap_or(Self::ONE)
     }
 
@@ -130,6 +135,31 @@ impl Scale {
     /// The scale as a number, for the Hyprland rule and for display.
     pub(crate) fn as_number(self) -> f64 {
         f64::from(self.0) / f64::from(STEPS_PER_UNIT)
+    }
+}
+
+/// Whether a scale keeps the logical desktop at least 1920x1080, the smallest vogix supports
+/// (decision 0193; the minimum-logical-size rule of kwin and mutter, research/d1.md §4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LogicalFit {
+    Supported,
+    /// Allowed when picked by hand, but outside what vogix supports.
+    BelowSupported,
+}
+
+impl Scale {
+    /// Whether `size / self` is at least 1920x1080 logical pixels.
+    pub(crate) fn logical_fit(self, size: PixelSize) -> LogicalFit {
+        const SUPPORTED: PixelSize = PixelSize::new(PixelWidth::new(1920), PixelHeight::new(1080));
+        let logical =
+            |pixels: u32| u64::from(pixels) * u64::from(STEPS_PER_UNIT) / u64::from(self.0);
+        if logical(size.width.0) >= u64::from(SUPPORTED.width.0)
+            && logical(size.height.0) >= u64::from(SUPPORTED.height.0)
+        {
+            LogicalFit::Supported
+        } else {
+            LogicalFit::BelowSupported
+        }
     }
 }
 
@@ -243,7 +273,8 @@ mod tests {
             (QUAD_HD, MONITOR_27_INCH, Scale::ONE),
             (ULTRA_HD, MONITOR_27_INCH, ONE_AND_A_HALF),
             (ULTRA_HD, MONITOR_32_INCH, ONE_AND_A_QUARTER),
-            (LAPTOP_3K, LAPTOP_14_INCH, TWO_AND_A_QUARTER),
+            // 2.25 would give 1280x800 logical, under decision 0193's 1920x1080.
+            (LAPTOP_3K, LAPTOP_14_INCH, ONE_AND_A_HALF),
         ];
         for (mode, monitor, expected) in table {
             let recommendation = recommended_scale(mode, monitor);
@@ -275,5 +306,17 @@ mod tests {
                 "{monitor:?}"
             );
         }
+    }
+
+    /// Decision 0193: a hand-picked scale under 1920x1080 logical is allowed,
+    /// and marked, so `list` can mark it and `set` can warn.
+    #[test]
+    fn a_scale_under_the_supported_logical_size_is_marked() {
+        assert_eq!(
+            TWO_AND_A_QUARTER.logical_fit(LAPTOP_3K),
+            LogicalFit::BelowSupported
+        );
+        assert_eq!(ONE_AND_A_HALF.logical_fit(LAPTOP_3K), LogicalFit::Supported);
+        assert_eq!(Scale::ONE.logical_fit(FULL_HD), LogicalFit::Supported);
     }
 }
