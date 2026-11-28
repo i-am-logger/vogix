@@ -714,6 +714,11 @@
             inherit pkgs;
             vogix16Themes = inputs.vogix16-themes;
           };
+          # The Nix `level` matches the design system's conformance vectors (TH3b).
+          design-system-vectors = import ./nix/checks/design-system-vectors.nix {
+            inherit pkgs;
+            vogix16Themes = inputs.vogix16-themes;
+          };
 
           # desktop.json lists the enabled plugins; unknown ids are refused (V2 §2).
           plugin-registry = import ./nix/checks/plugin-registry.nix {

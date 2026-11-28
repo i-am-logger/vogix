@@ -17,7 +17,7 @@ let
   roleKeys = lib.concatMap (s: [ s "${s}-bright" ]) scales;
 
   # Levels in the design system's default ±10 steps
-  steps = 10.0;
+  steps = 10;
   surface = 1;
   selection = -8;
   border = -2;
@@ -141,20 +141,34 @@ let
   hex2 = n: let h = lib.toLower (lib.toHexString n); in if builtins.stringLength h < 2 then "0${h}" else h;
   toHex = rgb: "#" + lib.concatMapStrings (v: hex2 (byte v)) rgb;
 
-  # the point t (0..1) on the Oklab line from `from` toward `toward`
+  # the point t (0..1) on the Oklab line from `from` toward `toward`; t = 0 and
+  # t = 1 give the stored colours exactly
   mix = from: toward: t:
-    toHex (gamutMap (lib.zipListsWith (p: q: p + (q - p) * t) (hexToOklab from) (hexToOklab toward)));
+    if t == 0 then normalize from
+    else if t == 1 then normalize toward
+    else toHex (gamutMap (lib.zipListsWith (p: q: p + (q - p) * t) (hexToOklab from) (hexToOklab toward)));
 
   normalize = hex: "#" + lib.toLower (lib.removePrefix "#" hex);
 
+  nearExtreme = { dark = "#000000"; light = "#ffffff"; };
+  sunken = 0.5; # how far background[-n] runs toward the near extreme
+
+  # Level j (-n..+n) of scale `name` (DS §4, scripts/vogix.py `level`): below 0
+  # toward background, above 0 toward name-bright; background below 0 sinks
+  # toward the polarity's near extreme, half way at -n.
+  level = colors: name: j: n: polarity:
+    if n < 1 || j < -n || j > n then throw "level ${toString j} of ±${toString n}"
+    else if name == "background" && j < 0 then
+      if nearExtreme ? ${toString polarity} then mix colors.background nearExtreme.${polarity} (sunken * -j / n)
+      else throw "background[${toString j}] needs the palette's polarity, not ${toString polarity}"
+    else mix colors.${name} (if j < 0 then colors.background else colors."${name}-bright") (abs j / (n * 1.0));
+
   slotOf = colors: source:
     if source ? copy then normalize colors.${source.copy}
-    else
-      let toward = if source.level < 0 then colors.background else colors."${source.scale}-bright";
-      in mix colors.${source.scale} toward (abs source.level / steps);
+    else level colors source.scale source.level steps null;
 in
 {
-  inherit roleKeys;
+  inherit roleKeys level;
 
   # The v1 role keys a colour table lacks; [ ] for a complete v1 file
   missingRoles = colors: builtins.filter (k: !(colors ? ${k})) roleKeys;
