@@ -236,6 +236,28 @@ let
       (lazygitColor darkColors "cherryPickedCommitFgColor"))
   ];
 
+  # ── bash LS_COLORS (#34): each dircolors code's ANSI index is its role ──
+  dircolors = if builtins.pathExists ./lib/dircolors.nix then import ./lib/dircolors.nix { inherit lib; } else { };
+  consoleSlots = (import ./lib/console-palette.nix { inherit lib; }).slots.vogix16;
+  sgrForegroundBase = 30;
+  sgrBrightForegroundBase = 90;
+  normalAnsiCount = 8;
+  roleOfCode = code:
+    if code == "" then ""
+    else
+      let
+        sgr = lib.toInt (lib.last (lib.splitString ";" code));
+        ansi = if sgr >= sgrBrightForegroundBase then sgr - sgrBrightForegroundBase + normalAnsiCount else sgr - sgrForegroundBase;
+      in
+      builtins.elemAt consoleSlots ansi;
+  dircolorsTests = [
+    (assertEq "dircolors: directories are link" "link" (roleOfCode (dircolors.DIR or "")))
+    (assertEq "dircolors: executables are success" "success" (roleOfCode (dircolors.EXEC or "")))
+    (assertEq "dircolors: symlinks are active" "active" (roleOfCode (dircolors.LINK or "")))
+    (assertEq "dircolors: archives are warning" "warning" (roleOfCode (dircolors.".tar" or "")))
+    (assertEq "dircolors: backups are foreground_comment" "foreground_comment" (roleOfCode (dircolors.".bak" or "")))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -300,7 +322,8 @@ let
     ++ fishTests
     ++ starshipTests
     ++ fzfTests
-    ++ lazygitTests;
+    ++ lazygitTests
+    ++ dircolorsTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);

@@ -158,6 +158,18 @@ testLib.mkTest "theme-switching" ''
   assert lg_files and lg_files.group(1).split(",") == [f"/home/vogix/.config/lazygit/{f}" for f in ("vogix.yml", "config.yml")], \
       f"LG_CONFIG_FILE does not list vogix.yml before config.yml: {lg_files and lg_files.group(1)}"
 
+  # bash LS_COLORS (#34): Home Manager's ~/.dir_colors carries vogix's role
+  # codes, bash's LS_COLORS is built from it, and ls paints a directory with
+  # its di code
+  status, dir_colors = machine.execute("su - vogix -c 'cat ~/.dir_colors'")
+  assert status == 0, "no ~/.dir_colors: Home Manager's dircolors is not on"
+  tar_code = re.search(r"^\.tar ([0-9;]+)$", dir_colors, re.M)
+  ls_colors = machine.succeed("su - vogix -c 'bash -ic \"echo \\$LS_COLORS\" 2>/dev/null'").strip()
+  assert tar_code and f"*.tar={tar_code.group(1)}" in ls_colors, f"bash's LS_COLORS is not vogix's: {ls_colors[:160]}"
+  di = re.search(r"(?:^|:)di=([0-9;]+)", ls_colors)
+  ls_out = machine.succeed("su - vogix -c 'mkdir -p ~/ls-check/directory && bash -ic \"ls --color=always ~/ls-check\" 2>/dev/null'")
+  assert di and f"\x1b[{di.group(1)}m" in ls_out, f"ls did not paint the directory with di: {ls_out!r}"
+
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")

@@ -754,6 +754,20 @@ in
           "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
         });
     }
+    # bash (#34): LS_COLORS by role through Home Manager's dircolors
+    # (lib/dircolors.nix). vogix's palette push themes the ANSI colours these
+    # codes name, so no switch rewrites them. Home Manager sets GNU's own codes
+    # at mkDefault, so vogix's keys sit one step above it and below a plain
+    # definition: the user's own keys still win.
+    (mkIf (config.programs.bash.enable or false) (
+      let aboveHomeManagerDefaults = 900;
+      in {
+        programs.dircolors = {
+          enable = lib.mkDefault true;
+          settings = lib.mapAttrs (_: lib.mkOverride aboveHomeManagerDefaults) (import ../lib/dircolors.nix { inherit lib; });
+        };
+      }
+    ))
     # lazygit (#9): LG_CONFIG_FILE lists vogix.yml before the user's
     # config.yml (lazygit merges them in order, field by field), so the user's
     # keys win. lazygit needs every listed file, so an empty config.yml is made
