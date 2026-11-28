@@ -8,6 +8,7 @@ import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.Polkit
 import qs.Vogix
+import "lib/polkit.js" as Polkit
 
 Scope {
     id: root
@@ -95,7 +96,7 @@ Scope {
                     color: Tokens.color("polkit", "foreground")
                     font.family: Config.fontFamily
                     font.pixelSize: Metrics.body
-                    onAccepted: agent.flow?.submit(text)
+                    onAccepted: Polkit.submit(input, agent.flow)
                 }
 
                 RowLayout {
