@@ -23,7 +23,7 @@ FrameCell {
     readonly property color modeColor: {
         const slot = root.entry?.slot ?? "";
         const hex = Theme.semantic[slot];
-        return hex ?? Tokens.color("bar", "accent");
+        return hex || Tokens.color("bar", "accent");
     }
 
     title: vertical ? "" : "MODE"

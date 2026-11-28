@@ -9,7 +9,7 @@ StatCell {
     id: root
 
     readonly property int pct: Math.round(SysStat.swap * 100)
-    readonly property var th: ((Config.doc.meters ?? {}).thresholds ?? {}).swap ?? ({})
+    readonly property Threshold th: Config.meters.thresholds.swap
 
     visible: SysStat.hasSwap
     title: "SWAP"

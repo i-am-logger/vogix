@@ -12,7 +12,7 @@ import QtQuick
 QtObject {
     readonly property var bar: {
         const out = {};
-        for (const p of (Config.supported ? (Config.doc.plugins ?? []) : [])) {
+        for (const p of (Config.supported ? Config.plugins : [])) {
             if (p.trust !== "first-party" || !(p.kinds ?? []).includes("bar-widget"))
                 continue;
             const entry = properties => ({

@@ -7,7 +7,7 @@ import qs.Vogix
 
 Loader {
     anchors.fill: parent
-    active: (Config.doc.background ?? {}).scanlines ?? false
+    active: Config.background.scanlines
 
     sourceComponent: ShaderEffect {
         readonly property real pixelHeight: height

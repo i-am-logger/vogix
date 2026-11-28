@@ -36,7 +36,7 @@ GridLayout {
             return null;
         const unknown = problem => ({ source: "widgets/Unknown.qml", properties: { widgetName: name }, problem: problem });
         if (name.startsWith("custom/"))
-            return (Config.doc.custom ?? {})[name.slice(7)] !== undefined
+            return Config.custom[name.slice(7)] !== undefined
                 ? { source: "widgets/CustomCell.qml", properties: { axis: root.axis, widgetName: name }, problem: "" }
                 : unknown("desktop.json defines no such custom cell");
         const entry = PluginRegistry.bar[name];

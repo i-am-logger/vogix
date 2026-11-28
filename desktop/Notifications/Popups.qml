@@ -24,7 +24,7 @@ PanelWindow {
 
     readonly property var eligible: Notifs.popups.filter(p => Notifs.visibleUnderDnd(p))
     readonly property var visiblePopups:
-        eligible.slice(-((Config.doc.notifications ?? {}).maxVisible ?? 5))
+        eligible.slice(-(Config.notifications.maxVisible || 5))
     readonly property int queued: eligible.length - visiblePopups.length
 
     // exclusionMode Ignore places the column from the raw screen edge, so

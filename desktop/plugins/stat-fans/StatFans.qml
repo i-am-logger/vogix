@@ -21,7 +21,7 @@ GridLayout {
     property BarAxis axis: null
 
     readonly property bool vertical: axis?.vertical ?? false
-    readonly property var th: ((Config.doc.meters ?? {}).thresholds ?? {}).fan ?? ({})
+    readonly property Threshold th: Config.meters.thresholds.fan
     readonly property int warnRpm: th.warn ?? 3000
     readonly property int dangerRpm: th.danger ?? 4500
     readonly property bool showChip: Fans.spansChips(SysStat.fans)

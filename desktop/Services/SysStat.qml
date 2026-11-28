@@ -21,8 +21,8 @@ import "lib/mounts.js" as Mounts
 Singleton {
     id: root
 
-    readonly property int histLen: (Config.doc.meters ?? {}).history ?? 64
-    readonly property int sampleMs: (Config.doc.meters ?? {}).sampleMs ?? 100
+    readonly property int histLen: Config.meters.history || 64
+    readonly property int sampleMs: Config.meters.sampleMs || 100
 
     // A busy counter is a near-instantaneous reading: at idle, amdgpu's
     // gpu_busy_percent swings between single digits and 100 from one read
@@ -262,7 +262,7 @@ Singleton {
     // names them: absolute mount points, measured by df, plus the literal
     // "swap", which answers from the meminfo figures sampled above rather
     // than probing the same numbers a second way.
-    readonly property list<string> gaugePoints: (Config.doc.meters ?? {}).mounts ?? ["/"]
+    readonly property list<string> gaugePoints: Config.meters.mounts
 
     // The df targets. "/" is always among them — `disk` derives from it
     // whether or not the config asks for a root gauge.

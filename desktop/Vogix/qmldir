@@ -7,3 +7,20 @@ singleton Metrics 1.0 Metrics.qml
 singleton Mode 1.0 Mode.qml
 singleton PluginRegistry 1.0 PluginRegistry.qml
 singleton Time 1.0 Time.qml
+FontSettings 1.0 FontSettings.qml
+BackgroundSettings 1.0 BackgroundSettings.qml
+DecorationSettings 1.0 DecorationSettings.qml
+LockSettings 1.0 LockSettings.qml
+Threshold 1.0 Threshold.qml
+MeterThresholds 1.0 MeterThresholds.qml
+SpectrumSettings 1.0 SpectrumSettings.qml
+VuSettings 1.0 VuSettings.qml
+MeterSettings 1.0 MeterSettings.qml
+NightlightSettings 1.0 NightlightSettings.qml
+NotificationSettings 1.0 NotificationSettings.qml
+OsdSettings 1.0 OsdSettings.qml
+ToggleSettings 1.0 ToggleSettings.qml
+WeatherSettings 1.0 WeatherSettings.qml
+LauncherMode 1.0 LauncherMode.qml
+LauncherModes 1.0 LauncherModes.qml
+LauncherSettings 1.0 LauncherSettings.qml

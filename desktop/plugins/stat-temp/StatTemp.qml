@@ -9,7 +9,7 @@ StatCell {
     id: root
 
     readonly property int degrees: Math.round(SysStat.cpuTempC)
-    readonly property var th: ((Config.doc.meters ?? {}).thresholds ?? {}).cpuTemp ?? ({})
+    readonly property Threshold th: Config.meters.thresholds.cpuTemp
 
     visible: SysStat.hasTemp
     title: "TEMP"

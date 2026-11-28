@@ -37,7 +37,7 @@ Singleton {
     property var fileRows: []
     property string calcResult: ""
 
-    readonly property var config: Config.doc.launcher ?? ({})
+    readonly property LauncherSettings config: Config.launcher
 
     function modeEnabled(m: string): bool {
         return ((config.modes ?? {})[m] ?? {}).enable ?? true;

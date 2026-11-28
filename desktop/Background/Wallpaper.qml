@@ -29,13 +29,13 @@ Scope {
             // The animate policy: live kinds run always / on mains power /
             // never — and always hold while the idle dim stage is up.
             readonly property string animate:
-                (Config.doc.background ?? {}).animate ?? "on-ac"
+                Config.background.animate || "on-ac"
             readonly property bool liveAllowed:
                 wall.animate === "always"
                     || (wall.animate === "on-ac" && !Battery.onBattery)
 
             screen: modelData
-            visible: (Config.doc.background ?? {}).enable ?? true
+            visible: Config.background.enable
             WlrLayershell.layer: WlrLayer.Background
             exclusionMode: ExclusionMode.Ignore
             anchors {

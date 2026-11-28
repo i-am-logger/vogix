@@ -12,7 +12,7 @@ import qs.Vogix
 Singleton {
     id: root
 
-    readonly property var defs: Config.doc.custom ?? ({})
+    readonly property var defs: Config.custom
     readonly property list<string> names: Object.keys(defs)
 
     // name → how many cells exist, and how many are live; each reassigned

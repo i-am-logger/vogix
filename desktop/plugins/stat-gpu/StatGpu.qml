@@ -11,7 +11,7 @@ StatCell {
     id: root
 
     readonly property int pct: Math.round(SysStat.gpuBusy * 100)
-    readonly property var th: ((Config.doc.meters ?? {}).thresholds ?? {}).gpu ?? ({})
+    readonly property Threshold th: Config.meters.thresholds.gpu
 
     visible: SysStat.hasGpu
     title: "GPU"

@@ -52,7 +52,7 @@ Singleton {
         return root.micActive ? "on" : "off";
     }
 
-    readonly property real floorDb: ((Config.doc.meters ?? {}).vu ?? {}).floorDb ?? -40
+    readonly property real floorDb: Config.meters.vu.floorDb
 
     // Public state, 0..1 in the dB window, quantized. The output is
     // STEREO (L/R per channel); outLevel/outCap are the max of the two

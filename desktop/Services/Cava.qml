@@ -26,10 +26,10 @@ Singleton {
         refs = Math.max(0, refs - 1);
     }
 
-    readonly property var spectrumConf: (Config.doc.meters ?? {}).spectrum ?? ({})
+    readonly property SpectrumSettings spectrumConf: Config.meters.spectrum
     // Bars PER CHANNEL — cava runs stereo, emitting the left channel
     // reversed then the right (its mirrored display convention).
-    readonly property int bars: spectrumConf.bars ?? 16
+    readonly property int bars: spectrumConf.bars || 16
     readonly property bool active: (spectrumConf.enable ?? true) && refs > 0
 
     // The tap's own state while its process exists (running, or stopping

@@ -8,7 +8,7 @@ StatCell {
     id: root
 
     readonly property int pct: Math.round(SysStat.memory * 100)
-    readonly property var th: ((Config.doc.meters ?? {}).thresholds ?? {}).memory ?? ({})
+    readonly property Threshold th: Config.meters.thresholds.memory
 
     title: "MEM"
     value: String(pct).padStart(3, "0") + "%"

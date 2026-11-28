@@ -24,7 +24,7 @@ GridLayout {
     property BarAxis axis: null
 
     readonly property bool vertical: axis?.vertical ?? false
-    readonly property var swapTh: ((Config.doc.meters ?? {}).thresholds ?? {}).swap ?? ({})
+    readonly property Threshold swapTh: Config.meters.thresholds.swap
 
     function fmt(rate: real): string {
         if (rate >= 1024 * 1024)

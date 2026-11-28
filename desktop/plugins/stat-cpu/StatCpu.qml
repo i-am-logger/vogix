@@ -8,7 +8,7 @@ StatCell {
     id: root
 
     readonly property int pct: Math.round(SysStat.cpu * 100)
-    readonly property var th: ((Config.doc.meters ?? {}).thresholds ?? {}).cpu ?? ({})
+    readonly property Threshold th: Config.meters.thresholds.cpu
 
     title: "CPU"
     value: String(pct).padStart(3, "0") + "%"

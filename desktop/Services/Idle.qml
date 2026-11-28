@@ -13,7 +13,7 @@ import qs.Vogix
 Singleton {
     id: root
 
-    readonly property var conf: Config.doc.idle ?? ({})
+    readonly property var conf: Config.idle
     readonly property bool held: StayAwake.on
     property bool dimmed: false
     property bool screensaverActive: false
@@ -22,7 +22,7 @@ Singleton {
 
     IdleMonitor {
         enabled: !root.held && (root.conf.screensaver ?? null) !== null
-        timeout: root.conf.screensaver ?? 0
+        timeout: root.conf.screensaver || 0
         respectInhibitors: true
         // Any input resets seat idle, which flips this back off — the
         // overlay needs no dismiss handling of its own.
@@ -31,14 +31,14 @@ Singleton {
 
     IdleMonitor {
         enabled: !root.held && (root.conf.dim ?? null) !== null
-        timeout: root.conf.dim ?? 0
+        timeout: root.conf.dim || 0
         respectInhibitors: true
         onIsIdleChanged: root.dimmed = isIdle
     }
 
     IdleMonitor {
         enabled: !root.held && (root.conf.lock ?? null) !== null
-        timeout: root.conf.lock ?? 0
+        timeout: root.conf.lock || 0
         respectInhibitors: true
         onIsIdleChanged: {
             if (isIdle)
@@ -48,7 +48,7 @@ Singleton {
 
     IdleMonitor {
         enabled: !root.held && (root.conf.screenOff ?? null) !== null
-        timeout: root.conf.screenOff ?? 0
+        timeout: root.conf.screenOff || 0
         respectInhibitors: true
         onIsIdleChanged: {
             root.screensOff = isIdle;
@@ -59,7 +59,7 @@ Singleton {
 
     IdleMonitor {
         enabled: !root.held && (root.conf.suspend ?? null) !== null
-        timeout: root.conf.suspend ?? 0
+        timeout: root.conf.suspend || 0
         respectInhibitors: true
         onIsIdleChanged: {
             if (isIdle)

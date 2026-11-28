@@ -672,6 +672,9 @@
           # Every desktop Timer states its kind and why (QG4).
           desktop-timer-reasons = import ./nix/checks/desktop-timer-reasons.nix { inherit pkgs; };
 
+          # desktop.json's keys and Config's typed records stay equal (QG2b).
+          desktop-config-keys = import ./nix/checks/desktop-config-keys.nix { inherit pkgs; };
+
           # The focused-window border is >= 3:1 against the background in every
           # built-in theme, night and day (spec 17, HB1).
           border-contrast = import ./nix/checks/border-contrast.nix {
@@ -740,6 +743,12 @@
               chmod -R u+w qsqml
               find qsqml -name '*.qmltypes' -print0 \
                 | xargs -0 perl -0pi -e 's/\n *Component \{\s*isTypeOpaque: true[^{}]*\}//g'
+              # FileView.adapter is published as type "FileViewAdapter" while the
+              # component is declared "qs::io::FileViewAdapter" (quickshell 0.3.2
+              # quickshell-io.qmltypes), so qmllint cannot type a JsonAdapter
+              # assigned to it. Name the property's type as declared.
+              find qsqml -name 'quickshell-io.qmltypes' -print0 \
+                | xargs -0 perl -pi -e 's/type: "FileViewAdapter"/type: "qs::io::FileViewAdapter"/g'
               qsQml=$PWD/qsqml
               find $qml -name '*.qml' -print0 | xargs -0 qmllint \
                 -I "$qsQml" -I "$mmQml" -I "${pkgs.qt6.qtdeclarative}/lib/qt-6/qml" -I "$PWD/lintroot" \

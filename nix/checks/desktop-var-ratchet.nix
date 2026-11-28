@@ -14,7 +14,7 @@
 { pkgs }:
 
 let
-  ratchet = 94;
+  ratchet = 85;
 in
 pkgs.runCommand "vogix-desktop-var-ratchet"
 {

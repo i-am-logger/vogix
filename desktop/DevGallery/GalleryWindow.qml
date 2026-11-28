@@ -42,7 +42,7 @@ PanelWindow {
             spacing: 10
 
             Text {
-                text: "vogix gallery — " + (Theme.doc.theme ?? "?") + " / " + (Theme.doc.variant ?? "?")
+                text: "vogix gallery — " + (Theme.name || "?") + " / " + (Theme.variant || "?")
                 color: Tokens.color("popup", "accent")
                 font.family: Config.fontFamily
                 font.pixelSize: Metrics.heading
@@ -61,7 +61,7 @@ PanelWindow {
                     spacing: 8
 
                     Repeater {
-                        model: Object.keys(Config.doc.surfaces ?? {}).sort()
+                        model: Object.keys(Config.surfaces).sort()
 
                         ColumnLayout {
                             id: surfaceRow
@@ -84,7 +84,7 @@ PanelWindow {
                                 spacing: 6
 
                                 Repeater {
-                                    model: Object.keys((Config.doc.surfaces ?? {})[surfaceRow.modelData] ?? {}).sort()
+                                    model: Object.keys(Config.surfaces[surfaceRow.modelData] ?? {}).sort()
 
                                     ColumnLayout {
                                         id: tokenCol

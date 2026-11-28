@@ -9,7 +9,7 @@ import Quickshell
 
 Singleton {
     function color(surface: string, name: string): color {
-        const tokens = (Config.doc.surfaces ?? {})[surface] ?? {};
+        const tokens = Config.surfaces[surface] ?? {};
         const token = tokens[name];
         if (!token)
             return "#ff00ff";

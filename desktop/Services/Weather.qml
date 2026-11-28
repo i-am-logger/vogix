@@ -13,13 +13,13 @@ Singleton {
     property string text: ""
     property string forecast: ""
 
-    readonly property var conf: Config.doc.weather ?? ({})
+    readonly property WeatherSettings conf: Config.weather
     readonly property bool enabled: conf.enable ?? true
 
     function refresh(): void {
         if (!root.enabled)
             return;
-        const loc = root.conf.location ?? "";
+        const loc = root.conf.location || "";
         proc.command = loc === ""
             ? ["wttrbar"]
             : ["wttrbar", "--location", loc];

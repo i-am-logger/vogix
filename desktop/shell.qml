@@ -44,37 +44,37 @@ ShellRoot {
     }
 
     LazyLoader {
-        active: (Config.doc.background ?? {}).enable ?? true
+        active: Config.background.enable
         component: Wallpaper {}
     }
 
     LazyLoader {
-        active: (Config.doc.decorations ?? {}).focusBrackets ?? true
+        active: Config.decorations.focusBrackets
         component: FocusBrackets {}
     }
 
     LazyLoader {
-        active: (Config.doc.notifications ?? {}).enable ?? true
+        active: Config.notifications.enable
         component: Popups {}
     }
 
     LazyLoader {
-        active: (Config.doc.osd ?? {}).enable ?? true
+        active: Config.osd.enable
         component: OsdWindow {}
     }
 
     LazyLoader {
-        active: (Config.doc.polkit ?? {}).enable ?? true
+        active: Config.polkit.enable
         component: PolkitDialog {}
     }
 
     LazyLoader {
-        active: (Config.doc.launcher ?? {}).enable ?? true
+        active: Config.launcher.enable
         component: LauncherWindow {}
     }
 
     LazyLoader {
-        active: (Config.doc.power ?? {}).enable ?? true
+        active: Config.power.enable
         component: PowerMenu {}
     }
 
@@ -84,7 +84,7 @@ ShellRoot {
     }
 
     LazyLoader {
-        active: ((Config.doc.idle ?? {}).screensaver ?? null) !== null
+        active: (Config.idle.screensaver ?? null) !== null
         component: Screensaver {}
     }
 
