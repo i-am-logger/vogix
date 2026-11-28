@@ -259,9 +259,11 @@
         "timeout": 15000
       }
     },
-    "defaultTimeout": 5000,
+    "defaultTimeout": 6000,
     "enable": true,
-    "maxVisible": 5
+    "feedLifetime": 4000,
+    "groupWindow": 10000,
+    "maxVisible": 3
   },
   "osd": {
     "enable": true,

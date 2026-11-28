@@ -393,6 +393,16 @@ in
             default = defaults.notifications.maxVisible;
             description = "Most popups shown at once; the rest queue.";
           };
+          feedLifetime = mkOption {
+            type = types.ints.positive;
+            default = defaults.notifications.feedLifetime;
+            description = "Lifetime in ms of a feed line (a low-urgency or transient notification). Positive: 0 would mean never expire.";
+          };
+          groupWindow = mkOption {
+            type = types.ints.unsigned;
+            default = defaults.notifications.groupWindow;
+            description = "How long in ms after a card a second card from the same app merges into it; 0 means never merge.";
+          };
           appRules = mkOption {
             type = types.attrsOf (types.submodule {
               options = {

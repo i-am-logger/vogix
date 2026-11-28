@@ -16,7 +16,9 @@ import "lib/notifs.js" as NotifsLib
 Singleton {
     id: root
 
-    // [{ key, appName, summary, body, urgency, accent, timeout, at, live }]
+    // [{ key, appName, summary, body, urgency, class, group, accent, timeout, at, live }]
+    // `class` is the notification's shape (lib/notifs.js Class); `group` is
+    // the key of the card it merged into, 0 for a card of its own.
     // `at` is the arrival time (epoch ms); `live` indexes into liveRefs
     // (server objects are not serializable).
     property var popups: []
@@ -31,10 +33,16 @@ Singleton {
         return (conf.appRules ?? {})[appName] ?? {};
     }
 
-    // A popup is visible under DND only when critical or rule-exempt.
-    function visibleUnderDnd(p) {
-        return !root.dnd || p.urgency === NotificationUrgency.Critical
-            || (ruleFor(p.appName).bypassDnd ?? false);
+    // Quiet: do-not-disturb, or the focused window is fullscreen (games,
+    // video, presentations). Hyprland's fullscreen event updates ActiveWindow.
+    readonly property bool quiet: root.dnd || (ActiveWindow.geometry?.fullscreen ?? 0) > 0
+
+    // A popup shows unless quiet holds it back (alerts and rule-exempt apps
+    // always show). A card restored from before NT1a has no class: its
+    // urgency gives it one.
+    function shows(p) {
+        const cls = p.class ?? NotifsLib.classOf(p.urgency, false, NotifsLib.Origin.Bus);
+        return NotifsLib.routeOf(cls, root.quiet, ruleFor(p.appName).bypassDnd ?? false) === NotifsLib.Route.Stack;
     }
 
     NotificationServer {
@@ -50,22 +58,26 @@ Singleton {
         onNotification: n => {
             if (!root.enabled)
                 return;
-            n.tracked = true;
             const rule = root.ruleFor(n.appName);
-            const critical = n.urgency === NotificationUrgency.Critical;
+            const cls = NotifsLib.classOf(n.urgency, n.transient, NotifsLib.Origin.Bus);
+            // The transient hint as the sender set it: true, false, or unset.
+            const transientHint = n.transient ? true : (n.hints.transient === false ? false : undefined);
+            const now = Date.now();
+            const head = NotifsLib.groupHeadFor(root.popups, n.appName, cls, now, root.conf.groupWindow);
             const entry = {
                 key: root.nextKey++,
                 appName: n.appName,
                 summary: n.summary,
                 body: n.body,
                 urgency: n.urgency,
+                class: cls,
+                group: head ? head.key : 0,
                 accent: rule.accent ?? null,
-                // 0 = never expires. Critical never expires (the mako rule
-                // this shell inherits); spec -1 = server default.
-                timeout: critical ? 0
-                    : (rule.timeout ?? (n.expireTimeout > 0 ? n.expireTimeout
-                        : (n.expireTimeout === 0 ? 0 : (root.conf.defaultTimeout || 5000)))),
-                at: Date.now(),
+                // 0 = never expires: an alert is latched (the mako rule this
+                // shell inherits); a sender's -1 = this server's default.
+                timeout: NotifsLib.lifetimeOf(cls, n.expireTimeout, rule.timeout, root.conf.defaultTimeout,
+                    root.conf.feedLifetime),
+                at: now,
                 live: true,
                 // Plain copies: the live NotificationAction objects stay on
                 // the server object in liveRefs, which invoke() goes through.
@@ -74,22 +86,35 @@ Singleton {
                 image: n.image,
                 desktopIcon: n.desktopEntry !== "" ? (DesktopEntries.byId(n.desktopEntry)?.icon ?? "") : ""
             };
+            if (NotifsLib.keepsInHistory(cls, transientHint))
+                root.appendHistory(entry);
+            // Quiet sends it straight to history: it never pops up, and an
+            // untracked notification is let go by the server.
+            if (NotifsLib.routeOf(cls, root.quiet, rule.bypassDnd ?? false) === NotifsLib.Route.History)
+                return;
+            n.tracked = true;
             root.liveRefs[entry.key] = n;
             n.closed.connect(() => root.drop(entry.key));
             root.popups = root.popups.concat([entry]);
-            root.appendHistory(entry);
             root.save();
         }
     }
 
-    // Remove from the model (server object may already be gone).
+    // Remove from the model (server object may already be gone). Cards that
+    // merged into it regroup under the oldest of them.
     function drop(key) {
+        const members = root.popups.filter(p => p.group === key);
+        if (members.length > 0)
+            root.popups = root.popups.map(p => p.group !== key ? p
+                : Object.assign({}, p, { group: p.key === members[0].key ? 0 : members[0].key }));
         delete root.liveRefs[key];
         root.popups = root.popups.filter(p => p.key !== key);
         root.save();
     }
 
     function dismiss(key) {
+        // A merged card goes with the card it merged into.
+        root.popups.filter(p => p.group === key).forEach(p => root.dismiss(p.key));
         const n = root.liveRefs[key];
         if (n)
             n.dismiss(); // closed() drops the entry
@@ -143,6 +168,7 @@ Singleton {
     }
 
     function expire(key) {
+        root.popups.filter(p => p.group === key).forEach(p => root.expire(p.key));
         const n = root.liveRefs[key];
         if (n)
             n.expire();
@@ -162,7 +188,7 @@ Singleton {
     // (an image hint is served by this process only).
     function save() {
         stateFile.setText(JSON.stringify(root.popups.map(p => ({
-            key: p.key, appName: p.appName, summary: p.summary,
+            key: p.key, appName: p.appName, summary: p.summary, class: p.class, group: p.group,
             body: p.body, urgency: p.urgency, accent: p.accent,
             timeout: p.timeout, at: p.at, live: false,
             actions: [], appIcon: p.appIcon ?? "", image: "", desktopIcon: p.desktopIcon ?? ""
@@ -173,7 +199,7 @@ Singleton {
         const h = root.history();
         h.push({
             at: new Date().toISOString(), appName: entry.appName,
-            summary: entry.summary, body: entry.body, urgency: entry.urgency
+            summary: entry.summary, body: entry.body, urgency: entry.urgency, class: entry.class
         });
         historyFile.setText(JSON.stringify(h.slice(-100)));
     }
@@ -196,7 +222,7 @@ Singleton {
             try {
                 const kept = JSON.parse(text());
                 if (Array.isArray(kept) && kept.length > 0 && root.popups.length === 0) {
-                    root.popups = kept;
+                    root.popups = kept.map(p => Object.assign({ class: NotifsLib.classOf(p.urgency, false, NotifsLib.Origin.Bus), group: 0 }, p));
                     root.nextKey = 1 + kept.reduce((m, p) => Math.max(m, p.key), 0);
                 }
             } catch (e) {}

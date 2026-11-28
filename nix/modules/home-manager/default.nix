@@ -390,7 +390,7 @@ in
             inherit (cfg.desktop.meters) history sampleMs mounts thresholds;
           };
           notifications = {
-            inherit (cfg.desktop.notifications) enable defaultTimeout maxVisible appRules;
+            inherit (cfg.desktop.notifications) enable defaultTimeout feedLifetime groupWindow maxVisible appRules;
           };
           osd = { inherit (cfg.desktop.osd) enable timeout; };
           polkit = { inherit (cfg.desktop.polkit) enable; };

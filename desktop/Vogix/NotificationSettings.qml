@@ -6,5 +6,7 @@ JsonObject {
     property var appRules
     property int defaultTimeout
     property bool enable
+    property int feedLifetime
+    property int groupWindow
     property int maxVisible
 }
