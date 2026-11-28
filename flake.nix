@@ -684,6 +684,9 @@
           unsafe-count = import ./nix/checks/unsafe-count.nix { inherit pkgs; };
 
           # gtk.css has one owner, Home Manager or vogix, for every way a
+          # lazygit's config.yml step: made when missing, never touched (#9b).
+          lazygit-config-file = import ./nix/checks/lazygit-config-file.nix { inherit pkgs; };
+
           # starship.toml has one owner (#15E, nix/checks/starship-config-owner.nix).
           starship-config-owner = import ./nix/checks/starship-config-owner.nix {
             inherit pkgs home-manager self;
