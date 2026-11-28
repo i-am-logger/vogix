@@ -107,7 +107,15 @@ in
       '';
       config = mkOption {
         type = types.path;
-        description = "The input schema (input.json) the daemon runs. F1b replaces it with the active seat user's.";
+        # The one vogix user's own schema, as home-manager writes it; with several
+        # users, the host names one (F1f).
+        default =
+          if builtins.length homeManagerUsers == 1 then
+            config.home-manager.users.${builtins.head homeManagerUsers}.home.file.".local/state/vogix/input.json".source
+          else
+            throw "vogix.input.systemDaemon.config: ${toString (builtins.length homeManagerUsers)} home-manager vogix users (${lib.concatStringsSep ", " homeManagerUsers}); set it to the schema the daemon runs";
+        defaultText = lib.literalExpression ''config.home-manager.users.<the one vogix user>.home.file.".local/state/vogix/input.json".source'';
+        description = "The input schema (input.json) the daemon runs. It defaults to the one home-manager vogix user's; with several, set it.";
       };
     };
 

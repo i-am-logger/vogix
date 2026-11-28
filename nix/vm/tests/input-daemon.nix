@@ -17,8 +17,6 @@ let
   testLib = import ./lib.nix {
     inherit pkgs home-manager self vogix16Themes;
   };
-  behavior = import ../../modules/behavior { inherit (pkgs) lib; inherit pkgs; };
-  schema = pkgs.writeText "vogix-input-schema.json" (behavior.mkSchemaJSON { });
   # A stand-in for Hyprland's control socket: unlocked, and it records the rest.
   compositor = pkgs.writeText "vogix-mock-compositor.py" ''
     import os, socket, sys
@@ -55,10 +53,8 @@ pkgs.testers.nixosTest {
     imports = [ testLib.machineConfig ];
     vogix = {
       enable = true;
-      input.systemDaemon = {
-        enable = true;
-        config = schema;
-      };
+      # The schema is the one vogix user's own input.json (F1f), as on a host.
+      input.systemDaemon.enable = true;
     };
     environment.systemPackages = [ pkgs.evtest pkgs.socat pkgs.python3 pkgs.kbd ];
     # An active session on seat0, so the session socket has a user to admit.
@@ -137,7 +133,7 @@ pkgs.testers.nixosTest {
         runtime = f"/run/user/{uid}"
         machine.succeed(f"su -s /bin/sh vogix -c 'python3 ${compositor} {runtime}/hypr/test/.socket.sock' >&2 &")
         machine.wait_until_succeeds(f"test -S {runtime}/hypr/test/.socket.sock", timeout=10)
-        relay = f"XDG_RUNTIME_DIR={runtime} HYPRLAND_INSTANCE_SIGNATURE=test RUST_LOG=vogix=info vogix input run --config ${schema}"
+        relay = f"XDG_RUNTIME_DIR={runtime} HYPRLAND_INSTANCE_SIGNATURE=test RUST_LOG=vogix=info vogix input run"
         machine.succeed(f"su -s /bin/sh vogix -c '{relay} > /tmp/relay.log 2>&1' >&2 &")
         try:
             machine.wait_until_succeeds("grep -q 'relaying for the input daemon' /tmp/relay.log", timeout=20)
