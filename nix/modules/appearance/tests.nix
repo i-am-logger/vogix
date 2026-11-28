@@ -41,13 +41,34 @@ let
 
   # ── Tests ──
 
+  # CH1: the chrome tokens are the only source of the window radius, gaps and
+  # focus border. A planted token set must reach Hyprland; an explicit
+  # appearance option still wins, exactly.
+  planted = import ./. {
+    inherit lib;
+    chrome = {
+      window.radius = { px = 13; };
+      gap.inner = { px = 4; };
+      gap.outer = { px = 6; };
+      border.focus = { px = 2; };
+    };
+  };
+  fromTokens = (planted.mkHyprlandConfig { }).settings;
+  overridden = (planted.mkHyprlandConfig { gaps.inner = 1; borderSize = 5; }).settings;
+
   tests = [
+    (assertEq "CH1: rounding is the window.radius token" 13 fromTokens.decoration.rounding)
+    (assertEq "CH1: gaps_in is the gap.inner token" 4 fromTokens.general.gaps_in)
+    (assertEq "CH1: gaps_out is the gap.outer token" 6 fromTokens.general.gaps_out)
+    (assertEq "CH1: border_size is the border.focus token" 2 fromTokens.general.border_size)
+    (assertEq "CH1: an explicit gaps.inner wins exactly" 1 overridden.general.gaps_in)
+    (assertEq "CH1: an explicit borderSize wins exactly" 5 overridden.general.border_size)
     # === Defaults structure ===
     (check "defaults has animations" (defaults ? animations))
     (check "defaults has decoration" (defaults ? decoration))
     (check "defaults has blur" (defaults ? blur))
-    (check "defaults has gaps" (defaults ? gaps))
-    (check "defaults has borderSize" (defaults ? borderSize))
+    (check "chrome has gap" (appModule.chrome ? gap))
+    (check "chrome has border.focus" (appModule.chrome.border.focus ? px))
     (check "defaults has group" (defaults ? group))
 
     (check "defaults.animations has enable" (defaults.animations ? enable))
@@ -56,7 +77,7 @@ let
 
     (check "defaults.decoration has activeOpacity" (defaults.decoration ? activeOpacity))
     (check "defaults.decoration has inactiveOpacity" (defaults.decoration ? inactiveOpacity))
-    (check "defaults.decoration has rounding" (defaults.decoration ? rounding))
+    (check "chrome has window.radius" (appModule.chrome.window.radius ? px))
     (check "defaults.decoration has dimInactive" (defaults.decoration ? dimInactive))
     (check "defaults.decoration has dimStrength" (defaults.decoration ? dimStrength))
 
@@ -64,8 +85,8 @@ let
     (check "defaults.blur has size" (defaults.blur ? size))
     (check "defaults.blur has brightness" (defaults.blur ? brightness))
 
-    (check "defaults.gaps has inner" (defaults.gaps ? inner))
-    (check "defaults.gaps has outer" (defaults.gaps ? outer))
+    (check "chrome has gap.inner" (appModule.chrome.gap.inner ? px))
+    (check "chrome has gap.outer" (appModule.chrome.gap.outer ? px))
 
     (check "defaults.group has fontFamily" (defaults.group ? fontFamily))
     (check "defaults.group has fontSize" (defaults.group ? fontSize))
@@ -76,11 +97,11 @@ let
     (check "animations enabled by default" defaults.animations.enable)
     (check "blur enabled by default" defaults.blur.enable)
     (check "dim inactive by default" defaults.decoration.dimInactive)
-    (assertEq "border size is 3" 3 defaults.borderSize)
-    (assertEq "gaps inner is 10" 10 defaults.gaps.inner)
-    (assertEq "gaps outer is 10" 10 defaults.gaps.outer)
+    (assertEq "border size is 3" 3 appModule.chrome.border.focus.px)
+    (assertEq "gaps inner is 10" 10 appModule.chrome.gap.inner.px)
+    (assertEq "gaps outer is 10" 10 appModule.chrome.gap.outer.px)
     (assertEq "blur size is 3" 3 defaults.blur.size)
-    (assertEq "rounding is 8" 8 defaults.decoration.rounding)
+    (assertEq "rounding is 8" 8 appModule.chrome.window.radius.px)
 
     # === Hyprland generator output shape ===
     (check "hyprConfig has settings" (hyprConfig ? settings))
@@ -156,11 +177,11 @@ let
     ++ (
       let
         intValues = [
-          { name = "gaps.inner"; value = defaults.gaps.inner; }
-          { name = "gaps.outer"; value = defaults.gaps.outer; }
-          { name = "borderSize"; value = defaults.borderSize; }
+          { name = "gaps.inner"; value = appModule.chrome.gap.inner.px; }
+          { name = "gaps.outer"; value = appModule.chrome.gap.outer.px; }
+          { name = "borderSize"; value = appModule.chrome.border.focus.px; }
           { name = "blur.size"; value = defaults.blur.size; }
-          { name = "decoration.rounding"; value = defaults.decoration.rounding; }
+          { name = "decoration.rounding"; value = appModule.chrome.window.radius.px; }
           { name = "group.fontSize"; value = defaults.group.fontSize; }
           { name = "group.height"; value = defaults.group.height; }
           { name = "group.indicatorHeight"; value = defaults.group.indicatorHeight; }
