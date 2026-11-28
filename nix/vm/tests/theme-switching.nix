@@ -29,6 +29,8 @@ testLib.mkTest "theme-switching" ''
   # discovery fails here instead of silently leaving the loop below
   for toolkit_app in ["gtk-3.0", "gtk-4.0", "qt6ct", "qt5ct"]:
       assert toolkit_app in app_sections, f"{toolkit_app} is not a themed app: {app_sections}"
+  # Helix (#25): named, like the toolkits
+  assert "helix" in app_sections, f"helix is not a themed app: {app_sections}"
   # One owner per file: Home Manager's gtk.css imports vogix.css, and
   # vogix.css is the current theme's
   for gtk_dir in ["gtk-3.0", "gtk-4.0"]:

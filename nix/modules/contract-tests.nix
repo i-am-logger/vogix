@@ -128,6 +128,28 @@ let
     lib.removeSuffix ";" (lib.removePrefix "@define-color ${name} " (lib.trim row));
   accentFg = definedIn gtk3Css "accent_fg_color";
 
+  # ── Helix (#25): theme file parsed as TOML, so a role in the wrong key fails ──
+  helixTheme = colors:
+    let r = render "helix" colors;
+    in if builtins.isAttrs r then builtins.fromTOML (r.themeFile or "") else { };
+  helixDark = helixTheme darkColors;
+  helixLight = helixTheme lightColors;
+  helixKey = theme: scope: attr: (theme.${scope} or { }).${attr} or "";
+  appLib = import ./applications/lib.nix { inherit lib; };
+  helixTests = [
+    (assertEq "helix: ui.background is background (night)" (hexAt 0) (helixKey helixDark "ui.background" "bg"))
+    (assertEq "helix: ui.background is background (day)" (lightAt 0) (helixKey helixLight "ui.background" "bg"))
+    (assertEq "helix: ui.text is foreground_text (night)" (hexAt 5) (helixKey helixDark "ui.text" "fg"))
+    (assertEq "helix: ui.text is foreground_text (day)" (lightAt 5) (helixKey helixLight "ui.text" "fg"))
+    (assertEq "helix: ui.selection is background_selection" (hexAt 2) (helixKey helixDark "ui.selection" "bg"))
+    (assertEq "helix: ui.cursor is active" (hexAt 12) (helixKey helixDark "ui.cursor" "bg"))
+    (assertEq "helix: text on the cursor is the readable candidate"
+      (appLib.readableOn (hexAt 12) [ (hexAt 0) (hexAt 7) ])
+      (helixKey helixDark "ui.cursor" "fg"))
+    (assertEq "helix: config.toml selects the vogix theme" "vogix" ((apps.helix or { }).settings.theme or ""))
+    (assertEq "helix: the theme is themes/vogix.toml" "themes/vogix.toml" ((apps.helix or { }).themeFile or ""))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -183,7 +205,8 @@ let
       (assertEq "ansi16: palette base04 falls back to bright black" (hexAt 8)
         parsed.ansi16.palette.base04)
     ]
-    ++ toolkitTests;
+    ++ toolkitTests
+    ++ helixTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);
