@@ -39,6 +39,7 @@ pub mod hypr_realize;
 pub mod keys;
 pub mod locks;
 pub mod paradigm;
+pub(crate) mod relay;
 pub mod schema;
 pub(crate) mod session;
 pub(crate) mod session_lock;

@@ -19,6 +19,29 @@ let
   };
   behavior = import ../../modules/behavior { inherit (pkgs) lib; inherit pkgs; };
   schema = pkgs.writeText "vogix-input-schema.json" (behavior.mkSchemaJSON { });
+  # A stand-in for Hyprland's control socket: unlocked, and it records the rest.
+  compositor = pkgs.writeText "vogix-mock-compositor.py" ''
+    import os, socket, sys
+    path = sys.argv[1]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(path)
+    server.listen(8)
+    with open("/tmp/received", "a", buffering=1) as received:
+        while True:
+            connection, _ = server.accept()
+            # A probe connects and closes at once; its reply must not kill the server.
+            try:
+                request = connection.recv(4096).decode(errors="replace").strip()
+                if request == "locked":
+                    connection.sendall(b"false")
+                elif request:
+                    received.write(request + "\n")
+                    connection.sendall(b"ok")
+            except OSError:
+                pass
+            connection.close()
+  '';
   # A relay's hello, then the connection held open for $1 seconds.
   hello = pkgs.writeShellScript "vogix-relay-hello" ''
     printf '%s\n' '{"hello":{"protocol":1}}'
@@ -37,7 +60,7 @@ pkgs.testers.nixosTest {
         config = schema;
       };
     };
-    environment.systemPackages = [ pkgs.evtest pkgs.socat ];
+    environment.systemPackages = [ pkgs.evtest pkgs.socat pkgs.python3 ];
     # An active session on seat0, so the session socket has a user to admit.
     services.getty.autologinUser = "vogix";
   };
@@ -83,5 +106,20 @@ pkgs.testers.nixosTest {
         machine.wait_until_succeeds("grep -q welcome /tmp/first", timeout=10)
         second = machine.succeed(f"su -s /bin/sh vogix -c '${hello} 0 | {connect}'")
         assert "relay-already-connected" in second, f"a second relay was answered {second!r}"
+
+    with subtest("a chord reaches Hyprland through the user's relay"):
+        machine.succeed("pkill -f vogix-relay-hell[o] || true")
+        machine.wait_until_succeeds("! pgrep -f 'socat -t [2]'", timeout=10)
+        runtime = f"/run/user/{uid}"
+        machine.succeed(f"su -s /bin/sh vogix -c 'python3 ${compositor} {runtime}/hypr/test/.socket.sock' >&2 &")
+        machine.wait_until_succeeds(f"test -S {runtime}/hypr/test/.socket.sock", timeout=10)
+        relay = f"XDG_RUNTIME_DIR={runtime} HYPRLAND_INSTANCE_SIGNATURE=test RUST_LOG=vogix=info vogix input run --config ${schema}"
+        machine.succeed(f"su -s /bin/sh vogix -c '{relay} > /tmp/relay.log 2>&1' >&2 &")
+        try:
+            machine.wait_until_succeeds("grep -q 'relaying for the input daemon' /tmp/relay.log", timeout=20)
+            machine.send_key("meta_l-h")
+            machine.wait_until_succeeds("grep -q movefocus /tmp/received", timeout=10)
+        finally:
+            print(machine.execute("echo RELAY-LOG; cat /tmp/relay.log; echo RECEIVED; cat /tmp/received; echo DAEMON; journalctl -b -u vogix-input -o cat | tail -8")[1])
   '';
 }

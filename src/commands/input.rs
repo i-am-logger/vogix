@@ -221,6 +221,12 @@ pub fn handle_input_run(
         graph.transitions.len(),
         schema.tap_hold_ms(),
     );
+    // With the system daemon serving the seat, this user unit is its relay (F1c).
+    if session_socket.is_none()
+        && std::path::Path::new(crate::input::session::SYSTEM_SOCKET).exists()
+    {
+        return crate::input::relay::run(&schema);
+    }
     device::run(schema, session_socket)
 }
 

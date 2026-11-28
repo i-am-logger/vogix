@@ -247,6 +247,19 @@ impl Router {
 
     /// Returns to the root mode, as the I/O shell asks when it finds the session
     /// locked (F3a): a mode entered at the lock would swallow the password's keys.
+    /// Every dispatch a binding can send: the relay runs only these (F1c).
+    pub fn dispatches(&self) -> std::collections::HashSet<String> {
+        self.bindings
+            .values()
+            .flat_map(HashMap::values)
+            .filter_map(|resolved| match &resolved.action {
+                ActionKind::Dispatch(action) => Some(action.clone()),
+                ActionKind::Submap(_) => None,
+            })
+            .collect()
+    }
+
+    /// Returns to the root mode (F3a, F1c).
     pub fn exit_to_root(&mut self) -> Vec<Effect> {
         let mut fx = Vec::new();
         self.apply_and_note(ModeTransition::ExitToRoot, &mut fx);
@@ -1057,6 +1070,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
         &mut vdev,
         &mut hypr,
         &mut undelivered,
+        session.as_mut(),
         router.paint_current_mode(),
     );
     publish_mode(&router.mode());
@@ -1206,13 +1220,23 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
             pollfds.iter().map(rustix::event::PollFd::revents).collect();
         drop(pollfds);
         if let Some(socket) = session.as_mut() {
-            socket.on_ready(ready.get(session_base..).unwrap_or_default());
+            let signal = socket.on_ready(ready.get(session_base..).unwrap_or_default());
+            if signal == super::session_socket::Signal::ReturnToRoot {
+                let fx = router.exit_to_root();
+                relay_effects(&mut vdev, socket, fx);
+            }
         }
         // Owed keyword writes go out again once due, whatever woke the loop,
         // so steady typing cannot starve them.
         if undelivered.due(Instant::now()) {
             let owed = undelivered.take();
-            execute(&mut vdev, &mut hypr, &mut undelivered, owed);
+            execute(
+                &mut vdev,
+                &mut hypr,
+                &mut undelivered,
+                session.as_mut(),
+                owed,
+            );
         }
         if n == 0 {
             // Lazily (re)connect the active-window stream when the compositor
@@ -1239,6 +1263,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
                             &mut vdev,
                             &mut hypr,
                             &mut undelivered,
+                            session.as_mut(),
                             router.paint_current_mode(),
                         );
                     }
@@ -1249,9 +1274,22 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
             }
             let now = ms(&start);
             let fx = router.on_timeout(now);
-            let lock = execute(&mut vdev, &mut hypr, &mut undelivered, fx);
-            leave_mode_at_lock(lock, &mut router, &mut vdev, &mut hypr, &mut undelivered);
-            execute(&mut vdev, &mut hypr, &mut undelivered, router.on_idle(now));
+            let lock = execute(&mut vdev, &mut hypr, &mut undelivered, session.as_mut(), fx);
+            leave_mode_at_lock(
+                lock,
+                &mut router,
+                &mut vdev,
+                &mut hypr,
+                &mut undelivered,
+                session.as_mut(),
+            );
+            execute(
+                &mut vdev,
+                &mut hypr,
+                &mut undelivered,
+                session.as_mut(),
+                router.on_idle(now),
+            );
             health::write_snapshot(&build_snapshot(&slots, &held, &router.mode(), now, pid));
             last_snapshot_ms = now;
             continue;
@@ -1263,6 +1301,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
                 &mut vdev,
                 &mut hypr,
                 &mut undelivered,
+                session.as_mut(),
                 router.release_held_modifiers(),
             );
             // With the engine gone there is no mode: publish the root so the
@@ -1294,6 +1333,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
                     &mut vdev,
                     &mut hypr,
                     &mut undelivered,
+                    session.as_mut(),
                     router.paint_current_mode(),
                 );
             }
@@ -1352,6 +1392,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
                         &mut vdev,
                         &mut hypr,
                         &mut undelivered,
+                        session.as_mut(),
                         router.resync_held_keys(survivor_held),
                     );
                 }
@@ -1388,8 +1429,15 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
                 }
                 let fx = router.on_key(code, value, now);
                 g.counters.record(&fx, now);
-                let lock = execute(&mut vdev, &mut hypr, &mut undelivered, fx);
-                leave_mode_at_lock(lock, &mut router, &mut vdev, &mut hypr, &mut undelivered);
+                let lock = execute(&mut vdev, &mut hypr, &mut undelivered, session.as_mut(), fx);
+                leave_mode_at_lock(
+                    lock,
+                    &mut router,
+                    &mut vdev,
+                    &mut hypr,
+                    &mut undelivered,
+                    session.as_mut(),
+                );
             }
         }
         // Hotplug: a new /dev/input node appeared → grab it if it's a text
@@ -1627,8 +1675,14 @@ fn execute(
     vdev: &mut evdev::uinput::VirtualDevice,
     hypr: &mut Option<super::hypr::Hypr>,
     undelivered: &mut Undelivered,
+    session: Option<&mut super::session_socket::SessionSocket>,
     fx: Vec<Effect>,
 ) -> Option<SessionLock> {
+    // The system daemon has no compositor: its relay writes to Hyprland (F1c).
+    if let Some(socket) = session {
+        relay_effects(vdev, socket, fx);
+        return None;
+    }
     // Asked once per batch, before its first Hyprland write or mode change (F3a):
     // human-rate, never per plain key.
     let mut lock = None;
@@ -1707,6 +1761,24 @@ fn execute(
     lock
 }
 
+/// The system daemon's effects (F1c): keys are emitted here; dispatches and mode
+/// changes go to the session's relay, which gates them on the lock.
+fn relay_effects(
+    vdev: &mut evdev::uinput::VirtualDevice,
+    socket: &mut super::session_socket::SessionSocket,
+    fx: Vec<Effect>,
+) {
+    for effect in fx {
+        match effect {
+            Effect::Emit { code, value } => emit_key(vdev, code, value),
+            Effect::Dispatch(action) => socket.send(&super::session::Event::Dispatch(action)),
+            Effect::ModeChanged(mode) => socket.send(&super::session::Event::Mode(mode)),
+            // Borders follow the user's theme, which the daemon cannot read.
+            Effect::Keyword { .. } => {}
+        }
+    }
+}
+
 /// The batch's answer to `locked`, asked on first need (F3a).
 fn asked(lock: &mut Option<SessionLock>, hypr: &mut Option<super::hypr::Hypr>) -> SessionLock {
     *lock.get_or_insert_with(|| {
@@ -1725,17 +1797,18 @@ fn leave_mode_at_lock(
     vdev: &mut evdev::uinput::VirtualDevice,
     hypr: &mut Option<super::hypr::Hypr>,
     undelivered: &mut Undelivered,
+    session: Option<&mut super::session_socket::SessionSocket>,
 ) {
     if lock == Some(SessionLock::Locked) && !router.at_root() {
         let fx = router.exit_to_root();
-        let _ = execute(vdev, hypr, undelivered, fx);
+        let _ = execute(vdev, hypr, undelivered, session, fx);
     }
 }
 
 /// Publish the active mode to `~/.local/state/vogix/current-mode`, which the
 /// desktop shell's MODE cell watches. Best-effort: a write failure never
 /// affects input handling.
-fn publish_mode(mode: &str) {
+pub(crate) fn publish_mode(mode: &str) {
     let path = crate::config::Config::state_dir().join("current-mode");
     let _ = std::fs::write(path, mode);
 }

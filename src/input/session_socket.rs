@@ -1,5 +1,6 @@
-//! The session socket's I/O (F1b): binds it, takes its connections into the
-//! engine's poll set, and answers each request line by [`super::session`]'s rules.
+//! The session socket's I/O (F1b, F1c): binds it, takes its connections into the
+//! engine's poll set, answers each request line by [`super::session`]'s rules, and
+//! sends the admitted relay the engine's dispatches and mode changes.
 //!
 //! Everything is nonblocking, so a client that connects and never writes cannot
 //! hold the key loop; at most [`PENDING_LIMIT`] connections may wait for their
@@ -13,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use rustix::event::PollFlags;
 
-use super::session::{self, REQUEST_LIMIT, Refusal, Relay, UserId, WELCOME};
+use super::session::{self, Event, REQUEST_LIMIT, Refusal, Relay, Request, UserId, WELCOME};
 
 /// The seat whose active user may hold the session.
 const SEAT_FILE: &str = "/run/systemd/seats/seat0";
@@ -21,6 +22,22 @@ const SEAT_FILE: &str = "/run/systemd/seats/seat0";
 const SOCKET_MODE: u32 = 0o660;
 /// Connections that may wait for their hello at once.
 const PENDING_LIMIT: usize = 4;
+
+/// What the relay asked of the engine on this pass.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Signal {
+    /// Nothing.
+    Quiet,
+    /// The relay found the session locked: return to the root mode.
+    ReturnToRoot,
+}
+
+/// What serving a connection's lines decided.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Keep(Signal),
+    Close,
+}
 
 /// One client connection.
 struct Connection {
@@ -72,16 +89,22 @@ impl SessionSocket {
     }
 
     /// Handles what poll found ready, in [`Self::fds`]'s order.
-    pub(crate) fn on_ready(&mut self, ready: &[PollFlags]) {
+    pub(crate) fn on_ready(&mut self, ready: &[PollFlags]) -> Signal {
         let readable = PollFlags::IN | PollFlags::HUP | PollFlags::ERR;
+        let mut signal = Signal::Quiet;
         // From the last, so a removal moves only an already-handled connection.
         for index in (0..self.connections.len()).rev() {
             let flags = ready
                 .get(index + 1)
                 .copied()
                 .unwrap_or_else(PollFlags::empty);
-            if flags.intersects(readable) && !self.serve(index) {
-                drop(self.connections.swap_remove(index));
+            if !flags.intersects(readable) {
+                continue;
+            }
+            match self.serve(index) {
+                Outcome::Keep(Signal::ReturnToRoot) => signal = Signal::ReturnToRoot,
+                Outcome::Keep(Signal::Quiet) => {}
+                Outcome::Close => drop(self.connections.swap_remove(index)),
             }
         }
         if ready
@@ -89,6 +112,35 @@ impl SessionSocket {
             .is_some_and(|flags| flags.contains(PollFlags::IN))
         {
             self.accept();
+        }
+        signal
+    }
+
+    /// Sends `event` to the admitted relay; with none, it is dropped (fail closed).
+    pub(crate) fn send(&mut self, event: &Event) {
+        let Some(index) = self
+            .connections
+            .iter()
+            .position(|connection| connection.admitted == Admission::Admitted)
+        else {
+            log::info!("session socket: no relay; {event:?} dropped");
+            return;
+        };
+        let mut line = match serde_json::to_vec(event) {
+            Ok(line) => line,
+            Err(error) => {
+                log::warn!("session socket: cannot encode {event:?}: {error}");
+                return;
+            }
+        };
+        line.push(b'\n');
+        let sent = self
+            .connections
+            .get_mut(index)
+            .map(|connection| connection.stream.write_all(&line));
+        if let Some(Err(error)) = sent {
+            log::warn!("session socket: the relay is gone ({error}); {event:?} dropped");
+            drop(self.connections.swap_remove(index));
         }
     }
 
@@ -133,8 +185,8 @@ impl SessionSocket {
         }
     }
 
-    /// Reads and answers a connection's complete lines; false closes it.
-    fn serve(&mut self, index: usize) -> bool {
+    /// Reads and answers a connection's complete lines.
+    fn serve(&mut self, index: usize) -> Outcome {
         let relay = if self
             .connections
             .iter()
@@ -146,14 +198,17 @@ impl SessionSocket {
             Relay::Absent
         };
         let Some(connection) = self.connections.get_mut(index) else {
-            return false;
+            return Outcome::Close;
         };
+        let mut signal = Signal::Quiet;
         let mut chunk = [0_u8; REQUEST_LIMIT];
         let read = match connection.stream.read(&mut chunk) {
-            Ok(0) => return false,
+            Ok(0) => return Outcome::Close,
             Ok(read) => read,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return true,
-            Err(_) => return false,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                return Outcome::Keep(signal);
+            }
+            Err(_) => return Outcome::Close,
         };
         connection
             .line
@@ -162,28 +217,35 @@ impl SessionSocket {
             // The seat is read for every request (D4).
             let seat = std::fs::read_to_string(&self.seat).ok();
             let verdict = session::decode(connection.line.get(..end).unwrap_or_default()).and_then(
-                |request| session::admit(connection.peer, seat.as_deref(), request, relay),
+                |request| {
+                    if request == Request::Locked && connection.admitted == Admission::Pending {
+                        return Err(Refusal::HelloFirst);
+                    }
+                    session::admit(connection.peer, seat.as_deref(), request, relay)
+                        .map(|()| request)
+                },
             );
             drop(connection.line.drain(..=end));
             match verdict {
-                Ok(()) => {
+                Ok(Request::Locked) => signal = Signal::ReturnToRoot,
+                Ok(Request::Hello { .. }) => {
                     connection.admitted = Admission::Admitted;
                     log::info!("session socket: relay admitted for {:?}", connection.peer);
                     if connection.stream.write_all(WELCOME).is_err() {
-                        return false;
+                        return Outcome::Close;
                     }
                 }
                 Err(refusal) => {
                     log::warn!("session socket: refused {:?}: {refusal:?}", connection.peer);
                     drop(connection.stream.write_all(refusal.wire()));
-                    return false;
+                    return Outcome::Close;
                 }
             }
         }
         if connection.line.len() >= REQUEST_LIMIT {
             drop(connection.stream.write_all(Refusal::TooLong.wire()));
-            return false;
+            return Outcome::Close;
         }
-        true
+        Outcome::Keep(signal)
     }
 }

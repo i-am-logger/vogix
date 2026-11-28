@@ -11,7 +11,10 @@
 //! The wire is one JSON object per line, at most [`REQUEST_LIMIT`] bytes. Replies are
 //! fixed lines, so nothing is allocated to answer.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+
+/// Where the system daemon serves the session (the NixOS unit passes it).
+pub(crate) const SYSTEM_SOCKET: &str = "/run/vogix-input/session.sock";
 
 /// The longest request line the daemon reads, newline included.
 pub(crate) const REQUEST_LIMIT: usize = 4096;
@@ -37,7 +40,7 @@ pub(crate) struct ProtocolVersion(u8);
 /// The version this daemon speaks.
 pub(crate) const PROTOCOL: ProtocolVersion = ProtocolVersion(1);
 
-/// What a relay may ask. F1c adds the lock edges and profile selection.
+/// What a relay may ask.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum Request {
@@ -46,6 +49,20 @@ pub(crate) enum Request {
         /// The version the relay speaks.
         protocol: ProtocolVersion,
     },
+    /// The relay found the session locked: return to the root mode, so the
+    /// lock's password reaches the lock (F3 layer b).
+    Locked,
+}
+
+/// What the daemon sends its admitted relay (F1c). The relay runs a dispatch
+/// only if its own copy of the schema declares it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub(crate) enum Event {
+    /// A binding fired this Hyprland dispatch.
+    Dispatch(String),
+    /// The engine's mode changed.
+    Mode(String),
 }
 
 /// Whether a relay is already connected for the session.
@@ -72,6 +89,8 @@ pub(crate) enum Refusal {
     UnknownRequest,
     /// The line is longer than [`REQUEST_LIMIT`].
     TooLong,
+    /// Anything but a hello before the connection is admitted.
+    HelloFirst,
 }
 
 impl Refusal {
@@ -84,6 +103,7 @@ impl Refusal {
             Self::WrongProtocol => b"{\"refused\":\"wrong-protocol\"}\n",
             Self::UnknownRequest => b"{\"refused\":\"unknown-request\"}\n",
             Self::TooLong => b"{\"refused\":\"too-long\"}\n",
+            Self::HelloFirst => b"{\"refused\":\"hello-first\"}\n",
         }
     }
 }
@@ -124,7 +144,7 @@ pub(crate) fn admit(
     match request {
         Request::Hello { protocol } if protocol != PROTOCOL => Err(Refusal::WrongProtocol),
         Request::Hello { .. } if relay == Relay::Connected => Err(Refusal::RelayAlreadyConnected),
-        Request::Hello { .. } => Ok(()),
+        Request::Hello { .. } | Request::Locked => Ok(()),
     }
 }
 
@@ -192,6 +212,7 @@ mod tests {
     #[test]
     fn requests_decode_or_are_refused() {
         assert_eq!(decode(br#"{"hello":{"protocol":1}}"#), Ok(HELLO));
+        assert_eq!(decode(br#""locked""#), Ok(Request::Locked));
         assert_eq!(decode(br#"{"key":30}"#), Err(Refusal::UnknownRequest));
         assert_eq!(decode(b"not json"), Err(Refusal::UnknownRequest));
         assert_eq!(decode(&[b' '; REQUEST_LIMIT]), Err(Refusal::TooLong));
