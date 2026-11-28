@@ -25,6 +25,15 @@ testLib.mkTest "theme-switching" ''
   app_sections = re.findall(r'\[apps\.([^\]]+)\]', manifest_content)
   app_sections = [app.strip('"') for app in app_sections]
 
+  # A config holds a day colour as #rrggbb, or as bare rrggbb (fish's .theme)
+  def has_light_color(config, palette):
+      text = config.lower()
+      return any(c in text or c.lstrip("#") in text for c in palette)
+
+  assert has_light_color("fish_color_normal a89c90", ["#a89c90"]), "TS1 fixture: bare hex not matched"
+  assert has_light_color("bg=#A89C90", ["#a89c90"]), "TS1 fixture: #hex not matched"
+  assert not has_light_color("fish_color_normal 101010", ["#a89c90"]), "TS1 fixture: a config with no light colour passed"
+
   # GTK and Qt system-wide (#148): named, so a module that drops out of
   # discovery fails here instead of silently leaving the loop below
   for toolkit_app in ["gtk-3.0", "gtk-4.0", "qt6ct", "qt5ct"]:
@@ -204,7 +213,7 @@ testLib.mkTest "theme-switching" ''
           # An app draws in some of the day palette, not always base00
           # (fcitx5's panel is background_surface)
           if "#" in config_after:
-              assert any(c in config_after.lower() for c in light_palette), \
+              assert has_light_color(config_after, light_palette), \
                   f"{app_name}: Expected a light color after switch"
           print(f"  ✓ {app_name}: config changed and has correct light colors")
 
