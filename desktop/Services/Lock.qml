@@ -38,6 +38,10 @@ Singleton {
     function lock(): string {
         if (!(conf.enable ?? true))
             return "refused: lock disabled in desktop.json";
+        // Read the PAM file now, not only at start (F10): if it went away since,
+        // a lock that engaged could never be unlocked.
+        pamFile.reload();
+        pamFile.waitForJob();
         if (!root.pamPresent) {
             console.warn("vogix: refusing to lock — /etc/pam.d/" + root.pamService
                 + " is not configured (an unlockable screen is worse than an unlocked one)");
@@ -63,6 +67,7 @@ Singleton {
     }
 
     FileView {
+        id: pamFile
         path: "/etc/pam.d/" + root.pamService
         watchChanges: false
         onLoaded: root.pamPresent = true

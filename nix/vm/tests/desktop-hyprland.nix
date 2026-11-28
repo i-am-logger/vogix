@@ -1036,6 +1036,27 @@ pkgs.testers.nixosTest {
             d.await_no_layer(dialog, 20, "the polkit dialog closes")
 
 
+    def gate_lock_rechecks_pam(d: Desktop) -> None:
+        # F10: the lock reads its PAM file when it locks, not once at start;
+        # with the file gone since, PAM falls back to `other` (deny), so a lock
+        # that engaged could never be unlocked. Control after: it locks again.
+        pam = "/etc/pam.d/vogix-lock"
+        target = d.m.succeed(f"readlink {pam}").strip()
+        d.m.succeed(f"rm {pam}")
+        try:
+            reply = d.attempt("vogix desktop lock")
+            time.sleep(2)
+            status = d.run("vogix desktop lock status").strip()
+            assert status == "unlocked", (
+                f"the lock engaged with {pam} removed ({status}): {reply.strip()}")
+        finally:
+            d.m.succeed(f"ln -sfn {target} {pam}")
+            if d.run("vogix desktop lock status").strip() != "unlocked":
+                d.unlock()
+        d.lock()
+        d.unlock()
+
+
     def gate_display_runtime(d: Desktop) -> None:
         # D1 acceptance, through the daemon and CLI: `set` applies, an
         # unconfirmed change reverts within the 15 s window, a confirmed one
@@ -1150,6 +1171,7 @@ pkgs.testers.nixosTest {
     gate("lua display-runtime", lambda: gate_display_runtime(lua_desktop))
     gate("lua border-follows-theme", lambda: gate_border_follows_theme(lua_desktop))
     gate("lua polkit-over-fullscreen", lambda: gate_polkit_over_fullscreen(lua_desktop))
+    gate("lua lock-rechecks-pam", lambda: gate_lock_rechecks_pam(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''
