@@ -1,0 +1,23 @@
+# Yoga theme - night variant
+# Same monochromatic base as aikido, conventional functional colors
+# Scheme: vogix16
+
+polarity = "dark"
+
+[colors]
+base00 = "#232020"
+base01 = "#2f2a27"
+base02 = "#3b342f"
+base03 = "#51463e"
+base04 = "#6c5d52"
+base05 = "#a89c90"
+base06 = "#cec5bb"
+base07 = "#f7f4ee"
+base08 = "#6cc06c"
+base09 = "#e6a23c"
+base0A = "#e8c14a"
+base0B = "#f0635a"
+base0C = "#5ec8d8"
+base0D = "#6aa0e6"
+base0E = "#c98be0"
+base0F = "#d99a64"

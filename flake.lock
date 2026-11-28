@@ -334,16 +334,17 @@
     "vogix16-themes": {
       "flake": false,
       "locked": {
-        "lastModified": 1781644806,
-        "narHash": "sha256-yRoklx45rknOyu3A9DhtqEex1ZL+pjg0ZbHytUb8k+4=",
+        "lastModified": 1795851130,
+        "narHash": "sha256-nzOSReiK1DfckmzTbOR2Gw4hlHQqaitC6IQezOSprNY=",
         "owner": "i-am-logger",
-        "repo": "vogix16-themes",
-        "rev": "ca0ad769211b2c5cac974b15fd52128c163f1b0a",
+        "repo": "vogix-design-system",
+        "rev": "bcbddd2ee535e7bba766c4710a861cdd2076f430",
         "type": "github"
       },
       "original": {
         "owner": "i-am-logger",
-        "repo": "vogix16-themes",
+        "ref": "v1.0.0-unstable.6",
+        "repo": "vogix-design-system",
         "type": "github"
       }
     }

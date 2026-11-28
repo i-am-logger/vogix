@@ -35,10 +35,10 @@
       flake = false;
     };
 
-    # vogix16 design system themes
+    # vogix-design-system v1 themes (vogix reads its 16-role format, V2A)
     # Directory-based structure: {theme}/{variant}.toml (day/night variants)
     vogix16-themes = {
-      url = "github:i-am-logger/vogix16-themes";
+      url = "github:i-am-logger/vogix-design-system/v1.0.0-unstable.6";
       flake = false;
     };
 

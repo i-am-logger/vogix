@@ -2,6 +2,8 @@
 # window's border (`active`, painted by HB1's theme::border) is at least 3:1
 # against `background`, design system §6's floor for interface marks. WCAG
 # contrast from color.nix; the roles from vogix16.nix, as the runtime maps them.
+# The files are read through vogix's own importer, so design-system v1's role
+# files give the vogix16 slots the runtime loads (V2A, TH3c).
 { pkgs
 , lib
 , themesSrc
@@ -18,8 +20,8 @@ let
   names = builtins.attrNames (lib.filterAttrs
     (name: kind: kind == "directory" && builtins.pathExists "${themesSrc}/${name}/day.toml")
     (builtins.readDir themesSrc));
-  load = name: variant:
-    v16.semanticFromBase16 (builtins.fromTOML (builtins.readFile "${themesSrc}/${name}/${variant}.toml")).colors;
+  imported = (import ../modules/vogix16-import.nix { inherit lib; vogix16Themes = themesSrc; }).themes;
+  load = name: variant: v16.semanticFromBase16 imported.${name}.variants.${variant}.colors;
   checked =
     if palettes != null then palettes
     else lib.genAttrs names (name: lib.genAttrs [ "day" "night" ] (load name));

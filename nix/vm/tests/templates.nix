@@ -121,7 +121,9 @@ pkgs.testers.nixosTest {
     yoga_night = machine.succeed(f"su - vogix -c 'cat {vogix16_path}/yoga/night.toml'")
     assert "polarity" in yoga_night, "Theme file should have polarity"
     assert "[colors]" in yoga_night, "Theme file should have [colors] section"
-    assert "base00" in yoga_night, "Theme file should have base00"
+    # design-system v1 files hold role keys; vogix translates them at load (V2A, TH3)
+    assert "background" in yoga_night and "foreground-bright" in yoga_night, \
+        "Theme file should hold design-system v1's role keys"
     print("  > yoga/night.toml readable with correct structure")
 
     print("  Theme source files verified")
