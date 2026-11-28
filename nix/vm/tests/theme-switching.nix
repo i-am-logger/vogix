@@ -173,6 +173,9 @@ testLib.mkTest "theme-switching" ''
   # SWITCH TO LIGHT VARIANT
   switch_output = machine.succeed("su - vogix -c 'vogix theme set -v light 2>&1'")
   print(f"Switch command output:\n{switch_output}")
+  # terminal-palette (OSC1d): a themed app, and the switch reports no failed push
+  assert "terminal-palette" in app_sections, f"terminal-palette is not a themed app: {app_sections}"
+  assert "- terminal-palette:" not in switch_output, f"the palette push failed: {switch_output}"
   machine.wait_until_succeeds(f"su - vogix -c 'tmux show -gv pane-active-border-style' | grep -vxF {tmux_active_before}", timeout=30)
   fish_normal_after = (machine.succeed(fish_normal_cmd).split() or [""])[0]  # fish 4.9 appends --theme=vogix
   assert fish_normal_after != fish_normal_before, f"a new fish kept the old colour: {fish_normal_after}"

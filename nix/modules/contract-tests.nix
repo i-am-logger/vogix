@@ -270,6 +270,21 @@ let
         (builtins.attrNames apps)))
   ];
 
+  # ── terminal-palette (OSC1d): `<slot> #rrggbb` lines from the console mapping ──
+  terminalPaletteFile = colors: let r = render "terminal-palette" colors; in if builtins.isString r then r else "";
+  terminalPaletteSlot = colors: slot:
+    let row = lib.findFirst (l: lib.hasPrefix "${slot} " l) "" (lib.splitString "\n" (terminalPaletteFile colors));
+    in lib.removePrefix "${slot} " row;
+  terminalPaletteTests = [
+    (assertEq "terminal-palette: color0 is background (night)" (hexAt 0) (terminalPaletteSlot darkColors "color0"))
+    (assertEq "terminal-palette: color0 is background (day)" (lightAt 0) (terminalPaletteSlot lightColors "color0"))
+    (assertEq "terminal-palette: foreground is foreground_text" (hexAt 5) (terminalPaletteSlot darkColors "foreground"))
+    (assertEq "terminal-palette: cursor is foreground_bright" (hexAt 7) (terminalPaletteSlot darkColors "cursor"))
+    (check "terminal-palette: 19 slot lines, no comment line"
+      (builtins.length (builtins.filter (l: l != "") (lib.splitString "\n" (terminalPaletteFile darkColors))) == 19
+        && !(lib.hasInfix "#!" (terminalPaletteFile darkColors)) && !(lib.hasPrefix "#" (terminalPaletteFile darkColors))))
+  ];
+
   toolkitTests = [
     (check "gtk-4.0: a dark and a light block" (builtins.length gtk4Blocks == 2
       && lib.hasInfix "@media (prefers-color-scheme: dark)" gtk4Dark))
@@ -336,7 +351,8 @@ let
     ++ fzfTests
     ++ lazygitTests
     ++ dircolorsTests
-    ++ reloadMethodTests;
+    ++ reloadMethodTests
+    ++ terminalPaletteTests;
 
   # FORCE every assertion (a failing check THROWS; see behavior/tests.nix).
   passed = builtins.deepSeq tests (builtins.length tests);
