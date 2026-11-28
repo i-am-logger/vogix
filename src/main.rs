@@ -33,27 +33,43 @@ use log::{debug, error, info, warn};
 use std::collections::HashMap;
 
 fn main() {
-    // Restore default SIGPIPE handling. Rust sets SIGPIPE to SIG_IGN at startup,
-    // so writing to a pipe whose reader has already closed (e.g.
-    // `vogix completions bash | head`, `vogix theme list | grep -q`) surfaces as a
-    // BrokenPipe io error that clap_complete/println `.unwrap()` turns into a
-    // panic. SIG_DFL makes the process exit quietly on SIGPIPE — the conventional
-    // CLI behavior.
-    // SAFETY: called once at the very start of main, before any threads spawn.
-    #[cfg(unix)]
-    unsafe {
-        libc::signal(libc::SIGPIPE, libc::SIG_DFL);
-    }
+    // Rust ignores SIGPIPE, so writing to a pipe whose reader has closed
+    // (`vogix completions bash | head`, `vogix theme list | grep -q`) surfaces
+    // as a BrokenPipe error, which println! and clap_complete turn into a
+    // panic. vogix exits quietly with 0 instead, the conventional CLI behaviour.
+    quiet_on_broken_pipe();
 
     let cli = Cli::parse_args();
     init_logging(cli.log_level);
 
     if let Err(e) = run(&cli) {
+        if matches!(&e, errors::VogixError::Io(io) if io.kind() == std::io::ErrorKind::BrokenPipe) {
+            std::process::exit(0);
+        }
         error!("{}", e);
         std::process::exit(1);
     }
 }
 
+/// A closed output pipe ends vogix quietly with exit 0, as SIG_DFL on
+/// SIGPIPE did, without the unsafe signal call (research/vu1.md, decision B).
+/// `println!` and the completion writer panic on EPIPE; this hook turns that
+/// one panic into the quiet exit and leaves every other panic to the default.
+fn quiet_on_broken_pipe() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = info.payload();
+        let message = payload
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| payload.downcast_ref::<&str>().copied())
+            .unwrap_or_default();
+        if message.contains("Broken pipe") {
+            std::process::exit(0);
+        }
+        default(info);
+    }));
+}
 /// Initialise `env_logger`. A `--log-level` flag (if given) overrides `RUST_LOG`;
 /// otherwise `RUST_LOG` — or the built-in `info` default — applies. Either way
 /// the level flows to stderr/journald, so `journalctl --user -u vogix-input`
