@@ -655,6 +655,13 @@
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
 
+          # gtk.css has one owner, Home Manager or vogix, for every way a
+          # profile sets Home Manager's gtk options (#148,
+          # nix/checks/gtk-css-owner.nix). Checked at instantiation.
+          gtk-css-owner = import ./nix/checks/gtk-css-owner.nix {
+            inherit pkgs home-manager self;
+          };
+
           # desktop.json lists the enabled plugins; unknown ids are refused (V2 §2).
           plugin-registry = import ./nix/checks/plugin-registry.nix {
             inherit pkgs home-manager;

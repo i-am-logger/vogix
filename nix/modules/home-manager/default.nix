@@ -697,15 +697,22 @@ in
     # file has one owner. All mkDefault (mkBefore for the css import, so a
     # user's own extraCss still has the last word).
     # Home Manager's gtk module stays the user's choice (it writes dconf,
-    # which needs programs.dconf on the host): with it on, it owns gtk.css
-    # and imports vogix.css; with it off, gtk.css is only that import.
-    (mkIf (!config.gtk.enable) {
-      xdg.configFile = lib.listToAttrs (map
-        (dir: lib.nameValuePair "${dir}/gtk.css" {
-          text = ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
+    # which needs programs.dconf on the host). Home Manager writes a GTK
+    # version's gtk.css only with its gtk module and that version's
+    # sub-module both on (gtk3.nix/gtk4.nix `mkIf (cfg.enable && cfgN.enable)`);
+    # then it owns gtk.css and imports vogix.css. In every other case vogix
+    # writes gtk.css as only that import, so the file always has exactly one
+    # owner (checks.gtk-css-owner).
+    {
+      xdg.configFile = lib.mkMerge (lib.mapAttrsToList
+        (dir: homeManagerWritesIt: mkIf (lib.elem dir themedApps && !homeManagerWritesIt) {
+          "${dir}/gtk.css".text = ''@import url("file://${config.xdg.configHome}/${dir}/vogix.css");'' + "\n";
         })
-        (builtins.filter (lib.flip lib.elem themedApps) [ "gtk-3.0" "gtk-4.0" ]));
-    })
+        {
+          "gtk-3.0" = config.gtk.enable && config.gtk.gtk3.enable;
+          "gtk-4.0" = config.gtk.enable && config.gtk.gtk4.enable;
+        });
+    }
     (mkIf (lib.elem "gtk-3.0" themedApps || lib.elem "gtk-4.0" themedApps) {
       gtk = {
         # adw-gtk3's GTK3 stylesheet reads libadwaita's named colours
