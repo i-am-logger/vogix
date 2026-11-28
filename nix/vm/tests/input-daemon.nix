@@ -107,6 +107,16 @@ pkgs.testers.nixosTest {
         second = machine.succeed(f"su -s /bin/sh vogix -c '${hello} 0 | {connect}'")
         assert "relay-already-connected" in second, f"a second relay was answered {second!r}"
 
+
+    with subtest("the session user can open neither the keyboards nor uinput"):
+        groups = machine.succeed("id -nG vogix").split()
+        assert "input" not in groups and "uinput" not in groups, f"vogix is in the groups {groups}"
+        keyboard = machine.succeed(
+            "grep -l 'AT Translated' /sys/class/input/event*/device/name | head -1 | cut -d/ -f5"
+        ).strip()
+        machine.fail(f"su -s /bin/sh vogix -c 'head -c0 < /dev/input/{keyboard}'")
+        machine.fail("su -s /bin/sh vogix -c 'head -c0 < /dev/uinput'")
+
     with subtest("a chord reaches Hyprland through the user's relay"):
         machine.succeed("pkill -f vogix-relay-hell[o] || true")
         machine.wait_until_succeeds("! pgrep -f 'socat -t [2]'", timeout=10)

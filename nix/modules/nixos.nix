@@ -350,11 +350,13 @@ in
     # it open /dev/input/event* for the real keyboard grab; membership in
     # `uinput` lets it open /dev/uinput for emit. Without root either of those
     # would EACCES — that's the whole reason we list the groups here.
-    {
+    # With the system daemon (F1c2) only the vogix-input user holds them: a
+    # session process can then read no keystroke and inject none.
+    (mkIf (!cfg.input.systemDaemon.enable) {
       hardware.uinput.enable = true;
       users.users = lib.genAttrs homeManagerUsers (_user: {
         extraGroups = [ "input" "uinput" ];
       });
-    }
+    })
   ]);
 }
