@@ -6,9 +6,9 @@
 # only, so four schemes never mean four tables.
 #
 # GTK: libadwaita's named colours as `@define-color` (GTK3 through adw-gtk3,
-# and GTK4) plus libadwaita's CSS variables (`--window-bg-color`), which
-# libadwaita 1.6 and later style through. Text on a filled colour is the
-# candidate that reads at 4.5:1 (appLib.readableOn).
+# and GTK4), plus, for GTK4 only, libadwaita's CSS variables
+# (`--window-bg-color`), which libadwaita 1.6 and later style through. Text
+# on a filled colour is the candidate that reads at 4.5:1 (appLib.readableOn).
 #
 # Qt: a qt5ct/qt6ct colour scheme: 21 `#AARRGGBB` values per line in
 # QPalette::ColorRole order (WindowText, Button, Light, Midlight, Dark, Mid,
@@ -116,12 +116,12 @@ in
 {
   inherit semanticOf;
 
-  # GTK css for one polarity
+  # GTK3 css for one polarity: `@define-color` only. GTK3's parser has no
+  # `:root` and no custom properties ("Invalid name of pseudo-class"), and
+  # adw-gtk3 styles through the named colours alone.
   gtkCss = s: ''
     /* vogix: the current theme's colours, by role (generated) */
     ${defineColors s}
-
-    ${cssVariables s}
   '';
 
   # GTK4 css carrying both polarities. GTK 4.20+ re-reads its user css when

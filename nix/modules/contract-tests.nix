@@ -186,6 +186,8 @@ let
       (accentFg != "" && color.contrast accentFg (hexAt 12)
         >= color.contrast (hexAt 0) (hexAt 12)
         && color.contrast accentFg (hexAt 12) >= color.contrast (hexAt 7) (hexAt 12)))
+    (check "gtk-3.0: only @define-color, no :root block (GTK3's parser rejects it: Invalid name of pseudo-class)"
+      (gtk3Css != "" && !(lib.hasInfix ":root" gtk3Css) && !(lib.hasInfix "--window-bg-color" gtk3Css)))
     (assertEq "qt6ct: Window role (10) is background" "#ff101010" (qtRole "active_colors" 10))
     (assertEq "qt6ct: Highlight role (12) is active" "#ff1c1c1c" (qtRole "active_colors" 12))
     (check "qt6ct: 21 roles per line" (qtRole "disabled_colors" 20 != "" && qtRole "inactive_colors" 21 == ""))
