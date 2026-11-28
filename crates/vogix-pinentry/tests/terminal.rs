@@ -23,6 +23,46 @@ const SCREEN_WAIT: Timespec = Timespec {
     tv_nsec: 0,
 };
 
+/// The last words the Gate draws, its keys line (vogix-proposals/pinentry.html, ttyA).
+const GATE_END: &str = "cancel";
+
+/// The prompt as the Gate draws it: in foreground-bright, then a reset.
+const PROMPT_SHOWN: &str = "PIN\x1b[0m";
+
+/// Four typed keys, as the Gate's dots.
+const FOUR_DOTS: &str = "\u{25cf} \u{25cf} \u{25cf} \u{25cf}";
+
+/// The terminal's erase key (VERASE's usual byte).
+const ERASE: u8 = 0x7f;
+
+/// The escape key alone.
+const ESCAPE: &[u8] = b"\x1b";
+
+/// The SGR parameters the Gate may write: reset, bold, and the theme's roles
+/// in the terminal's 16 colours (31 danger, 33 warning, 34 link, 46 active
+/// behind the caret, 90 background-bright, 97 foreground-bright).
+const THEME_ROLES: [&str; 8] = ["0", "1", "31", "33", "34", "46", "90", "97"];
+
+/// Every SGR parameter on `shown` that is not one of [`THEME_ROLES`].
+fn colours_outside_the_roles(shown: &str) -> Vec<String> {
+    shown
+        .split("\x1b[")
+        .skip(1)
+        .filter_map(|sequence| {
+            let end = sequence.find(|character: char| ('@'..='~').contains(&character))?;
+            let (parameters, rest) = sequence.split_at(end);
+            rest.starts_with('m').then(|| {
+                parameters
+                    .split(';')
+                    .filter(|parameter| !parameter.is_empty() && !THEME_ROLES.contains(parameter))
+                    .map(str::to_owned)
+                    .collect::<Vec<_>>()
+            })
+        })
+        .flatten()
+        .collect()
+}
+
 /// A pty: the test types on the master side; the pinentry opens the slave.
 struct Pty {
     /// The side the test types into and reads the screen from.
@@ -175,15 +215,15 @@ fn a_pin_typed_on_the_terminal_reaches_the_agent_unechoed() {
     let pty = pty();
     let mut agent = on_terminal(&pty);
     agent.send("GETPIN\n");
-    let shown = pty.screen_until("PIN: ");
-    let (error, description, prompt) = (
-        shown.find("Bad try"),
+    let shown = pty.screen_until(GATE_END);
+    let (description, prompt, error) = (
         shown.find("Card 0006"),
-        shown.rfind("PIN: "),
+        shown.find(PROMPT_SHOWN),
+        shown.find("Bad try"),
     );
     assert!(
-        error < description && description < prompt,
-        "T3: error, description, prompt in order: {shown:?}"
+        description.is_some() && description < prompt && prompt < error,
+        "T3, as the Gate draws it: the description, the field, then the error under it: {shown:?}"
     );
     assert!(!pty.echoes(), "echo is off while the PIN is typed");
     pty.type_keys(b"123456\n");
@@ -205,7 +245,7 @@ fn type_ahead_is_never_the_pin() {
     // Its echo means the line discipline holds it, waiting to be read.
     let _echoed = pty.screen_until("typed-ahead");
     agent.send("GETPIN\n");
-    let _shown = pty.screen_until("PIN: ");
+    let _shown = pty.screen_until(GATE_END);
     pty.type_keys(b"654321\n");
     assert_eq!(
         agent.hear(),
@@ -254,7 +294,7 @@ fn a_pin_longer_than_the_page_is_refused_not_cut() {
     let pty = pty();
     let mut agent = on_terminal(&pty);
     agent.send("GETPIN\n");
-    let _shown = pty.screen_until("PIN: ");
+    let _shown = pty.screen_until(GATE_END);
     pty.type_keys(&TOO_LONG);
     pty.type_keys(b"\n");
     assert_eq!(
@@ -277,7 +317,7 @@ fn the_agents_sigint_and_a_stop_signal_restore_the_terminal() {
         let pty = pty();
         let mut agent = on_terminal(&pty);
         agent.send("GETPIN\n");
-        let _shown = pty.screen_until("PIN: ");
+        let _shown = pty.screen_until(GATE_END);
         let pid =
             Pid::from_raw(i32::try_from(agent.child.id()).expect("a pid")).expect("a live pid");
         rustix::process::kill_process(pid, signal).expect("the signal sent");
@@ -306,7 +346,7 @@ fn a_display_is_an_error_until_the_gui_and_mode_tty_forces_the_terminal() {
     let mut forced = agent(&["--mode", "tty"], Some("wayland-test"));
     forced.send(&ask);
     forced.hear_ok(2);
-    let _shown = pty.screen_until("PIN: ");
+    let _shown = pty.screen_until(GATE_END);
     pty.type_keys(b"42\n");
     assert_eq!(forced.hear(), "D 42\n", "--mode tty asks on the terminal");
     let mut nameless = agent(&["--mode", "tty"], None);
@@ -331,5 +371,177 @@ fn a_repeated_entry_fails_closed() {
         agent.hear(),
         "ERR 83886165 No pinentry <Pinentry>\n",
         "no repeat claimed that was not checked"
+    );
+}
+
+#[test]
+fn the_pin_question_is_the_gate_box_in_theme_roles() {
+    let pty = pty();
+    let mut agent = on_terminal(&pty);
+    agent.send("GETPIN\n");
+    let idle = pty.screen_until("\u{251b}");
+    for part in [
+        "\u{250f}\u{2501}",
+        "gpg-agent\x1b[0m",
+        "\u{2503}\x1b[0m ",
+        "Card 0006",
+        "\x1b[1;31mBad try",
+        "\u{23ce}",
+        "esc",
+        "\u{2517}",
+    ] {
+        assert!(idle.contains(part), "the Gate shows {part:?}: {idle:?}");
+    }
+    pty.type_keys(b"12x");
+    pty.type_keys(&[ERASE]);
+    pty.type_keys(b"34");
+    let typing = pty.screen_until(FOUR_DOTS);
+    pty.type_keys(b"\r");
+    assert_eq!(agent.hear(), "D 1234\n", "erase took the x back");
+    assert_eq!(agent.hear(), "OK\n", "then OK");
+    let screen = format!("{idle}{typing}{}", pty.screen_until("\n"));
+    assert!(
+        colours_outside_the_roles(&screen).is_empty(),
+        "only the theme's roles: {:?}",
+        colours_outside_the_roles(&screen)
+    );
+    assert!(!screen.contains("1234"), "the PIN is never drawn");
+    assert!(pty.echoes(), "T6: echo is back");
+}
+
+#[test]
+fn a_key_sequence_is_not_the_pin_and_escape_cancels() {
+    let pty = pty();
+    let mut agent = on_terminal(&pty);
+    agent.send("GETPIN\n");
+    let _shown = pty.screen_until(GATE_END);
+    pty.type_keys(b"1\x1b[D2\n");
+    assert_eq!(
+        agent.hear(),
+        "D 12\n",
+        "the arrow key is not part of the PIN"
+    );
+    assert_eq!(agent.hear(), "OK\n", "then OK");
+    let mut cancelled = on_terminal(&pty);
+    cancelled.send("GETPIN\n");
+    let _asked_again = pty.screen_until(GATE_END);
+    pty.type_keys(ESCAPE);
+    assert_eq!(
+        cancelled.hear(),
+        "ERR 83886179 Operation cancelled <Pinentry>\n",
+        "esc cancels"
+    );
+    assert!(pty.echoes(), "T6: echo is back");
+}
+
+#[test]
+fn a_message_is_the_blocked_form_and_enter_closes_it() {
+    let pty = pty();
+    let mut agent = agent(&[], None);
+    agent.send(&format!(
+        "OPTION ttyname={}\nSETDESC Unblock with the Admin PIN\nSETERROR PIN blocked\nSETTIMEOUT 3\nMESSAGE\n",
+        pty.name
+    ));
+    agent.hear_ok(4);
+    let shown = pty.screen_until("close");
+    assert!(
+        shown.contains("\u{250f}\u{2501}") && shown.contains("\x1b[1;31mPIN blocked"),
+        "the blocked form: {shown:?}"
+    );
+    pty.type_keys(b"\r");
+    assert_eq!(agent.hear(), "OK\n", "enter closes it");
+    assert!(pty.echoes(), "T6: echo is back");
+}
+
+/// What the agent hears when the person cancels.
+const CANCELLED: &str = "ERR 83886179 Operation cancelled <Pinentry>\n";
+
+#[test]
+fn unclear_or_control_keys_cancel_or_are_dropped_never_pushed() {
+    // Security's K1 and K2 (auth-surfaces.md §13): a wrong guess costs a
+    // card retry and a cancel costs none.
+    let cases: [(&[u8], &str); 5] = [
+        (b"1\x012\n", "D 12\n"),
+        (b"1\x1bx", CANCELLED),
+        (b"1\x1b[0123456789012345678", CANCELLED),
+        (b"1\x04", CANCELLED),
+        (b"1\x03", CANCELLED),
+    ];
+    for (keys, reply) in cases {
+        let pty = pty();
+        let mut agent = on_terminal(&pty);
+        agent.send("GETPIN\n");
+        let _shown = pty.screen_until(GATE_END);
+        pty.type_keys(keys);
+        assert_eq!(agent.hear(), reply, "K1, K2: {keys:?}");
+    }
+}
+
+#[test]
+fn the_read_takes_signal_keys_as_bytes_and_restores_the_exact_settings() {
+    let pty = pty();
+    // A shell's terminal: Ctrl-C and Ctrl-V are live before the question.
+    let mut shell = termios::tcgetattr(&pty.slave).expect("its settings");
+    shell
+        .local_modes
+        .insert(LocalModes::ISIG | LocalModes::IEXTEN);
+    termios::tcsetattr(&pty.slave, termios::OptionalActions::Now, &shell).expect("set");
+    let before = format!(
+        "{:?}",
+        termios::tcgetattr(&pty.slave).expect("its settings")
+    );
+    let mut agent = on_terminal(&pty);
+    agent.send("GETPIN\n");
+    let _shown = pty.screen_until(GATE_END);
+    let asking = termios::tcgetattr(&pty.slave)
+        .expect("its settings")
+        .local_modes;
+    assert!(
+        !asking.intersects(
+            LocalModes::ISIG | LocalModes::IEXTEN | LocalModes::ICANON | LocalModes::ECHO
+        ),
+        "K3: Ctrl-C is a byte to the pinentry, not a signal to the shell: {asking:?}"
+    );
+    pty.type_keys(b"5\n");
+    assert_eq!(agent.hear(), "D 5\n", "the PIN");
+    assert_eq!(
+        format!(
+            "{:?}",
+            termios::tcgetattr(&pty.slave).expect("its settings")
+        ),
+        before,
+        "K5: exactly the settings it read"
+    );
+}
+
+/// When the test types, inside a two-second timeout.
+const KEY_AFTER: core::time::Duration = core::time::Duration::from_millis(1500);
+
+/// The latest the timeout may come if a keypress does not reset it.
+const DEADLINE_BOUND: core::time::Duration = core::time::Duration::from_millis(3000);
+
+#[test]
+#[expect(
+    clippy::disallowed_types,
+    clippy::disallowed_methods,
+    reason = "K4 is a deadline; the test reads the clock and waits like a person"
+)]
+fn a_keypress_does_not_reset_the_deadline() {
+    let pty = pty();
+    let mut agent = agent(&[], None);
+    agent.send(&format!(
+        "OPTION ttyname={}\nSETTIMEOUT 2\nGETPIN\n",
+        pty.name
+    ));
+    agent.hear_ok(2);
+    let asked = std::time::Instant::now();
+    let _shown = pty.screen_until(GATE_END);
+    std::thread::sleep(KEY_AFTER);
+    pty.type_keys(b"1");
+    assert_eq!(agent.hear(), "ERR 83886142 Timeout <Pinentry>\n", "T4");
+    assert!(
+        asked.elapsed() < DEADLINE_BOUND,
+        "K4: one deadline from the first draw: {:?}",
+        asked.elapsed()
     );
 }

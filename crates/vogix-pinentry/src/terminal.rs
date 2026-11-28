@@ -14,9 +14,12 @@
 //!   included: [`Terminal`] restores them when dropped, and the signal is a
 //!   readable pipe the wait watches, not a handler that exits.
 //!
-//! Like upstream's pinentry-tty for a PIN (`tty/pinentry-tty.c:67-82`), the
-//! terminal stays in canonical mode with echo off, so the kernel edits the
-//! line and one read hands over the whole line into the page.
+//! The PIN question is the Gate's TTY form (vogix-proposals/pinentry.html,
+//! ttyA), drawn in the theme's roles as the terminal's 16 colours. A dot per
+//! key needs the keys one by one, so the read leaves canonical mode under
+//! security's K1-K5 (auth-surfaces.md §13): an unclear byte cancels, no
+//! control byte enters the PIN, Ctrl-C is a byte, the deadline is one from
+//! the first draw, and the exact settings read come back.
 
 #![expect(
     clippy::disallowed_types,
@@ -31,8 +34,11 @@ use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::fd::{BorrowedFd, OwnedFd};
 use rustix::fs::{Mode, OFlags};
 use rustix::io::Errno;
-use rustix::termios::{self, LocalModes, OptionalActions, QueueSelector, Termios};
-use vogix_pinentry::{Answer, Buttons, Dialog, LineRead, Machine, Seconds, SecretPage};
+use rustix::termios::{
+    self, LocalModes, OptionalActions, QueueSelector, SpecialCodeIndex, Termios,
+};
+use vogix_pinentry::{Answer, Buttons, Dialog, Machine, PinByte, Pushed, Seconds, SecretPage};
+use zeroize::Zeroizing;
 
 /// How long the terminal waits when gpg-agent sets no timeout (T4), so an
 /// unwatched terminal is never held forever.
@@ -43,6 +49,92 @@ const DEFAULT_PROMPT: &[u8] = b"PIN";
 
 /// What a two-button confirm reads: a short answer line.
 const CONFIRM_ROOM: usize = 16;
+
+/// The Gate's width in columns (pinentry.html ttyA).
+const GATE_WIDTH: usize = 58;
+
+/// The most dots drawn; past it the field shows an ellipsis.
+const DOTS_SHOWN: usize = 24;
+
+/// K1: the longest escape sequence skipped before it counts as unclear.
+const SEQUENCE_LIMIT: usize = 16;
+
+/// The escape key.
+const ESCAPE: u8 = 0x1b;
+
+/// The two erase bytes terminals send.
+const ERASE_KEYS: [u8; 2] = [0x7f, 0x08];
+
+/// The first byte that is not a control byte (K2).
+const PRINTABLE: u8 = 0x20;
+
+/// A read returns after one byte, with no timer between bytes (K4).
+const ONE_BYTE: u8 = 1;
+
+/// VTIME's "no timer".
+const NO_TIMER: u8 = 0;
+
+/// How far the field is above the line under the Gate.
+const UP_TO_FIELD: &[u8] = b"\x1b[4A";
+
+/// From the field to the line under the Gate.
+const DOWN_PAST_GATE: &[u8] = b"\x1b[3B\r\n";
+
+/// Clears to the end of the line.
+const CLEAR_RIGHT: &[u8] = b"\x1b[K";
+
+// The page's colour classes as SGR in the theme's ANSI slots (vogix themes:
+// 1 danger, 4 link, 6 active, 8 background-bright, 15 foreground-bright;
+// vogix-proposals/proposal.css:89-90).
+/// Back to the terminal's foreground.
+const ROLE_RESET: &[u8] = b"\x1b[0m";
+/// t-act, drawn as foreground-bright.
+const ROLE_BRIGHT: &[u8] = b"\x1b[97m";
+/// t-fgb: foreground-bright, bold.
+const ROLE_STRONG: &[u8] = b"\x1b[1;97m";
+/// t-dim: background-bright.
+const ROLE_DIM: &[u8] = b"\x1b[90m";
+/// t-dan: danger, bold.
+const ROLE_DANGER: &[u8] = b"\x1b[1;31m";
+/// t-lnk: link.
+const ROLE_LINK: &[u8] = b"\x1b[34m";
+/// t-inv: the caret cell on active.
+const ROLE_CARET: &[u8] = b"\x1b[46m \x1b[0m";
+
+/// What one key means.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Key {
+    /// A byte of the PIN.
+    Byte(u8),
+    /// Erase the last byte.
+    Erase,
+    /// Erase them all.
+    Kill,
+    /// The answer is in.
+    Enter,
+    /// The person, or an unclear byte, cancels (K1, K2).
+    Cancel,
+    /// A key that means nothing here, dropped (K2).
+    Dropped,
+}
+
+/// Whether the field draws its caret.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Caret {
+    /// While asking.
+    Shown,
+    /// Once answered.
+    Hidden,
+}
+
+/// What the Gate's last line offers.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Offer {
+    /// The PIN question.
+    Unlock,
+    /// A message, the blocked form.
+    Close,
+}
 
 /// Why the terminal cannot ask.
 #[derive(Debug)]
@@ -59,8 +151,6 @@ enum Refusal {
     Write(Errno),
     /// Reading the answer failed.
     Read(Errno),
-    /// The read reported more than its room.
-    Overfilled,
     /// Waiting for input failed.
     Wait(Errno),
     /// The agent asked for a repeated entry, which this front end cannot
@@ -77,7 +167,6 @@ impl fmt::Display for Refusal {
             Self::Settings(errno) => write!(f, "cannot set it up: {errno}"),
             Self::Write(errno) => write!(f, "cannot write to it: {errno}"),
             Self::Read(errno) => write!(f, "cannot read it: {errno}"),
-            Self::Overfilled => f.write_str("a read reported more than its room"),
             Self::Wait(errno) => write!(f, "cannot wait on it: {errno}"),
             Self::Repeat => f.write_str("a repeated entry is not supported yet"),
         }
@@ -132,14 +221,187 @@ impl Terminal {
         Ok(Self { fd, saved })
     }
 
-    /// Turns echo off and keeps the kernel's line editing.
-    fn quiet(&self) -> Result<(), Refusal> {
-        let mut quiet = self.saved.clone();
-        quiet
-            .local_modes
-            .remove(LocalModes::ECHO | LocalModes::ECHOE | LocalModes::ECHOK | LocalModes::ECHONL);
-        quiet.local_modes.insert(LocalModes::ICANON);
-        termios::tcsetattr(&self.fd, OptionalActions::Now, &quiet).map_err(Refusal::Settings)
+    /// K3: keys one by one, unechoed, with Ctrl-C and the like as bytes.
+    fn keys(&self) -> Result<(), Refusal> {
+        let mut keys = self.saved.clone();
+        keys.local_modes.remove(
+            LocalModes::ECHO
+                | LocalModes::ECHOE
+                | LocalModes::ECHOK
+                | LocalModes::ECHONL
+                | LocalModes::ICANON
+                | LocalModes::ISIG
+                | LocalModes::IEXTEN,
+        );
+        keys.special_codes[SpecialCodeIndex::VMIN] = ONE_BYTE;
+        keys.special_codes[SpecialCodeIndex::VTIME] = NO_TIMER;
+        termios::tcsetattr(&self.fd, OptionalActions::Now, &keys).map_err(Refusal::Settings)
+    }
+
+    /// Whether more input is already waiting, with no wait.
+    fn pending(&self) -> Result<bool, Refusal> {
+        let mut watched = [PollFd::new(&self.fd, PollFlags::IN)];
+        let now = Timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        poll(&mut watched, Some(&now))
+            .map(|ready| ready > 0)
+            .map_err(Refusal::Wait)
+    }
+
+    /// One byte, the stack copy wiped after.
+    fn byte(&self) -> Result<Option<u8>, Refusal> {
+        let mut byte = Zeroizing::new([0_u8; 1]);
+        let count = rustix::io::read(&self.fd, &mut *byte).map_err(Refusal::Read)?;
+        let [value] = *byte;
+        Ok((count > 0).then_some(value))
+    }
+
+    /// K1 and K2: what the next byte means.
+    fn key(&self) -> Result<Key, Refusal> {
+        let Some(value) = self.byte()? else {
+            return Ok(Key::Cancel);
+        };
+        let code = |index| self.saved.special_codes[index];
+        Ok(match value {
+            b'\r' | b'\n' => Key::Enter,
+            ESCAPE => self.sequence()?,
+            _ if ERASE_KEYS.contains(&value) || value == code(SpecialCodeIndex::VERASE) => {
+                Key::Erase
+            }
+            _ if value == code(SpecialCodeIndex::VKILL) => Key::Kill,
+            _ if value == code(SpecialCodeIndex::VEOF)
+                || value == code(SpecialCodeIndex::VINTR) =>
+            {
+                Key::Cancel
+            }
+            _ if value >= PRINTABLE => Key::Byte(value),
+            _ => Key::Dropped,
+        })
+    }
+
+    /// K1: after ESC, `[` or `O` starts a sequence skipped to its final
+    /// byte; anything else, a lone ESC, or a sequence past the limit cancels.
+    fn sequence(&self) -> Result<Key, Refusal> {
+        if !self.pending()? || !matches!(self.byte()?, Some(b'[' | b'O')) {
+            return Ok(Key::Cancel);
+        }
+        for _ in 0..SEQUENCE_LIMIT {
+            if !self.pending()? {
+                return Ok(Key::Cancel);
+            }
+            if matches!(self.byte()?, Some(b'@'..=b'~')) {
+                return Ok(Key::Dropped);
+            }
+        }
+        Ok(Key::Cancel)
+    }
+
+    /// The Gate's TTY form from its top to its bottom, the field drawn
+    /// empty for [`Offer::Unlock`] (T3: the description before the field).
+    fn draw_gate(&self, dialog: &Dialog, prompt: &[u8], offer: Offer) -> Result<(), Refusal> {
+        const WHO: &str = "gpg-agent";
+        let title = dialog.title().get();
+        let label = WHO.len().saturating_add(if title.is_empty() {
+            0
+        } else {
+            title.chars().count().saturating_add(3)
+        });
+        self.write(ROLE_BRIGHT)?;
+        self.write("\u{250f}\u{2501} ".as_bytes())?;
+        self.write(ROLE_STRONG)?;
+        self.write(WHO.as_bytes())?;
+        self.write(ROLE_RESET)?;
+        if !title.is_empty() {
+            self.write(ROLE_DIM)?;
+            self.write(" \u{b7} ".as_bytes())?;
+            self.write(title.as_bytes())?;
+        }
+        self.write(ROLE_BRIGHT)?;
+        self.write(b" ")?;
+        for _ in 0..GATE_WIDTH.saturating_sub(label.saturating_add(5)).max(1) {
+            self.write("\u{2501}".as_bytes())?;
+        }
+        self.write("\u{2513}\n".as_bytes())?;
+        let description = dialog.description().get();
+        for (index, line) in description.split('\n').enumerate() {
+            if description.is_empty() {
+                break;
+            }
+            self.margin()?;
+            if index > 0 {
+                self.write(ROLE_DIM)?;
+            }
+            self.write(line.as_bytes())?;
+            self.write(ROLE_RESET)?;
+            self.write(b"\n")?;
+        }
+        self.margin()?;
+        self.write(b"\n")?;
+        if offer == Offer::Unlock {
+            self.field(prompt, 0, Caret::Hidden)?;
+            self.write(b"\n")?;
+        }
+        self.margin()?;
+        let error = dialog.error().get();
+        if !error.is_empty() {
+            self.write(ROLE_DANGER)?;
+            self.write(error.as_bytes())?;
+            self.write(ROLE_RESET)?;
+        }
+        self.write(b"\n")?;
+        self.margin()?;
+        self.write(ROLE_LINK)?;
+        self.write("\u{23ce}".as_bytes())?;
+        self.write(ROLE_RESET)?;
+        if offer == Offer::Close {
+            self.write(b" close\n")?;
+        } else {
+            self.write(b" unlock   ")?;
+            self.write(ROLE_LINK)?;
+            self.write(b"esc")?;
+            self.write(ROLE_RESET)?;
+            self.write(b" cancel\n")?;
+        }
+        self.write(ROLE_BRIGHT)?;
+        self.write("\u{2517}".as_bytes())?;
+        for _ in 0..GATE_WIDTH.saturating_sub(2) {
+            self.write("\u{2501}".as_bytes())?;
+        }
+        self.write("\u{251b}".as_bytes())?;
+        self.write(ROLE_RESET)?;
+        self.write(b"\n")
+    }
+
+    /// The left border of a content line.
+    fn margin(&self) -> Result<(), Refusal> {
+        self.write(ROLE_DIM)?;
+        self.write("\u{2503}".as_bytes())?;
+        self.write(ROLE_RESET)?;
+        self.write(b" ")
+    }
+
+    /// The field line, redrawn in place: the prompt, a dot per byte, the caret.
+    fn field(&self, prompt: &[u8], count: usize, caret: Caret) -> Result<(), Refusal> {
+        self.write(b"\r")?;
+        self.margin()?;
+        self.write(ROLE_BRIGHT)?;
+        self.write(prompt)?;
+        self.write(ROLE_RESET)?;
+        self.write(b"  ")?;
+        self.write(ROLE_STRONG)?;
+        for dot in 0..count.min(DOTS_SHOWN) {
+            self.write(if dot == 0 { "\u{25cf}" } else { " \u{25cf}" }.as_bytes())?;
+        }
+        if count > DOTS_SHOWN {
+            self.write(" \u{2026}".as_bytes())?;
+        }
+        self.write(ROLE_RESET)?;
+        if caret == Caret::Shown {
+            self.write(ROLE_CARET)?;
+        }
+        self.write(CLEAR_RIGHT)
     }
 
     /// Writes all of `bytes` to the terminal.
@@ -251,45 +513,58 @@ fn read_pin(
         return Err(Refusal::Repeat);
     }
     let terminal = Terminal::open(machine.tty_name().get())?;
-    terminal.quiet()?;
+    terminal.keys()?;
     // T2 before T3: type-ahead is dropped before the question shows, so a
     // person typing right after the prompt loses nothing.
     terminal.flush()?;
-    let prompt = dialog.prompt().get().as_bytes();
-    terminal.ask(
-        dialog,
-        if prompt.is_empty() {
-            DEFAULT_PROMPT
-        } else {
-            prompt
-        },
-    )?;
+    let shown = dialog.prompt().get().as_bytes();
+    let prompt = if shown.is_empty() {
+        DEFAULT_PROMPT
+    } else {
+        shown
+    };
+    // K4: one deadline from the first draw; no key moves it.
     let deadline = deadline(dialog.timeout());
+    terminal.draw_gate(dialog, prompt, Offer::Unlock)?;
+    terminal.write(UP_TO_FIELD)?;
+    let mut count: usize = 0;
+    terminal.field(prompt, count, Caret::Shown)?;
     let answer = loop {
         match terminal.wait(signal, deadline)? {
             Ready::Interrupted => break Answer::Interrupted,
             Ready::Expired => break Answer::TimedOut,
             Ready::Input => {}
         }
-        let read = page.read_line(|mut space| {
-            let count = rustix::io::read(&terminal.fd, space.bytes()).map_err(Refusal::Read)?;
-            space
-                .filled(count)
-                .map_err(|_overfilled| Refusal::Overfilled)
-        });
-        match read {
-            Ok(LineRead::Complete) if page.is_empty() => break Answer::Empty,
-            Ok(LineRead::Complete) => break Answer::Entered,
-            Ok(LineRead::Partial) | Err(Refusal::Read(Errno::INTR)) => {}
-            Ok(LineRead::TooLong) => break Answer::TooLong,
-            Ok(LineRead::EndOfInput) => break Answer::Cancelled,
+        match terminal.key() {
+            Ok(Key::Byte(byte)) => match page.push(PinByte::of(byte)) {
+                Pushed::Taken => count = count.saturating_add(1),
+                // T5: refused whole, never cut.
+                Pushed::Full => break Answer::TooLong,
+            },
+            Ok(Key::Erase) if count > 0 => {
+                page.pop();
+                count = count.saturating_sub(1);
+            }
+            Ok(Key::Kill) => {
+                page.wipe();
+                count = 0;
+            }
+            Ok(Key::Enter) if page.is_empty() => break Answer::Empty,
+            Ok(Key::Enter) => break Answer::Entered,
+            Ok(Key::Cancel) => break Answer::Cancelled,
+            Ok(Key::Erase | Key::Dropped) | Err(Refusal::Read(Errno::INTR)) => {}
             Err(refusal) => return Err(refusal),
         }
+        // A paste redraws once, after its last byte.
+        if !terminal.pending()? {
+            terminal.field(prompt, count, Caret::Shown)?;
+        }
     };
-    // T5 and T4: the rest of a refused line, or anything typed too late, is
+    terminal.field(prompt, count, Caret::Hidden)?;
+    terminal.write(DOWN_PAST_GATE)?;
+    // T5 and T4: the rest of a refused PIN, or anything typed too late, is
     // dropped, never left for the shell.
     terminal.flush()?;
-    terminal.write(b"\n")?;
     Ok(answer)
 }
 
@@ -307,9 +582,23 @@ fn read_confirm(
     let dialog = machine.dialog();
     let terminal = Terminal::open(machine.tty_name().get())?;
     if buttons == Buttons::One {
-        terminal.ask(dialog, b"OK?")?;
-        terminal.write(b"\n")?;
-        return Ok(Answer::Confirmed);
+        // The Gate's blocked form: a message only closes.
+        terminal.keys()?;
+        terminal.flush()?;
+        let deadline = deadline(dialog.timeout());
+        terminal.draw_gate(dialog, DEFAULT_PROMPT, Offer::Close)?;
+        let answer = loop {
+            match terminal.wait(signal, deadline)? {
+                Ready::Interrupted => break Answer::Interrupted,
+                Ready::Expired => break Answer::TimedOut,
+                Ready::Input => {}
+            }
+            if matches!(terminal.key()?, Key::Enter | Key::Cancel) {
+                break Answer::Confirmed;
+            }
+        };
+        terminal.flush()?;
+        return Ok(answer);
     }
     terminal.flush()?;
     terminal.ask(dialog, b"Confirm (y/N)?")?;
