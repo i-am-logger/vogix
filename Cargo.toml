@@ -304,7 +304,8 @@ proptest = "1.5"
 default = []
 sway = ["swayipc"]
 
-# The root crate keeps its own lints until VU1 takes its unsafe to 0 (decision
-# 0109); then this table becomes `workspace = true`.
+# vogix forbids unsafe code (decision 0109; VU1 took it from 59 sites to 0).
+# The root crate keeps its own table: the workspace's template lints
+# (missing_docs, unreachable_pub, unused, …) are their own row.
 [lints.rust]
-unsafe_code = "allow"
+unsafe_code = "forbid"
