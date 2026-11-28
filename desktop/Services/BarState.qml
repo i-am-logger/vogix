@@ -36,11 +36,14 @@ Singleton {
         return ((Config.bars ?? {})[edge] ?? {}).enable ?? false;
     }
 
-    // What the edge takes from the screen right now: 0 when off or parked.
+    // What the edge takes from the screen right now: 0 when off or parked,
+    // else its thickness as BarPanel draws it (a set size, else the tuned
+    // one following the type root).
     function thickness(edge: string): int {
         if (!enabled(edge) || isHidden(edge))
             return 0;
-        return ((Config.bars ?? {})[edge] ?? {}).size ?? 0;
+        const conf = (Config.bars ?? {})[edge] ?? {};
+        return Metrics.barThickness(conf.size, conf.tunedSize ?? 0);
     }
 
     function setHidden(edge: string, value: bool): string {
