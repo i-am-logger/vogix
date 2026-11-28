@@ -444,7 +444,11 @@ pkgs.testers.nixosTest {
             return {e: (thickness(b) if b["enable"] else 0) for e, b in self.desktop_json()["bars"].items()}
 
         def accent(self) -> tuple[int, int, int]:
-            slot = self.desktop_json()["surfaces"]["bar"]["accent"]["slot"]
+            return self.bar_colour("accent")
+
+        def bar_colour(self, token: str) -> tuple[int, int, int]:
+            """The theme colour a bar surface token resolves to."""
+            slot = self.desktop_json()["surfaces"]["bar"][token]["slot"]
             theme = json.loads(self.run("cat ~/.config/vogix-desktop/theme.json"))
             hexa = theme["semantic"][slot].lstrip("#")
             return int(hexa[0:2], 16), int(hexa[2:4], 16), int(hexa[4:6], 16)
@@ -751,9 +755,9 @@ pkgs.testers.nixosTest {
         d.run("systemd-run --user --collect --unit=vogix-test-term2 foot")
         d.poll("hyprctl -j clients", lambda o: any(c["workspace"]["id"] == 2 for c in json.loads(o)), 30,
                "window on workspace 2")
-        # The focused box is filled with the bar accent: with workspace 2
+        # The focused box is filled with the bar selection colour (SEL1): with workspace 2
         # focused, that box is workspace 2's.
-        cell, accent = d.widget("top", "workspaces"), d.accent()
+        cell, accent = d.widget("top", "workspaces"), d.bar_colour("selection")
         box: Rect | None = None
         deadline = time.monotonic() + 5
         while box is None or box[2] < 8:

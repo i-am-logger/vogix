@@ -236,6 +236,8 @@ _:
       accent = "active";
       border = "foreground_border";
       urgent = "danger";
+      # The focused workspace pill: the one selection colour (SEL1p).
+      selection = "selection";
     };
     popup = {
       background = { slot = "background_surface"; alpha = 0.98; };

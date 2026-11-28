@@ -170,6 +170,7 @@ let
       highlight = "#1e1e1e";
       link = "#1d1d1d";
       notice = "#1a1a1a";
+      selection = "#202020";
       special = "#1f1f1f";
       success = "#181818";
       warning = "#191919";

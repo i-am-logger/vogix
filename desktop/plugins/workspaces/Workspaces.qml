@@ -35,11 +35,11 @@ Loader {
 
         implicitWidth: Math.min(ws.maxWidth, Math.max(Metrics.body + 6, label.implicitWidth + 10))
         implicitHeight: Metrics.body + 6
-        color: ws.modelData.focused ? Tokens.color("bar", "accent") : "transparent"
+        color: ws.modelData.focused ? Tokens.color("bar", "selection") : "transparent"
         border.width: Metrics.hairline(Screen.devicePixelRatio)
         border.color: ws.modelData.urgent
             ? Tokens.color("bar", "urgent")
-            : (ws.modelData.focused ? Tokens.color("bar", "accent") : Tokens.color("meter", "frame"))
+            : (ws.modelData.focused ? Tokens.color("bar", "selection") : Tokens.color("meter", "frame"))
 
         BarText {
             id: label

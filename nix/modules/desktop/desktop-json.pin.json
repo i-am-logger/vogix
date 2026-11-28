@@ -299,6 +299,10 @@
       "urgent": {
         "alpha": 1.0,
         "slot": "danger"
+      },
+      "selection": {
+        "alpha": 1.0,
+        "slot": "selection"
       }
     },
     "launcher": {

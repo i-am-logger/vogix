@@ -19,6 +19,13 @@ let
         ((semanticFromBase16 loaded.colors).selection or "missing"))
       entry.variants)
     themes;
+  # The workspace pill joins (SEL1p): its focused fill reads the bar surface token
+  # `selection`, and the shipped default points that token at the semantic
+  # `selection` slot, so the pill and the border are one colour in every variant.
+  pin = builtins.fromJSON (builtins.readFile ../modules/desktop/desktop-json.pin.json);
+  pillSlot = pin.surfaces.bar.selection.slot or "missing";
+  pillReadsToken = lib.hasInfix "focused ? Tokens.color(\"bar\", \"selection\")"
+    (builtins.readFile ../../desktop/plugins/workspaces/Workspaces.qml);
 in
 pkgs.runCommand "vogix-selection-colour"
 {
@@ -26,6 +33,12 @@ pkgs.runCommand "vogix-selection-colour"
   ours = builtins.toJSON ours;
   passAsFile = [ "ours" ];
 } ''
+  ${lib.optionalString (pillSlot != "selection") ''
+    echo "the workspace pill: surfaces.bar.selection reads slot ${pillSlot}, want selection"; exit 1
+  ''}
+  ${lib.optionalString (!pillReadsToken) ''
+    echo "the workspace pill: its focused fill does not read Tokens.color(\"bar\", \"selection\")"; exit 1
+  ''}
   python3 - "$oursPath" ${vogix16Themes} <<'PY'
   import json, pathlib, sys, tomllib
   sys.path.insert(0, sys.argv[2] + "/scripts")

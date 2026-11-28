@@ -25,7 +25,8 @@ Singleton {
         property PaletteColours palette: PaletteColours {}
     }
 
-    // The 16 semantic colours: exactly praxis Vogix16Semantic::key() (see
+    // The 17 semantic colours: praxis Vogix16Semantic::key() plus `selection`
+    // (SEL1: active[-2], the focused border and workspace pill; see
     // nix/modules/applications/vogix-desktop.nix).
     component SemanticColours: JsonObject {
         property string active
@@ -41,6 +42,7 @@ Singleton {
         property string highlight
         property string link
         property string notice
+        property string selection
         property string special
         property string success
         property string warning
