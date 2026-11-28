@@ -176,6 +176,12 @@ let
       password = "vogix";
     };
 
+    # F8: starting a system unit asks the shell's polkit agent, as vogix.
+    security.polkit = {
+      enable = true;
+      adminIdentities = [ "unix-user:vogix" ];
+    };
+
     # greetd starts the session as it does on the hosts; the initial
     # session logs the user straight in.
     programs.hyprland.enable = true;
@@ -215,10 +221,19 @@ let
       enable = true;
       unmanaged = [ "*" ];
     };
-    systemd.services = lib.mkIf networkManager {
-      NetworkManager.wantedBy = lib.mkForce [ ];
-      NetworkManager-wait-online.wantedBy = lib.mkForce [ ];
-    };
+    systemd.services = lib.mkMerge [
+      (lib.mkIf networkManager {
+        NetworkManager.wantedBy = lib.mkForce [ ];
+        NetworkManager-wait-online.wantedBy = lib.mkForce [ ];
+      })
+      # F8: a unit only an admin may start; the gate checks it ran.
+      {
+        vogix-f8-marker = {
+          serviceConfig.Type = "oneshot";
+          script = "touch /run/vogix-f8-ran";
+        };
+      }
+    ];
 
     environment.systemPackages = [
       pkgs.dbus
@@ -986,6 +1001,41 @@ pkgs.testers.nixosTest {
         assert d.run(active).strip() == "1", "the workspace moved across the lock"
 
 
+    def gate_polkit_over_fullscreen(d: Desktop) -> None:
+        # F8: Hyprland shows only the Overlay layer above a fullscreen window,
+        # and the dialog's exclusive focus takes the keys either way, so on a
+        # lower layer the password goes into a field the user can't see.
+        # The unit start runs through Hyprland's exec, inside the session the agent
+        # registered for (`su -` would open another, with no agent).
+        marker = "/run/vogix-f8-ran"
+        dialog = lambda s: s["namespace"] == "vogix-polkit"
+        d.m.succeed(f"rm -f {marker}")
+        d.dispatch('hl.dsp.exec_cmd("foot")', "exec foot")
+        d.poll("hyprctl -j activewindow | jq -r .class", lambda o: o.strip() == "foot", 15, "foot focused")
+        pid = d.run("hyprctl -j activewindow | jq .pid").strip()
+        try:
+            d.dispatch('hl.dsp.window.fullscreen({ mode = "fullscreen" })', "fullscreen 0")
+            d.poll("hyprctl -j activewindow | jq .fullscreen", lambda o: o.strip() not in ("0", "false"), 10,
+                   "foot fullscreen")
+            cmd = "systemctl start vogix-f8-marker.service > /tmp/vogix-f8-systemctl.log 2>&1"
+            d.dispatch(f"hl.dsp.exec_cmd('{cmd}')", f"exec {cmd}")
+            try:
+                shown = d.await_layer(dialog, 20, "the polkit dialog maps")
+            except Exception as e:
+                why = d.m.execute("cat /tmp/vogix-f8-systemctl.log; journalctl --no-pager -o cat -u polkit.service | tail -n 15; "
+                                  "journalctl --no-pager -o cat _UID=1000 | grep -i polkit | tail -n 15")[1]
+                raise Exception(f"{e}\n--- systemctl, polkitd and the agent:\n{why}")
+            assert shown["level"] == 3, (
+                f"the polkit dialog is on layer level {shown['level']}, not Overlay (3): "
+                "a fullscreen window hides it while it takes the keys")
+            d.m.send_chars(PASSWORD + "\n")
+            d.m.wait_until_succeeds(f"test -e {marker}", timeout=20)
+        finally:
+            d.m.execute("pkill -x systemctl; rm -f /run/vogix-f8-ran")
+            d.m.execute(f"kill {pid}")
+            d.await_no_layer(dialog, 20, "the polkit dialog closes")
+
+
     def gate_display_runtime(d: Desktop) -> None:
         # D1 acceptance, through the daemon and CLI: `set` applies, an
         # unconfirmed change reverts within the 15 s window, a confirmed one
@@ -1099,6 +1149,7 @@ pkgs.testers.nixosTest {
     gate("lua display-monitor-eval", lambda: gate_display_monitor_eval(lua_desktop))
     gate("lua display-runtime", lambda: gate_display_runtime(lua_desktop))
     gate("lua border-follows-theme", lambda: gate_border_follows_theme(lua_desktop))
+    gate("lua polkit-over-fullscreen", lambda: gate_polkit_over_fullscreen(lua_desktop))
     lua.shutdown()
 
   '' + lib.optionalString hyprlangSupported ''

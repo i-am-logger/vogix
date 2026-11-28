@@ -24,6 +24,8 @@ Scope {
         implicitHeight: box.implicitHeight + 32
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "vogix-polkit"
+        WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: visible
             ? WlrKeyboardFocus.Exclusive
             : WlrKeyboardFocus.None
