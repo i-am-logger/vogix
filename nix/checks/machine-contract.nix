@@ -187,11 +187,14 @@ let
     && RuntimeDirectory == "vogix/machine"
     && ProtectSystem == "strict"
     && ProtectHome
+    && ProtectKernelTunables
+    && ReadWritePaths == [ "/sys/module/vt/parameters" ]
     && PrivateNetwork
     && NoNewPrivileges
-    && CapabilityBoundingSet == "CAP_SYS_TTY_CONFIG"
+    && CapabilityBoundingSet == ""
+    && SupplementaryGroups == [ "tty" ]
     && DevicePolicy == "closed"
-    && DeviceAllow == [ "/dev/tty0 rw" "char-hidraw rw" "char-usb_device rw" ]
+    && DeviceAllow == lib.genList (n: "/dev/tty${toString (n + 1)} w") 63 ++ [ "char-hidraw rw" "char-usb_device rw" ]
     && RestrictAddressFamilies == [ "AF_UNIX" "AF_NETLINK" ]);
 
   # Both owner units act on machine::exit::OwnerExit alike: a restart after
