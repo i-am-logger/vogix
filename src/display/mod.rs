@@ -8,3 +8,4 @@
 pub(crate) mod scale;
 
 pub(crate) mod identity;
+pub(crate) mod rule;

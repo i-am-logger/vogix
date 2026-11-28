@@ -213,22 +213,32 @@ fn parse_two_ints(disp: &str, args: &str) -> Result<(i64, i64), String> {
 /// is a separate concern: the string reaches `/bin/sh -c` untouched.
 pub fn lua_str(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
-    out.push('"');
+    write_lua_str(&mut out, s).expect("writing to a String cannot fail");
+    out
+}
+
+/// [`lua_str`] into any writer, without allocating: the display runtime
+/// renders its monitor rules this way.
+pub fn write_lua_str(out: &mut impl core::fmt::Write, s: &str) -> core::fmt::Result {
+    out.write_char('"')?;
+    write_lua_escaped(out, s)?;
+    out.write_char('"')
+}
+
+/// The inside of a Lua string literal: `s` escaped, without the quotes.
+pub fn write_lua_escaped(out: &mut impl core::fmt::Write, s: &str) -> core::fmt::Result {
     for c in s.chars() {
         match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 || c as u32 == 0x7F => {
-                out.push_str(&format!("\\x{:02x}", c as u32));
-            }
-            _ => out.push(c),
+            '\\' => out.write_str("\\\\")?,
+            '"' => out.write_str("\\\"")?,
+            '\n' => out.write_str("\\n")?,
+            '\r' => out.write_str("\\r")?,
+            '\t' => out.write_str("\\t")?,
+            c if (c as u32) < 0x20 || c as u32 == 0x7F => write!(out, "\\x{:02x}", c as u32)?,
+            _ => out.write_char(c)?,
         }
     }
-    out.push('"');
-    out
+    Ok(())
 }
 
 #[cfg(test)]

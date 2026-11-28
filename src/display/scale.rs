@@ -32,6 +32,22 @@ pub(crate) struct PixelSize {
     height: PixelHeight,
 }
 
+/// `WIDTHxHEIGHT`, as Hyprland writes a mode.
+impl core::fmt::Display for PixelSize {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(out, "{}x{}", self.width.0, self.height.0)
+    }
+}
+
+/// The scale as a decimal, to six places with trailing zeros dropped: 150 steps is `1.25`.
+impl core::fmt::Display for Scale {
+    fn fmt(&self, out: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        const MILLIONTHS: u32 = 1_000_000;
+        let millionths = (self.0 * MILLIONTHS + STEPS_PER_UNIT / 2) / STEPS_PER_UNIT;
+        super::rule::write_decimal(out, millionths / MILLIONTHS, millionths % MILLIONTHS, 6)
+    }
+}
+
 impl PixelSize {
     pub(crate) const fn new(width: PixelWidth, height: PixelHeight) -> Self {
         Self { width, height }

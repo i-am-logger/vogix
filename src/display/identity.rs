@@ -68,6 +68,10 @@ impl Connector {
     pub(crate) fn new(name: &str) -> Result<Self, TooLong> {
         InlineText::new(name).map(Self).ok_or(TooLong)
     }
+
+    pub(crate) fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
 }
 
 /// Whether a key needs the connector to tell its monitor apart.
