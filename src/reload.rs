@@ -224,7 +224,7 @@ impl ReloadDispatcher {
                 // Read /proc/{pid}/comm for the process name
                 let comm_path = entry.path().join("comm");
                 if let Ok(comm) = fs::read_to_string(&comm_path)
-                    && comm.trim() == process_name
+                    && comm_names_process(&comm, process_name)
                     && let Ok(pid) = pid_str.parse::<i32>()
                 {
                     matched += 1;
@@ -367,9 +367,48 @@ impl Default for ReloadDispatcher {
     }
 }
 
+/// The kernel keeps at most this many bytes of a process name in
+/// `/proc/<pid>/comm` (TASK_COMM_LEN 16, less its NUL; proc(5)).
+const COMM_MAX_BYTES: usize = 15;
+/// Nix's makeWrapper and makeBinaryWrapper move the real binary to
+/// `.<name>-wrapped`, so a wrapped app runs under that name: nixpkgs' `hx`
+/// execs `.hx-wrapped` (AT1h).
+const NIX_WRAPPED_PREFIX: &str = ".";
+const NIX_WRAPPED_SUFFIX: &str = "-wrapped";
+
+/// Whether the process whose `/proc/<pid>/comm` reads `comm` is
+/// `process_name`: the name itself, or Nix's wrapped binary for it, each cut
+/// to the bytes the kernel keeps.
+fn comm_names_process(comm: &str, process_name: &str) -> bool {
+    let comm = comm.trim().as_bytes();
+    let wrapped = format!("{NIX_WRAPPED_PREFIX}{process_name}{NIX_WRAPPED_SUFFIX}");
+    [process_name, wrapped.as_str()]
+        .iter()
+        .any(|name| comm == &name.as_bytes()[..name.len().min(COMM_MAX_BYTES)])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nix_wrapped_binary_is_its_app() {
+        assert!(comm_names_process("hx\n", "hx"));
+        assert!(
+            comm_names_process(".hx-wrapped\n", "hx"),
+            "nixpkgs' hx runs as .hx-wrapped"
+        );
+        assert!(!comm_names_process("hxd\n", "hx"));
+    }
+
+    #[test]
+    fn a_long_name_matches_as_the_kernel_cuts_it() {
+        assert!(
+            comm_names_process(".alacritty-wrap\n", "alacritty"),
+            "comm keeps 15 bytes of .alacritty-wrapped"
+        );
+        assert!(comm_names_process("abcdefghijklmno\n", "abcdefghijklmnopq"));
+    }
     use crate::config::{AppMetadata, ApplyHook};
     use std::collections::BTreeMap;
 
