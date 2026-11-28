@@ -354,8 +354,22 @@ pub enum DesktopCommands {
     },
 }
 
+/// Which of the newest popup's actions, as its card shows them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+pub enum NotificationAction {
+    First,
+    Second,
+    Third,
+}
+
 #[derive(Subcommand)]
 pub enum NotifyCommands {
+    /// Run the newest popup's first, second or third action (the notification
+    /// mode's 1, 2 and 3)
+    Action {
+        #[arg(value_enum)]
+        action: NotificationAction,
+    },
     /// Dismiss the newest popup (or every popup with --all)
     Dismiss {
         #[arg(long)]

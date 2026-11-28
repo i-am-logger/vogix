@@ -190,6 +190,36 @@ mod tests {
     }
 
     #[test]
+    fn a_chord_bound_twice_loads_keeping_the_first() {
+        use crate::input::schema::Schema;
+        // decisions/0229: at run time a chord bound twice never fails the load: the
+        // first by name order keeps it and the drop is recorded for `input check`.
+        let json = r#"{
+            "keybindings": { "paradigm": "vogix" },
+            "modes": { "app": { "bindings": {
+                "notification": { "key": "super + n", "action": "submap, notification" },
+                "notes": { "key": "super + n", "action": "exec, notes" }
+            } } }
+        }"#;
+        let schema = Schema::from_json(json).expect("a duplicate chord never fails the load");
+        let app = &schema.modes["app"];
+        assert!(
+            app.bindings.contains_key("notes"),
+            "the first by name stays"
+        );
+        assert!(
+            !app.bindings.contains_key("notification"),
+            "the later one is dropped"
+        );
+        assert_eq!(
+            schema.duplicate_chords().len(),
+            1,
+            "{:?}",
+            schema.duplicate_chords()
+        );
+    }
+
+    #[test]
     fn engine_resolves_new_format_vogix_under_overlay() {
         use crate::input::schema::Schema;
         // New format: selection name + overlay only, NO modeGraph → engine resolves.

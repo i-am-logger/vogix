@@ -158,6 +158,15 @@ Singleton {
         })));
     }
 
+    // The newest card's button at `position` (0 for the first), as the card
+    // shows them; no such button runs nothing.
+    function invokeNewest(position: int) {
+        const entry = root.popups[root.popups.length - 1];
+        const button = entry ? NotifsLib.buttons(entry.actions)[position] : undefined;
+        if (button)
+            root.invoke(entry.key, button.identifier);
+    }
+
     function dismissNewest() {
         if (root.popups.length > 0)
             root.dismiss(root.popups[root.popups.length - 1].key);

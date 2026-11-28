@@ -420,6 +420,12 @@
             module = self.homeManagerModules.default;
           };
 
+          # The resolved key catalog has no duplicate chord (decisions/0229).
+          input-catalog = import ./nix/checks/input-catalog.nix {
+            inherit pkgs;
+            vogix = self.packages.${system}.vogix;
+          };
+
           desktop-options =
             let
               hmConf = home-manager.lib.homeManagerConfiguration {

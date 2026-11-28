@@ -305,6 +305,7 @@ of it (1 dB with the default window).
 
 ```bash
 vogix desktop notify dismiss             # the newest popup
+vogix desktop notify action first    # the newest popup's first action (also second, third)
 vogix desktop notify dismiss --all
 vogix desktop notify dnd toggle          # prints "dnd: on" or "dnd: off"
 vogix desktop notify dnd on              # critical and rule-exempt popups still show
