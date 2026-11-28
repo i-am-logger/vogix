@@ -23,6 +23,9 @@ in
     pkgs.git
     pkgs.dbus
     pkgs.pkg-config
+    # releasable.toml's flake-check runs in the shell entered clean, which
+    # finds only what the shell declares.
+    pkgs.nix
   ];
 
   # Development scripts

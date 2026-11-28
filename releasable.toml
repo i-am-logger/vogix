@@ -1,0 +1,93 @@
+# Release policy for this repository, and the watch's check list ([watch]).
+#
+# releasable reads this file and never writes it. The version lives in
+# Cargo.toml's [package]. What is not set here takes releasable's defaults.
+
+[project]
+kind = "rust"
+
+[release]
+# The branch releases happen from.
+branch = "master"
+
+# Pre-releases are made on a second branch from commits of `development` that
+# passed every check and move the version: X.Y.Z-unstable, the version their
+# changes reach.
+[release.pre-release]
+branch = "unstable"
+identifier = "unstable"
+from = "development"
+
+# Pre-releases are signed by the machine's signer, never the owner's card: the
+# machine declares it in releasable/signing.toml under $XDG_CONFIG_DIRS, and
+# this repository's instance signs a release commit or tag only when it is made
+# from a commit this repository's loop recorded green.
+[signing.pre-release]
+signer = "machine"
+principal = "pre-release@releasable"
+
+# Every check of this repository. `devenv up` runs a stream of each (a pass
+# now, and another each time what it reads moves); each verdict is in
+# target/releasable/watch/status.json and each log beside it.
+[watch]
+# One bound for every run. flake-check's evaluation of the NixOS checks took
+# more than 8G (killed at machine-contract at 8G).
+memory-max = "24G"
+
+# `watch serve`, the dashboard of this repository's streams, on this machine
+# only, on a port of its own.
+[watch.serve]
+address = "127.0.0.1"
+port = 7844
+
+[watch.global]
+# A change to any of these can change any check's result: the toolchain and
+# the dev shell's tools, the dependency graph, and the tools' settings.
+paths = [
+  "Cargo.lock",
+  "Cargo.toml",
+  "devenv.lock",
+  "devenv.nix",
+  "devenv.yaml",
+  "flake.lock",
+  "flake.nix",
+  "nix/",
+]
+# No check writes a tracked file.
+outputs = []
+
+# The version computation reads commit subjects, so a subject without ": " is
+# refused.
+[[watch.check]]
+name = "commit-subject"
+on = "inputs"
+refs = ["HEAD"]
+command = '''subject=$(git log -1 --format=%s) && case "$subject" in *": "*) ;; *) echo "not a conventional commit subject: $subject" >&2 && exit 1 ;; esac'''
+
+[[watch.check]]
+name = "format"
+on = "tree"
+command = "treefmt --fail-on-change"
+
+[[watch.check]]
+name = "clippy"
+on = "workspace"
+command = "cargo clippy -p vogix --quiet -- -D warnings"
+
+[[watch.check]]
+name = "check"
+on = "workspace"
+command = "cargo check -p vogix --quiet"
+
+# The test runner: its log is the one the tests badge and a pre-release read.
+[[watch.check]]
+name = "unit"
+on = "tests"
+command = "cargo test -p vogix --quiet"
+
+# Every flake output as `nix flake check` checks it: the modules, the package,
+# and the NixOS checks (flake.nix checks), built in nix-daemon's slice.
+[[watch.check]]
+name = "flake-check"
+on = "tree"
+command = "nix flake check --print-build-logs"

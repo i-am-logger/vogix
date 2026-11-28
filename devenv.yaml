@@ -21,3 +21,11 @@ inputs:
     inputs:
       nixpkgs:
         follows: nixpkgs
+  # Release and check tooling (cops), pinned to a release tag. devenv does not
+  # lock a local git input, so the tag is the pin.
+  releasable:
+    url: git+file:///home/logger/Code/logger/radicle-release?ref=refs/tags/v1.111.2-beta
+# The watch as devenv processes: `devenv up` runs the check list of
+# releasable.toml's [watch].
+imports:
+  - releasable/nix/devenv
