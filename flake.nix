@@ -673,6 +673,11 @@
           unsafe-count = import ./nix/checks/unsafe-count.nix { inherit pkgs; };
 
           # gtk.css has one owner, Home Manager or vogix, for every way a
+          # starship.toml has one owner (#15E, nix/checks/starship-config-owner.nix).
+          starship-config-owner = import ./nix/checks/starship-config-owner.nix {
+            inherit pkgs home-manager self;
+          };
+
           # profile sets Home Manager's gtk options (#148,
           # nix/checks/gtk-css-owner.nix). Checked at instantiation.
           gtk-css-owner = import ./nix/checks/gtk-css-owner.nix {
