@@ -150,8 +150,12 @@ fn run(cli: &Cli) -> Result<()> {
         } => handle_input_check(config.as_deref()),
 
         Commands::Input {
-            command: InputCommands::Run { config },
-        } => handle_input_run(config.as_deref()),
+            command:
+                InputCommands::Run {
+                    config,
+                    session_socket,
+                },
+        } => handle_input_run(config.as_deref(), session_socket.as_deref()),
 
         Commands::Input {
             command: InputCommands::Doctor { watch },

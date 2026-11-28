@@ -940,6 +940,9 @@
           # inspect` captures the raw controller payloads into $out/capture
           # and the published palette into $out/published (tests/fixtures).
           machine-release = import ./nix/vm/tests/machine-release.nix testArgs;
+
+          # The input engine as the vogix-input system user, with no capability (F1a).
+          input-daemon = import ./nix/vm/tests/input-daemon.nix testArgs;
         }
       );
 

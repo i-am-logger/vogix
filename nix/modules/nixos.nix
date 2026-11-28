@@ -98,6 +98,19 @@ in
       enable = mkEnableOption "the vogix plymouth boot splash (text-only script theme from the machine owner's palette)";
     };
 
+    input.systemDaemon = {
+      enable = mkEnableOption ''
+        the input engine as the `vogix-input` system user, the only account in
+        the input and uinput groups (F1a, research/f1.md). Off by default: until
+        the session relay lands (F1c) the desktop runs the engine as a user unit,
+        and this daemon has no compositor to dispatch to, so it only re-emits keys
+      '';
+      config = mkOption {
+        type = types.path;
+        description = "The input schema (input.json) the daemon runs. F1b replaces it with the active seat user's.";
+      };
+    };
+
     greeter = {
       enable = mkEnableOption "the vogix SDDM greeter (SDDM under a Hyprland Lua compositor, themed from the machine owner's palette)";
 
@@ -216,6 +229,65 @@ in
     # opt-in runtime follow (`vogix greeter sync`, programs.vogix.greeter
     # .sync) copies the live theme.json into /var/lib/vogix/greeter, which
     # the QML prefers over the build-time palette.
+    # The input engine as its own system user (F1a, research/f1.md §2.1). It
+    # sees no home and no user runtime directory, so it finds no compositor
+    # socket and every dispatch fails closed (F3a); keys are re-emitted.
+    (mkIf cfg.input.systemDaemon.enable {
+      hardware.uinput.enable = true;
+      users.groups.vogix-input = { };
+      # Members may connect to the session socket; the daemon admits only the
+      # seat's active user (F1b).
+      users.groups.vogix-input-session = { };
+      users.users = lib.mkMerge [
+        (lib.genAttrs homeManagerUsers (_user: { extraGroups = [ "vogix-input-session" ]; }))
+        {
+          vogix-input = {
+            isSystemUser = true;
+            group = "vogix-input";
+            extraGroups = [ "input" "uinput" ];
+          };
+        }
+      ];
+      systemd.services.vogix-input = {
+        description = "vogix input engine as the vogix-input system user";
+        wantedBy = [ "multi-user.target" ];
+        # Keyboards are enumerated at start: after udev has coldplugged them.
+        after = [ "systemd-udev-trigger.service" ];
+        unitConfig = {
+          StartLimitBurst = 3;
+          StartLimitIntervalSec = 30;
+        };
+        environment = {
+          XDG_STATE_HOME = "/var/lib/vogix-input";
+          XDG_RUNTIME_DIR = "/run/vogix-input";
+          RUST_LOG = "vogix=info";
+        };
+        serviceConfig = {
+          ExecStart = "${pkgs.vogix}/bin/vogix input run --config ${cfg.input.systemDaemon.config} --session-socket /run/vogix-input/session.sock";
+          User = "vogix-input";
+          # The socket takes this group, so its members can connect.
+          Group = "vogix-input-session";
+          StateDirectory = "vogix-input";
+          RuntimeDirectory = "vogix-input";
+          RuntimeDirectoryMode = "0755";
+          Restart = "on-failure";
+          RestartSec = 2;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectKernelTunables = true;
+          ProtectKernelModules = true;
+          ProtectControlGroups = true;
+          PrivateNetwork = true;
+          PrivateTmp = true;
+          NoNewPrivileges = true;
+          LockPersonality = true;
+          CapabilityBoundingSet = "";
+          DevicePolicy = "closed";
+          DeviceAllow = [ "char-input rw" "/dev/uinput rw" ];
+          RestrictAddressFamilies = [ "AF_UNIX" ];
+        };
+      };
+    })
     (mkIf cfg.greeter.enable (
       let
         semantic =

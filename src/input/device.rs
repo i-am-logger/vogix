@@ -889,7 +889,7 @@ fn acquire_single_instance_lock() -> crate::errors::Result<std::fs::File> {
 /// so we'd rather refuse to start than half-start.
 ///
 /// VM-tested only until proven on the host (it takes over the keyboard).
-pub fn run(schema: Schema) -> crate::errors::Result<()> {
+pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::errors::Result<()> {
     use crate::errors::VogixError;
     use evdev::{AttributeSet, EventType, InputEvent};
     use std::os::fd::AsFd;
@@ -1047,6 +1047,12 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
     // (and re-reads it after a theme switch, mtime-guarded, off the key path).
     router.arm_semantic();
     let mut undelivered = Undelivered::default();
+    // The session socket, when the daemon serves one (F1b): bound before the
+    // loop, so a bind failure stops the start instead of running unreachable.
+    let mut session = session_socket
+        .map(super::session_socket::SessionSocket::bind)
+        .transpose()
+        .map_err(|error| VogixError::Config(format!("cannot bind the session socket: {error}")))?;
     execute(
         &mut vdev,
         &mut hypr,
@@ -1148,6 +1154,16 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
             &mut pollfds,
             win_events.as_ref().map(|stream| stream.as_fd()),
         );
+        // The session socket's listener, then its connections (F1b).
+        let session_base = pollfds.len();
+        if let Some(socket) = session.as_ref() {
+            for fd in socket.fds() {
+                pollfds.push(rustix::event::PollFd::from_borrowed_fd(
+                    fd,
+                    rustix::event::PollFlags::IN,
+                ));
+            }
+        }
 
         // Wake at the EARLIEST of: the caps tap-hold deadline, the sticky-idle
         // auto-revert deadline, a 2s retry while the active-window stream is
@@ -1189,6 +1205,9 @@ pub fn run(schema: Schema) -> crate::errors::Result<()> {
         let ready: Vec<rustix::event::PollFlags> =
             pollfds.iter().map(rustix::event::PollFd::revents).collect();
         drop(pollfds);
+        if let Some(socket) = session.as_mut() {
+            socket.on_ready(ready.get(session_base..).unwrap_or_default());
+        }
         // Owed keyword writes go out again once due, whatever woke the loop,
         // so steady typing cannot starve them.
         if undelivered.due(Instant::now()) {

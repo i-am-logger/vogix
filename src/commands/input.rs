@@ -192,7 +192,10 @@ fn remap_axiom_failures(schema: &Schema) -> Vec<String> {
 /// graph is exactly the "stuck in a mode" foot-gun this module makes
 /// unrepresentable. The engine *dynamics* axioms hold for any valid graph
 /// (proven in praxis), so a structurally-valid graph is sufficient.
-pub fn handle_input_run(config: Option<&str>) -> Result<()> {
+pub fn handle_input_run(
+    config: Option<&str>,
+    session_socket: Option<&std::path::Path>,
+) -> Result<()> {
     let schema = load_schema(config)?;
     let graph = schema.build_mode_graph();
 
@@ -218,7 +221,7 @@ pub fn handle_input_run(config: Option<&str>) -> Result<()> {
         graph.transitions.len(),
         schema.tap_hold_ms(),
     );
-    device::run(schema)
+    device::run(schema, session_socket)
 }
 
 /// `vogix input doctor` — read-only diagnostics. Renders the health snapshot the
