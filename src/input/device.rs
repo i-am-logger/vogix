@@ -26,7 +26,12 @@ use super::keys::{
 };
 use super::locks;
 use super::schema::{ActionKind, Schema, parse_action};
+use super::session::{SeatPolicy, UserId};
 use super::session_lock::SessionLock;
+
+/// logind's seat files, and the seat the daemon serves (F1d).
+const SEATS_DIR: &str = "/run/systemd/seats";
+const SEAT0: &str = "/run/systemd/seats/seat0";
 use super::taphold::{CapsDetector, CapsEvent, CapsIntent};
 use evdev::KeyCode;
 use pr4xis::engine::Engine;
@@ -902,7 +907,11 @@ fn acquire_single_instance_lock() -> crate::errors::Result<std::fs::File> {
 /// so we'd rather refuse to start than half-start.
 ///
 /// VM-tested only until proven on the host (it takes over the keyboard).
-pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::errors::Result<()> {
+pub fn run(
+    schema: Schema,
+    session_socket: Option<&std::path::Path>,
+    serve_users: &[String],
+) -> crate::errors::Result<()> {
     use crate::errors::VogixError;
     use evdev::{AttributeSet, EventType, InputEvent};
     use std::os::fd::AsFd;
@@ -989,7 +998,18 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
             broad.len()
         );
     }
-    let keep: HashSet<usize> = keep_idx.into_iter().collect();
+    // F1d: the system daemon serves only its users' seat; anyone else's session
+    // (a greeter, another user) keeps the keyboard, and nothing passes through vogix.
+    let served = served_uids(serve_users);
+    let mut seat_watch = session_socket.and_then(|_| watch_seats());
+    let mut seat_buf = [0_u8; 4096];
+    let mut seat = current_policy(session_socket, &served);
+    let keep: HashSet<usize> = if seat == Some(SeatPolicy::Release) {
+        log::info!("released every keyboard: the seat's active user is not served");
+        HashSet::new()
+    } else {
+        keep_idx.into_iter().collect()
+    };
     // Stable slots: each grabbed keyboard keeps its index for the life of the
     // engine; a slot is `None`d on unplug and reused/extended on hotplug.
     let mut slots: Vec<Option<Grabbed>> = Vec::new();
@@ -1023,7 +1043,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
             );
         }
     }
-    if slots.is_empty() {
+    if slots.is_empty() && seat != Some(SeatPolicy::Release) {
         return Err(VogixError::Config("no keyboard devices found".into()));
     }
 
@@ -1168,6 +1188,7 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
             &mut pollfds,
             win_events.as_ref().map(|stream| stream.as_fd()),
         );
+        let seat_idx = watch(&mut pollfds, seat_watch.as_ref().map(|ino| ino.as_fd()));
         // The session socket's listener, then its connections (F1b).
         let session_base = pollfds.len();
         if let Some(socket) = session.as_ref() {
@@ -1224,6 +1245,43 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
             if signal == super::session_socket::Signal::ReturnToRoot {
                 let fx = router.exit_to_root();
                 relay_effects(&mut vdev, socket, fx);
+            }
+        }
+        // The seat changed hands (F1d): cut the relay (D4), then grab or release.
+        if seat_idx.is_some_and(|index| ready[index].contains(rustix::event::PollFlags::IN)) {
+            if let Some(watch) = seat_watch.as_mut() {
+                drop(watch.read_events(&mut seat_buf));
+            }
+            let next = current_policy(session_socket, &served);
+            if next != seat {
+                if let Some(socket) = session.as_mut() {
+                    socket.drop_relays();
+                }
+                drop(router.exit_to_root());
+                match next {
+                    Some(SeatPolicy::Release) => {
+                        let _ = execute(
+                            &mut vdev,
+                            &mut hypr,
+                            &mut undelivered,
+                            None,
+                            router.release_held_modifiers(),
+                        );
+                        slots.iter_mut().for_each(|slot| *slot = None);
+                        log::info!("released every keyboard: the seat's active user is not served");
+                    }
+                    Some(SeatPolicy::Serve(user)) => {
+                        if seat == Some(SeatPolicy::Release) {
+                            regrab(&mut slots, &filter);
+                        }
+                        log::info!(
+                            "serving {user:?}: grabbed {} keyboard(s)",
+                            slots.iter().flatten().count()
+                        );
+                    }
+                    None => {}
+                }
+                seat = next;
             }
         }
         // Owed keyword writes go out again once due, whatever woke the loop,
@@ -1447,7 +1505,12 @@ pub fn run(schema: Schema, session_socket: Option<&std::path::Path>) -> crate::e
         if inotify_idx.is_some_and(|index| ready[index].contains(rustix::event::PollFlags::IN))
             && let Some(ino) = inotify.as_mut()
         {
-            handle_hotplug(ino, &mut inotify_buf, &filter, &mut slots, &mut router);
+            if seat == Some(SeatPolicy::Release) {
+                // Nothing is grabbed for an unserved user; the events are drained.
+                drop(ino.read_events(&mut inotify_buf));
+            } else {
+                handle_hotplug(ino, &mut inotify_buf, &filter, &mut slots, &mut router);
+            }
         }
         // A LED event, a grab or an unplug may have changed the merged lock
         // state; `publish` queues only a change, and never blocks.
@@ -1501,6 +1564,54 @@ fn try_grab_keyboard(
         counters: health::Counters::default(),
         leds,
     })
+}
+
+/// The users the daemon serves, by name in `/etc/passwd` (F1d).
+fn served_uids(names: &[String]) -> Vec<UserId> {
+    let passwd = std::fs::read_to_string("/etc/passwd").unwrap_or_default();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    super::session::uids_of(&passwd, &names)
+}
+
+/// Watches logind's seat files, as sd-login does (F1d).
+fn watch_seats() -> Option<inotify::Inotify> {
+    let watch = inotify::Inotify::init().ok()?;
+    let mask =
+        inotify::WatchMask::MOVED_TO | inotify::WatchMask::DELETE | inotify::WatchMask::CLOSE_WRITE;
+    match watch.watches().add(SEATS_DIR, mask) {
+        Ok(_) => Some(watch),
+        Err(error) => {
+            log::warn!("cannot watch {SEATS_DIR}: {error}; the seat is taken as unserved");
+            None
+        }
+    }
+}
+
+/// The seat's policy; `None` for the user unit, which always serves its user.
+fn current_policy(
+    session_socket: Option<&std::path::Path>,
+    served: &[UserId],
+) -> Option<SeatPolicy> {
+    session_socket.map(|_| {
+        let seat = std::fs::read_to_string(SEAT0).ok();
+        super::session::seat_policy(seat.as_deref(), served)
+    })
+}
+
+/// Grabs every text keyboard under /dev/input, as at start (F1d).
+fn regrab(slots: &mut Vec<Option<Grabbed>>, filter: &super::devfilter::DeviceFilter) {
+    let Ok(entries) = std::fs::read_dir("/dev/input") else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let node = entry.path();
+        let is_event = node
+            .file_name()
+            .is_some_and(|name| name.to_string_lossy().starts_with("event"));
+        if is_event && let Some(grabbed) = try_grab_keyboard(&node, filter) {
+            slots.push(Some(grabbed));
+        }
+    }
 }
 
 /// Drain inotify events and grab any newly-appeared text keyboard. Dedups by

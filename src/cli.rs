@@ -149,6 +149,9 @@ pub enum InputCommands {
         /// Serve the session socket here: only the active seat user's relay is admitted (F1b)
         #[arg(long)]
         session_socket: Option<std::path::PathBuf>,
+        /// The users whose seat the daemon serves; anyone else's keeps the keyboard (F1d)
+        #[arg(long, value_delimiter = ',')]
+        serve_users: Vec<String>,
     },
     /// Read-only diagnostics for a running engine: which keyboards are grabbed
     /// and their event flow (so a silent device localises a fault to the

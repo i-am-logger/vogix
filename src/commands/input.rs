@@ -195,6 +195,7 @@ fn remap_axiom_failures(schema: &Schema) -> Vec<String> {
 pub fn handle_input_run(
     config: Option<&str>,
     session_socket: Option<&std::path::Path>,
+    serve_users: &[String],
 ) -> Result<()> {
     let schema = load_schema(config)?;
     let graph = schema.build_mode_graph();
@@ -227,7 +228,7 @@ pub fn handle_input_run(
     {
         return crate::input::relay::run(&schema);
     }
-    device::run(schema, session_socket)
+    device::run(schema, session_socket, serve_users)
 }
 
 /// `vogix input doctor` — read-only diagnostics. Renders the health snapshot the

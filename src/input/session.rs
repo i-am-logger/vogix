@@ -148,6 +148,40 @@ pub(crate) fn admit(
     }
 }
 
+/// What the daemon does for the seat's active user (F1d, security-myoslabs §12).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SeatPolicy {
+    /// A served user holds the seat: grab their keyboards.
+    Serve(UserId),
+    /// Anyone else, or no one (a greeter, another user): release every keyboard
+    /// and read nothing, so no other login passes through the daemon.
+    Release,
+}
+
+/// The policy for a seat file's text, given the users the daemon serves.
+pub(crate) fn seat_policy(seat: Option<&str>, served: &[UserId]) -> SeatPolicy {
+    match seat.and_then(active_user) {
+        Some(user) if served.contains(&user) => SeatPolicy::Serve(user),
+        Some(_) | None => SeatPolicy::Release,
+    }
+}
+
+/// The uids of `names` in an `/etc/passwd` text; a name it lacks is left out.
+pub(crate) fn uids_of(passwd: &str, names: &[&str]) -> Vec<UserId> {
+    passwd
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(':');
+            let name = fields.next()?;
+            let uid = fields.nth(1)?;
+            names
+                .contains(&name)
+                .then(|| uid.parse().ok().map(UserId))
+                .flatten()
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,5 +250,19 @@ mod tests {
         assert_eq!(decode(br#"{"key":30}"#), Err(Refusal::UnknownRequest));
         assert_eq!(decode(b"not json"), Err(Refusal::UnknownRequest));
         assert_eq!(decode(&[b' '; REQUEST_LIMIT]), Err(Refusal::TooLong));
+    }
+    #[test]
+    fn a_served_user_is_served_and_anyone_else_released() {
+        assert_eq!(seat_policy(Some(SEAT), &[OWNER]), SeatPolicy::Serve(OWNER));
+        assert_eq!(seat_policy(Some(SEAT), &[OTHER]), SeatPolicy::Release);
+        assert_eq!(seat_policy(Some(NO_ACTIVE), &[OWNER]), SeatPolicy::Release);
+        assert_eq!(seat_policy(None, &[OWNER]), SeatPolicy::Release);
+    }
+
+    #[test]
+    fn served_names_resolve_to_uids() {
+        let passwd = "root:x:0:0::/root:/bin/sh\nvogix:x:1000:100::/home/vogix:/bin/sh\nother:x:1001:100::/home/other:/bin/sh\n";
+        assert_eq!(uids_of(passwd, &["vogix"]), vec![OWNER]);
+        assert_eq!(uids_of(passwd, &["vogix", "absent"]), vec![OWNER]);
     }
 }

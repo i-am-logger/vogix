@@ -60,9 +60,20 @@ pkgs.testers.nixosTest {
         config = schema;
       };
     };
-    environment.systemPackages = [ pkgs.evtest pkgs.socat pkgs.python3 ];
+    environment.systemPackages = [ pkgs.evtest pkgs.socat pkgs.python3 pkgs.kbd ];
     # An active session on seat0, so the session socket has a user to admit.
     services.getty.autologinUser = "vogix";
+    # A second user, logged in on tty2: switching to it hands seat0 to a user
+    # the daemon does not serve (F1d).
+    users.users.other.isNormalUser = true;
+    systemd.services."getty@tty2" = {
+      overrideStrategy = "asDropin";
+      serviceConfig.ExecStart = [
+        ""
+        "@${pkgs.util-linux}/sbin/agetty agetty --login-program ${pkgs.shadow}/bin/login --autologin other --noclear --keep-baud %I 115200,38400,9600 \$TERM"
+      ];
+    };
+    systemd.targets.getty.wants = [ "getty@tty2.service" ];
   };
 
   testScript = ''
@@ -84,6 +95,9 @@ pkgs.testers.nixosTest {
         assert "input" in groups and "uinput" in groups, f"the engine's groups: {groups}"
 
     with subtest("a typed key is grabbed and re-emitted on the engine's device"):
+        # The daemon follows logind: it grabs once the served user's session is
+        # active, which logind may mark after the engine starts (F1d3).
+        machine.wait_until_succeeds("journalctl -b -u vogix-input -o cat | grep -q 'serving UserId'", timeout=60)
         machine.wait_until_succeeds("grep -q 'Name=\"vogix-input\"' /proc/bus/input/devices", timeout=30)
         node = machine.succeed(
             "awk '/Name=\"vogix-input\"/ { found = 1 } found && /Handlers=/ "
@@ -131,5 +145,23 @@ pkgs.testers.nixosTest {
             machine.wait_until_succeeds("grep -q movefocus /tmp/received", timeout=10)
         finally:
             print(machine.execute("echo RELAY-LOG; cat /tmp/relay.log; echo RECEIVED; cat /tmp/received; echo DAEMON; journalctl -b -u vogix-input -o cat | tail -8")[1])
+
+    with subtest("another user's session keeps the keyboard, and nothing passes through vogix"):
+        other = machine.succeed("id -u other").strip()
+        machine.succeed("chvt 2")
+        machine.wait_until_succeeds(f"grep -qx 'ACTIVE_UID={other}' /run/systemd/seats/seat0", timeout=30)
+        machine.wait_until_succeeds("journalctl -b -u vogix-input -o cat | grep -q 'released every keyboard'", timeout=10)
+        machine.wait_until_succeeds("grep -q 'closed the session' /tmp/relay.log", timeout=10)
+        machine.succeed(f"(timeout 30 evtest /dev/input/{node} > /tmp/passed 2>&1 &)")
+        machine.wait_until_succeeds("grep -q 'Testing ...' /tmp/passed", timeout=10)
+        machine.send_chars("touch /tmp/typed-by-other\n")
+        machine.wait_until_succeeds("test -e /tmp/typed-by-other", timeout=20)
+        passed = machine.succeed("cat /tmp/passed")
+        assert "Event: time" not in passed, "another user's keys passed through vogix-input"
+
+    with subtest("back on the served user's session the engine grabs again"):
+        machine.succeed("chvt 1")
+        machine.wait_until_succeeds(f"grep -qx 'ACTIVE_UID={uid}' /run/systemd/seats/seat0", timeout=30)
+        machine.wait_until_succeeds("test $(journalctl -b -u vogix-input -o cat | grep -c 'serving UserId') -ge 2", timeout=10)
   '';
 }

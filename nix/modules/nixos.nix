@@ -263,7 +263,7 @@ in
           RUST_LOG = "vogix=info";
         };
         serviceConfig = {
-          ExecStart = "${pkgs.vogix}/bin/vogix input run --config ${cfg.input.systemDaemon.config} --session-socket /run/vogix-input/session.sock";
+          ExecStart = "${pkgs.vogix}/bin/vogix input run --config ${cfg.input.systemDaemon.config} --session-socket /run/vogix-input/session.sock --serve-users ${lib.concatStringsSep "," homeManagerUsers}";
           User = "vogix-input";
           # The socket takes this group, so its members can connect.
           Group = "vogix-input-session";

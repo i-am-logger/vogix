@@ -116,6 +116,11 @@ impl SessionSocket {
         signal
     }
 
+    /// Closes every connection: the seat changed hands (D4).
+    pub(crate) fn drop_relays(&mut self) {
+        self.connections.clear();
+    }
+
     /// Sends `event` to the admitted relay; with none, it is dropped (fail closed).
     pub(crate) fn send(&mut self, event: &Event) {
         let Some(index) = self
