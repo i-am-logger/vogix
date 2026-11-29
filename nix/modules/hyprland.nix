@@ -9,6 +9,7 @@
 # `hl.bind(keys, hl.dsp.*, opts)`, passthrough submaps → `submaps.<name>`).
 # Same resolved configuration either way — only the rendering differs.
 { config
+, options
 , lib
 , ...
 }:
@@ -47,6 +48,18 @@ let
   mkDefaultAttrs = attrs:
     lib.mapAttrsRecursive (_path: mkDefault) attrs;
 
+  # Every name Hyprland's env sets also goes into the systemd user manager
+  # (LD3u): an exec binding runs as a transient user unit, which gets the
+  # manager's environment, not Hyprland's, so `exec, $TERMINAL` ran nothing.
+  # The list comes from the env entries themselves, never a hand list. A Lua
+  # entry is `{ _args = [ name value ]; }`, a hyprlang one "name,value".
+  envName = entry:
+    if lib.isAttrs entry
+    then lib.head entry._args
+    else lib.head (lib.splitString "," entry);
+  envNames = map envName
+    (lib.toList (config.wayland.windowManager.hyprland.settings.env or [ ]));
+
 in
 {
   config = lib.mkMerge [
@@ -72,6 +85,10 @@ in
         ];
         extraConfig = mkAfter (behavior.extraConfig or "");
         submaps = lib.mapAttrs (_: mkDefault) (behavior.submaps or { });
+        # Home-manager's own names stay; a list option's definitions add up.
+        systemd.variables =
+          options.wayland.windowManager.hyprland.systemd.variables.default
+          ++ envNames;
       };
     })
 

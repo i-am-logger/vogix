@@ -281,10 +281,6 @@ let
 
     # The graphical session's environment for commands the test runs as
     # the user: the user manager holds what Hyprland exported.
-    # LD2y: Super+Return runs `exec, $TERMINAL`; the session and the user
-    # manager both name the terminal the test looks for.
-    environment.sessionVariables.TERMINAL = "foot";
-    systemd.user.settings.Manager.DefaultEnvironment = "TERMINAL=foot";
 
     environment.etc."vogix-session.sh".text = ''
       export XDG_RUNTIME_DIR=/run/user/$(id -u)
@@ -327,6 +323,13 @@ let
           package = null;
           portalPackage = null;
           configType = dialect;
+          # LD2y, LD3u: Super+Return runs `exec, $TERMINAL`. The terminal is
+          # named in Hyprland's env only, as a user's config names it; vogix
+          # must carry it into the user manager for the exec's unit.
+          settings.env =
+            if dialect == "lua"
+            then [{ _args = [ "TERMINAL" "foot" ]; }]
+            else [ "TERMINAL,foot" ];
         };
       };
     };
@@ -1090,6 +1093,18 @@ pkgs.testers.nixosTest {
             f"LD2Y-PATH-DIFFERS: the app has PATH={environ.get('PATH')}, Hyprland's exec gives {compositor_path}"
 
 
+    def gate_hyprland_env_in_systemd(d: Desktop) -> None:
+        # LD3u: a name Hyprland sets with env reaches the user manager, so a
+        # transient unit (an exec binding's systemd-run) sees it.
+        env = d.run("systemctl --user show-environment").splitlines()
+        out = d.attempt("systemd-run --user --wait --pipe --quiet -- sh -c 'command -v \"$TERMINAL\"'")
+        problems = []
+        if "TERMINAL=foot" not in env:
+            problems.append("LD3U-TERMINAL-NOT-IN-SYSTEMD")
+        if "bin/foot" not in out:
+            problems.append(f"LD3U-TRANSIENT-NO-TERMINAL {out.strip()!r}")
+        assert not problems, "; ".join(problems)
+
     def gate_exec_app_slice(d: Desktop) -> None:
         # LD2y: an app a binding launches runs in a scope or unit of its own in
         # app.slice, so it never inherits the session's CPU weight (LD2e).
@@ -1387,6 +1402,7 @@ pkgs.testers.nixosTest {
     lua_desktop.boot()
     gate("lua session-restore", lambda: gate_session_restore(lua_desktop))
     gate("lua mode-border", lambda: gate_mode_border(lua_desktop))
+    gate("lua hyprland-env-in-systemd", lambda: gate_hyprland_env_in_systemd(lua_desktop))
     gate("lua exec-app-slice", lambda: gate_exec_app_slice(lua_desktop))
     gate("lua launcher-app-slice", lambda: gate_launcher_app_slice(lua_desktop))
     gate("lua network-backend", lambda: gate_network_backend(lua_desktop))
