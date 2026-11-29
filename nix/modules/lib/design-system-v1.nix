@@ -166,9 +166,135 @@ let
   slotOf = colors: source:
     if source ? copy then normalize colors.${source.copy}
     else level colors source.scale source.level steps null;
+
+  # ── importing other schemes (DS §8; scripts/vogix.py derive_bright,
+  # ends_through, import_base16) ──
+  # Hue is kept by scaling a and b, so no trigonometry: (L, C) at the hue of
+  # `lab`.
+  chromaOf = lab: root 2 (power (builtins.elemAt lab 1) 2 + power (builtins.elemAt lab 2) 2);
+  atLightnessChroma = lab: lightness: chroma:
+    let c = chromaOf lab; in
+    if c == 0.0 then [ lightness 0.0 0.0 ]
+    else [ lightness (builtins.elemAt lab 1 * chroma / c) (builtins.elemAt lab 2 * chroma / c) ];
+  oklabToHex = lab: toHex (gamutMap lab);
+  relativeLuminance = hex:
+    let c = unitRgb hex; in 0.2126 * toLinear c.r + 0.7152 * toLinear c.g + 0.0722 * toLinear c.b;
+  contrast = x: y:
+    let a = relativeLuminance x; b = relativeLuminance y; in
+    (lib.max a b + 0.05) / (lib.min a b + 0.05);
+  polarityOf = background: foreground:
+    if builtins.elemAt (hexToOklab background) 0 < builtins.elemAt (hexToOklab foreground) 0 then "dark" else "light";
+  extreme = polarity:
+    if polarity == "dark" then 1.0
+    else if polarity == "light" then 0.0
+    else throw "polarity must be dark or light, not ${toString polarity}";
+  brightFraction = 1.0 / 3.0;
+  distinct = 2 * jnd;
+  aaText = 4.5;
+  placementSteps = 10;
+  placementSolve = 64;
+
+  # A bright for a colour that has only its normal. Dark: lightness a third
+  # of the way to white. Light: for dL = 0.020 .. 0.050, (L - dL, C +
+  # sqrt(0.04^2 - dL^2)), the first in gamut, darker in luminance and two JND
+  # from the normal; else (L - 0.05, C).
+  deriveBright = normal: polarity:
+    let
+      lab = hexToOklab normal;
+      L = builtins.elemAt lab 0;
+      C = chromaOf lab;
+      y = relativeLuminance normal;
+      attempt = i:
+        let
+          dl = i / 1000.0;
+          candidate = atLightnessChroma lab (L - dl) (C + root 2 (lib.max 0.0 (distinct * distinct - dl * dl)));
+          bright = oklabToHex candidate;
+        in
+        if inGamut (encoded candidate) && relativeLuminance bright < y && deltaEok (hexToOklab bright) lab >= distinct
+        then bright else null;
+      found = lib.findFirst (b: b != null) null (map attempt (lib.range 20 50));
+    in
+    if polarity == "light" then
+      (if found != null then found else oklabToHex (atLightnessChroma lab (L - 50 / 1000.0) C))
+    else oklabToHex (atLightnessChroma lab (L + (extreme polarity - L) * brightFraction) C);
+
+  # The (normal, bright) of the scale on which `color` sits at fraction t of
+  # the way from normal to bright.
+  endsThrough = color: t: polarity:
+    let
+      lab = hexToOklab color;
+      L = builtins.elemAt lab 0;
+      C = chromaOf lab;
+      target = extreme polarity;
+      bisect = lo: hi: _:
+        let
+          mid = (lo + hi) / 2;
+          lb = builtins.elemAt (hexToOklab (deriveBright (oklabToHex (atLightnessChroma lab mid C)) polarity)) 0;
+        in
+        if mid + t * (lb - mid) < L then [ mid hi ] else [ lo mid ];
+      lightLow = builtins.elemAt
+        (builtins.foldl' (range: step: bisect (builtins.elemAt range 0) (builtins.elemAt range 1) step)
+          [ L (lib.min 1.0 (L + 0.06)) ]
+          (lib.range 1 placementSolve)) 0;
+      k = t * brightFraction;
+      darkNormal = lib.max 0.0 (lib.min 1.0 ((L - target * k) / (1 - k)));
+      darkBright = darkNormal + (target - darkNormal) * brightFraction;
+      normal =
+        if t == 0 then normalize color
+        else oklabToHex (atLightnessChroma lab (if polarity == "light" then lightLow else darkNormal) C);
+      bright =
+        if t == 1 then normalize color
+        else if polarity == "light" then deriveBright normal polarity
+        else oklabToHex (atLightnessChroma lab darkBright C);
+    in
+    { inherit normal bright; };
+
+  # base16 → a v1 palette: each role's level j along the base00..base07
+  # lightness ruler (rounded half up to tenths), both ends built through it,
+  # j lowered while the normal misses 4.5:1 on the background.
+  importBase16 = colors:
+    let
+      c = lib.mapAttrs' (key: value: lib.nameValuePair (lib.toLower key) (normalize value)) colors;
+      given = {
+        background = c.base00;
+        danger = c.base08;
+        success = c.base0b;
+        warning = c.base0a;
+        link = c.base0d;
+        highlight = c.base0e;
+        active = c.base0c;
+        foreground = c.base05;
+      };
+      polarity = polarityOf given.background given.foreground;
+      l0 = builtins.elemAt (hexToOklab c.base00) 0;
+      l7 = builtins.elemAt (hexToOklab c.base07) 0;
+      place = role:
+        let
+          lightness = builtins.elemAt (hexToOklab given.${role}) 0;
+          t = if l7 == l0 then 0.0 else lib.max 0.0 (lib.min 1.0 ((lightness - l0) / (l7 - l0)));
+          guard = j:
+            let ends = endsThrough given.${role} (j / (placementSteps * 1.0)) polarity; in
+            if j == 0 || contrast ends.normal given.background >= aaText then ends // { level = j; }
+            else guard (j - 1);
+        in
+        guard (builtins.floor (t * placementSteps + 0.5));
+      placed = lib.genAttrs roles place;
+    in
+    {
+      palette = {
+        inherit (given) background foreground;
+        background-bright = c.base03;
+        foreground-bright = c.base07;
+      }
+      // lib.mapAttrs (_: p: p.normal) placed
+      // lib.mapAttrs' (role: p: lib.nameValuePair "${role}-bright" p.bright) placed;
+      levels = lib.mapAttrs (_: p: p.level) placed;
+    };
+  roles = [ "danger" "success" "warning" "link" "highlight" "active" ];
+
 in
 {
-  inherit roleKeys level;
+  inherit roleKeys level deriveBright endsThrough importBase16;
 
   # The v1 role keys a colour table lacks; [ ] for a complete v1 file
   missingRoles = colors: builtins.filter (k: !(colors ? ${k})) roleKeys;

@@ -406,3 +406,258 @@ fn mix(from: Lab, toward: Lab, t: f64) -> String {
     let point = [0, 1, 2].map(|i| from[i] + (toward[i] - from[i]) * t);
     to_hex(&gamut_map(point))
 }
+
+// ── importing other schemes (DS §8; scripts/vogix.py derive_bright,
+// ends_through, import_base16) ──
+pub(super) mod import {
+    #![cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "MT1b3 carries the imported scales into theme.json; until then only the vector tests call the import"
+        )
+    )]
+    use super::{
+        JND, Polarity, Scale, delta_eok, encoded, gamut_map, hex_to_oklab, in_gamut,
+        oklch_to_oklab, to_hex, to_linear,
+    };
+    use std::collections::HashMap;
+
+    /// A bright is a third of the remaining way to the far extreme (dark).
+    const BRIGHT_FRACTION: f64 = 1.0 / 3.0;
+    /// Two colours that must stay distinguishable are at least two JND apart.
+    const DISTINCT: f64 = 2.0 * JND;
+    /// A light bright is 0.020 .. 0.050 darker, in thousandths of Oklab L.
+    const LIGHT_STEPS: std::ops::RangeInclusive<u16> = 20..=50;
+    const THOUSANDTHS: f64 = 1000.0;
+    /// A light-palette placement searches the normal's lightness this far up.
+    const PLACEMENT_REACH: f64 = 0.06;
+    /// Halvings of the light-palette placement bisection.
+    const PLACEMENT_SOLVE: u8 = 64;
+    /// base16 roles are placed in tenths of their scale.
+    const PLACEMENT_STEPS: u8 = 10;
+    /// WCAG 2.1 AA for text, the bar a placed normal must reach.
+    const AA_TEXT: f64 = 4.5;
+
+    impl Polarity {
+        /// The Oklab lightness of the far extreme: white on dark, black on light.
+        fn far_extreme(self) -> f64 {
+            match self {
+                Polarity::Dark => 1.0,
+                Polarity::Light => 0.0,
+            }
+        }
+
+        /// Dark when the background is darker (in Oklab) than the foreground.
+        fn of(background: &str, foreground: &str) -> Option<Polarity> {
+            Some(
+                if hex_to_oklab(background)?[0] < hex_to_oklab(foreground)?[0] {
+                    Polarity::Dark
+                } else {
+                    Polarity::Light
+                },
+            )
+        }
+    }
+
+    /// A colour as Oklab lightness, chroma and hue (degrees).
+    fn oklch_of(hex: &str) -> Option<[f64; 3]> {
+        let [lightness, a, b] = hex_to_oklab(hex)?;
+        Some([
+            lightness,
+            a.hypot(b),
+            b.atan2(a).to_degrees().rem_euclid(360.0),
+        ])
+    }
+
+    fn oklch_to_hex(lightness: f64, chroma: f64, hue: f64) -> String {
+        to_hex(&gamut_map(oklch_to_oklab(lightness, chroma, hue)))
+    }
+
+    /// WCAG 2.1 relative luminance.
+    fn relative_luminance(hex: &str) -> Option<f64> {
+        let digits = hex.strip_prefix('#').unwrap_or(hex);
+        let channel = |at: usize| {
+            u8::from_str_radix(digits.get(at..at + 2)?, 16)
+                .ok()
+                .map(|v| to_linear(f64::from(v) / 255.0))
+        };
+        Some(0.2126 * channel(0)? + 0.7152 * channel(2)? + 0.0722 * channel(4)?)
+    }
+
+    /// WCAG 2.1 contrast ratio, the lighter luminance over the darker.
+    fn contrast(x: &str, y: &str) -> Option<f64> {
+        let (a, b) = (relative_luminance(x)?, relative_luminance(y)?);
+        Some((a.max(b) + 0.05) / (a.min(b) + 0.05))
+    }
+
+    /// A bright for a colour that has only its normal (DS §8). Dark: the
+    /// lightness a third of the remaining way to white. Light: for dL = 0.020 ..
+    /// 0.050, (L - dL, C + sqrt(0.04² - dL²), h), the first inside sRGB, darker in
+    /// luminance than the normal and two JND from it; else (L - 0.05, C, h).
+    pub(in crate::theme::loader) fn derive_bright(
+        normal: &str,
+        polarity: Polarity,
+    ) -> Option<String> {
+        let [lightness, chroma, hue] = oklch_of(normal)?;
+        match polarity {
+            Polarity::Light => {
+                let luminance = relative_luminance(normal)?;
+                let normal_lab = hex_to_oklab(normal)?;
+                for step in LIGHT_STEPS {
+                    let darker = f64::from(step) / THOUSANDTHS;
+                    let candidate = (
+                        lightness - darker,
+                        chroma + (DISTINCT.powi(2) - darker.powi(2)).max(0.0).sqrt(),
+                    );
+                    if in_gamut(&encoded(oklch_to_oklab(candidate.0, candidate.1, hue))) {
+                        let bright = oklch_to_hex(candidate.0, candidate.1, hue);
+                        if relative_luminance(&bright)? < luminance
+                            && delta_eok(hex_to_oklab(&bright)?, normal_lab) >= DISTINCT
+                        {
+                            return Some(bright);
+                        }
+                    }
+                }
+                let darkest = f64::from(*LIGHT_STEPS.end()) / THOUSANDTHS;
+                Some(oklch_to_hex(lightness - darkest, chroma, hue))
+            }
+            Polarity::Dark => {
+                let target = polarity.far_extreme();
+                Some(oklch_to_hex(
+                    lightness + (target - lightness) * BRIGHT_FRACTION,
+                    chroma,
+                    hue,
+                ))
+            }
+        }
+    }
+
+    /// A scale's two ends, the stored colour and its bright.
+    pub(in crate::theme::loader) struct Ends {
+        pub(in crate::theme::loader) normal: String,
+        pub(in crate::theme::loader) bright: String,
+    }
+
+    /// The (normal, bright) of the scale on which `color` sits at `fraction`
+    /// (0..1) of the way from normal to bright, under the bright rule.
+    pub(in crate::theme::loader) fn ends_through(
+        color: &str,
+        fraction: f64,
+        polarity: Polarity,
+    ) -> Option<Ends> {
+        let [lightness, chroma, hue] = oklch_of(color)?;
+        let stored = normalize(color);
+        let (normal, bright) = match polarity {
+            Polarity::Light => {
+                let (mut low, mut high) = (lightness, (lightness + PLACEMENT_REACH).min(1.0));
+                for _ in 0..PLACEMENT_SOLVE {
+                    let middle = (low + high) / 2.0;
+                    let normal = oklch_to_hex(middle, chroma, hue);
+                    let bright_lightness = hex_to_oklab(&derive_bright(&normal, polarity)?)?[0];
+                    if middle + fraction * (bright_lightness - middle) < lightness {
+                        low = middle;
+                    } else {
+                        high = middle;
+                    }
+                }
+                let normal = if fraction == 0.0 {
+                    stored.clone()
+                } else {
+                    oklch_to_hex(low, chroma, hue)
+                };
+                let bright = if fraction == 1.0 {
+                    stored
+                } else {
+                    derive_bright(&normal, polarity)?
+                };
+                (normal, bright)
+            }
+            Polarity::Dark => {
+                let target = polarity.far_extreme();
+                let k = fraction * BRIGHT_FRACTION;
+                let normal_lightness = ((lightness - target * k) / (1.0 - k)).clamp(0.0, 1.0);
+                let bright_lightness =
+                    normal_lightness + (target - normal_lightness) * BRIGHT_FRACTION;
+                let normal = if fraction == 0.0 {
+                    stored.clone()
+                } else {
+                    oklch_to_hex(normal_lightness, chroma, hue)
+                };
+                let bright = if fraction == 1.0 {
+                    stored
+                } else {
+                    oklch_to_hex(bright_lightness, chroma, hue)
+                };
+                (normal, bright)
+            }
+        };
+        Some(Ends { normal, bright })
+    }
+
+    fn normalize(hex: &str) -> String {
+        format!("#{}", hex.trim_start_matches('#').to_ascii_lowercase())
+    }
+
+    /// The six functional roles and the base16 slot each comes from.
+    const BASE16_ROLES: [(Scale, &str); 6] = [
+        (Scale::Danger, "base08"),
+        (Scale::Success, "base0b"),
+        (Scale::Warning, "base0a"),
+        (Scale::Link, "base0d"),
+        (Scale::Highlight, "base0e"),
+        (Scale::Active, "base0c"),
+    ];
+
+    /// A base16 palette as a v1 palette (DS §8), and the level each role was
+    /// placed at: each role's lightness along the base00..base07 ruler, rounded
+    /// half up to tenths, both ends built through it (`ends_through`), the level
+    /// lowered while the normal misses 4.5:1 on the background.
+    pub(in crate::theme::loader) struct Imported {
+        pub(in crate::theme::loader) palette: HashMap<String, String>,
+        pub(in crate::theme::loader) levels: HashMap<String, u8>,
+    }
+
+    pub(in crate::theme::loader) fn import_base16(
+        colors: &HashMap<String, String>,
+    ) -> Option<Imported> {
+        let keyed: HashMap<String, String> = colors
+            .iter()
+            .map(|(key, value)| (key.to_ascii_lowercase(), normalize(value)))
+            .collect();
+        let slot = |key: &str| keyed.get(key).cloned();
+        let background = slot("base00")?;
+        let foreground = slot("base05")?;
+        let polarity = Polarity::of(&background, &foreground)?;
+        let ruler_low = hex_to_oklab(&background)?[0];
+        let ruler_high = hex_to_oklab(&slot("base07")?)?[0];
+        let mut palette = HashMap::from([
+            (Scale::Background.key().to_owned(), background.clone()),
+            (Scale::Foreground.key().to_owned(), foreground),
+            (Scale::Background.bright_key(), slot("base03")?),
+            (Scale::Foreground.bright_key(), slot("base07")?),
+        ]);
+        let mut levels = HashMap::new();
+        for (scale, key) in BASE16_ROLES {
+            let given = slot(key)?;
+            let along = if ruler_high == ruler_low {
+                0.0
+            } else {
+                ((hex_to_oklab(&given)?[0] - ruler_low) / (ruler_high - ruler_low)).clamp(0.0, 1.0)
+            };
+            let tenths = f64::from(PLACEMENT_STEPS);
+            let mut level = (along * tenths + 0.5).floor() as u8;
+            let ends = loop {
+                let ends = ends_through(&given, f64::from(level) / tenths, polarity)?;
+                if level == 0 || contrast(&ends.normal, &background)? >= AA_TEXT {
+                    break ends;
+                }
+                level -= 1;
+            };
+            palette.insert(scale.key().to_owned(), ends.normal);
+            palette.insert(scale.bright_key(), ends.bright);
+            levels.insert(scale.key().to_owned(), level);
+        }
+        Some(Imported { palette, levels })
+    }
+}
