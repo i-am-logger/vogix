@@ -281,6 +281,11 @@ let
 
     # The graphical session's environment for commands the test runs as
     # the user: the user manager holds what Hyprland exported.
+    # LD2y: Super+Return runs `exec, $TERMINAL`; the session and the user
+    # manager both name the terminal the test looks for.
+    environment.sessionVariables.TERMINAL = "foot";
+    systemd.user.settings.Manager.DefaultEnvironment = "TERMINAL=foot";
+
     environment.etc."vogix-session.sh".text = ''
       export XDG_RUNTIME_DIR=/run/user/$(id -u)
       export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
@@ -1063,6 +1068,33 @@ pkgs.testers.nixosTest {
             d.unlock()
 
 
+    def gate_exec_app_slice(d: Desktop) -> None:
+        # LD2y: an app a binding launches runs in a scope or unit of its own in
+        # app.slice, so it never inherits the session's CPU weight (LD2e).
+        d.attempt("pkill -x foot")
+        d.m.send_key("meta_l-ret")
+        pid = d.poll("pgrep -nx foot || true", lambda o: o.strip().isdigit(), 15,
+                     "Super+Return starts the terminal").strip()
+        cgroup = d.run(f"cat /proc/{pid}/cgroup").strip()
+        compositor = json.loads(d.run("hyprctl instances -j"))[0]["pid"]
+        compositor_cgroup = d.run(f"cat /proc/{compositor}/cgroup").strip()
+        print(f"LD2y: Hyprland {compositor} runs in {compositor_cgroup}; the terminal {pid} in {cgroup}")
+        assert "/app.slice/run-" in cgroup and cgroup.endswith(".service") and cgroup != compositor_cgroup, \
+            f"LD2Y-NOT-IN-APP-SLICE: the terminal {pid} runs in {cgroup}, Hyprland in {compositor_cgroup}"
+        # The app keeps the session's environment: the display, and the PATH an
+        # app Hyprland's own exec starts gets.
+        environ = dict(line.split("=", 1) for line in
+                       d.run(f"tr '\\0' '\\n' < /proc/{pid}/environ").splitlines() if "=" in line)
+        assert environ.get("WAYLAND_DISPLAY"), f"LD2Y-NO-DISPLAY: the terminal {pid} has no WAYLAND_DISPLAY"
+        d.attempt("rm -f /tmp/vogix-exec-path")
+        d.dispatch('hl.dsp.exec_cmd("printenv PATH > /tmp/vogix-exec-path")', "exec printenv PATH > /tmp/vogix-exec-path")
+        compositor_path = d.poll("cat /tmp/vogix-exec-path 2>/dev/null || true", lambda o: o.strip() != "", 10,
+                                 "Hyprland's exec reports its PATH").strip()
+        assert environ.get("PATH") == compositor_path, \
+            f"LD2Y-PATH-DIFFERS: the terminal has PATH={environ.get('PATH')}, Hyprland's exec gives {compositor_path}"
+        d.attempt(f"kill {pid}")
+
+
     def gate_locked_dispatch(d: Desktop) -> None:
         # F3a: Hyprland runs a dispatch sent over its IPC even at the session
         # lock (only its own binds are filtered), so vogix-input asks `locked`
@@ -1329,6 +1361,7 @@ pkgs.testers.nixosTest {
     lua_desktop.boot()
     gate("lua session-restore", lambda: gate_session_restore(lua_desktop))
     gate("lua mode-border", lambda: gate_mode_border(lua_desktop))
+    gate("lua exec-app-slice", lambda: gate_exec_app_slice(lua_desktop))
     gate("lua network-backend", lambda: gate_network_backend(lua_desktop))
     gate("lua keyboard-active", lambda: gate_keyboard_active(lua_desktop))
     gate("lua keyboard-reload", lambda: gate_keyboard_reload(lua_desktop))
