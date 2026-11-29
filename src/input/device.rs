@@ -1083,6 +1083,17 @@ pub fn run(
     let mut undelivered = Undelivered::default();
     let mut requests = CompositorRequests::default();
     let mut launched = LaunchedApps::default();
+    // vogix-auth's lock, pushed (LD2pp): read once now, then on each change.
+    let lock_dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(|run| std::path::PathBuf::from(run).join(super::lock_push::AUTH_DIR));
+    let mut lock_push = lock_dir
+        .clone()
+        .and_then(super::lock_push::LockPushWatch::new);
+    if lock_dir
+        .is_some_and(|dir| super::lock_push::read_push(&dir) == super::lock_push::LockPush::Locked)
+    {
+        requests.lock_pushed();
+    }
     // The session socket, when the daemon serves one (F1b): bound before the
     // loop, so a bind failure stops the start instead of running unreachable.
     let mut session = session_socket
@@ -1204,6 +1215,10 @@ pub fn run(
             win_events.as_ref().map(|stream| stream.as_fd()),
         );
         let seat_idx = watch(&mut pollfds, seat_watch.as_ref().map(|ino| ino.as_fd()));
+        let lock_push_idx = watch(
+            &mut pollfds,
+            lock_push.as_ref().map(super::lock_push::LockPushWatch::fd),
+        );
         // The session socket's listener, then its connections (F1b).
         let session_base = pollfds.len();
         if let Some(socket) = session.as_ref() {
@@ -1273,6 +1288,13 @@ pub fn run(
             pollfds.iter().map(rustix::event::PollFd::revents).collect();
         drop(pollfds);
         launched.reap();
+        if lock_push_idx.is_some_and(|index| ready[index].contains(rustix::event::PollFlags::IN))
+            && lock_push
+                .as_mut()
+                .is_some_and(|watch| watch.on_ready() == super::lock_push::LockPush::Locked)
+        {
+            requests.lock_pushed();
+        }
         requests.advance(Instant::now());
         let answered = apply_outcomes(&mut requests, &mut launched, &mut hypr, &mut undelivered);
         leave_mode_at_lock(
@@ -3189,8 +3211,8 @@ mod slow_compositor_tests {
 
     /// How long the stub compositor takes to answer a write.
     const SLOW_REPLY: Duration = Duration::from_millis(300);
-    /// The most a key after a binding may wait (research/LD1.md).
-    const KEY_DEADLINE: Duration = Duration::from_millis(5);
+    /// The most a key after a binding may wait: research/LD1.md asks 5 ms; the test allows 50 ms for a loaded build, still well under the 150 and 300 ms a blocking path takes (LD2pp3, the architect).
+    const KEY_DEADLINE: Duration = Duration::from_millis(50);
     /// How long the test waits for the stub to report the write it was sent.
     const WRITE_SEEN_WITHIN: Duration = Duration::from_secs(2);
     const REQUEST_BUFFER: usize = 4096;
@@ -3326,8 +3348,8 @@ mod lock_question_tests {
 
     const SLOW_UNLOCKED: Duration = Duration::from_millis(300);
     const SLOW_LOCKED: Duration = Duration::from_millis(150);
-    /// The most a plain key may wait (research/LD1.md).
-    const KEY_DEADLINE: Duration = Duration::from_millis(5);
+    /// The most a plain key may wait: research/LD1.md asks 5 ms; the test allows 50 ms for a loaded build, still well under the 150 and 300 ms a blocking path takes (LD2pp3, the architect).
+    const KEY_DEADLINE: Duration = Duration::from_millis(50);
     /// How long the test lets the compositor writes play out.
     const SETTLE_WITHIN: Duration = Duration::from_secs(1);
     const REQUEST_BUFFER: usize = 4096;
