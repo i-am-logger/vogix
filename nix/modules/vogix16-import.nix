@@ -39,7 +39,8 @@ let
       missingRoles = designSystemV1.missingRoles raw;
       colors =
         if builtins.all (slot: raw ? ${slot}) baseSlots then raw
-        else if missingRoles == [ ] then designSystemV1.toVogix16 raw
+        # a v1 file also carries every scale's levels (decisions/0247 A)
+        else if missingRoles == [ ] then designSystemV1.toVogix16 raw // designSystemV1.levelKeys raw polarity
         else
           throw "${themeDir}/${filename}: neither the vogix16 slots base00..base0F nor design-system v1's roles (missing: ${lib.concatStringsSep ", " missingRoles})";
     in

@@ -381,3 +381,72 @@ fn imports_are_the_design_system_vectors() {
         );
     }
 }
+
+/// An old-format vogix16 file imports through base16 by its roles (decisions/0247
+/// Changes): each role's colour sits on its imported scale at the level it was
+/// placed at, within one 8-bit code per channel, so the import placed it from
+/// the role's own slot, not by hue.
+#[test]
+fn an_old_format_vogix16_theme_imports_by_its_roles() {
+    let file: HashMap<String, String> = [
+        ("background", "#282c34"),
+        ("background_surface", "#3f4451"),
+        ("background_selection", "#4f5666"),
+        ("foreground_comment", "#545862"),
+        ("foreground_border", "#9196a1"),
+        ("foreground_text", "#abb2bf"),
+        ("foreground_heading", "#e6e6e6"),
+        ("foreground_bright", "#ffffff"),
+        ("danger", "#e06c75"),
+        ("notice", "#d19a66"),
+        ("warning", "#e5c07b"),
+        ("success", "#98c379"),
+        ("active", "#56b6c2"),
+        ("link", "#61afef"),
+        ("highlight", "#c678dd"),
+        ("special", "#be5046"),
+    ]
+    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+    .into();
+    let palette = design_system_v1::import::from_vogix16_roles(&file).unwrap();
+    let base16: HashMap<String, String> = [
+        ("base00", "background"),
+        ("base03", "foreground_comment"),
+        ("base05", "foreground_text"),
+        ("base07", "foreground_bright"),
+        ("base08", "danger"),
+        ("base0a", "warning"),
+        ("base0b", "success"),
+        ("base0c", "active"),
+        ("base0d", "link"),
+        ("base0e", "highlight"),
+    ]
+    .map(|(slot, key)| (slot.to_owned(), file[key].clone()))
+    .into();
+    let placed = design_system_v1::import::import_base16(&base16)
+        .unwrap()
+        .levels;
+    let channels = |hex: &str| {
+        [1, 3, 5].map(|at| i16::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap()))
+    };
+    for (scale, role) in [
+        (design_system_v1::Scale::Danger, "danger"),
+        (design_system_v1::Scale::Success, "success"),
+        (design_system_v1::Scale::Warning, "warning"),
+        (design_system_v1::Scale::Link, "link"),
+        (design_system_v1::Scale::Highlight, "highlight"),
+        (design_system_v1::Scale::Active, "active"),
+    ] {
+        let level = i8::try_from(placed[role]).unwrap();
+        let got = design_system_v1::level(&palette, scale, level, 10, None).unwrap();
+        let near = channels(&got)
+            .iter()
+            .zip(channels(&file[role]))
+            .all(|(a, b)| (a - b).abs() <= 1);
+        assert!(
+            near,
+            "{role} at level {level}: {got}, the file's {}",
+            file[role]
+        );
+    }
+}

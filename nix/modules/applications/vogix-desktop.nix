@@ -36,14 +36,26 @@ let
     ;
 
   toSnake = lib.replaceStrings [ "-" ] [ "_" ];
+  designSystemV1 = import ../lib/design-system-v1.nix { inherit lib; };
+  # theme.json's `levels` for a v1 palette, by the design system's own
+  # polarity rule, which both render layers share (decisions/0247 A).
+  levelsOf = v1: designSystemV1.levelsDocument
+    (designSystemV1.levelKeys v1 (designSystemV1.polarityOf v1.background v1.foreground));
 
   # The contract document. `builtins.toJSON` renders attrset keys sorted, so
   # the byte layout is deterministic — the Tera templates mirror it.
-  themeJson = { meta, palette, semantic }:
+  # The pinentry Gate's three levels (PE2k) are the `levels` entries: each
+  # equals its scale's level, foreground -5 and -3 and warning -4.
+  themeJson = { meta, palette, semantic, levels }:
     builtins.toJSON {
       schema = 1;
       inherit (meta) theme variant scheme polarity;
-      inherit palette semantic;
+      inherit palette levels;
+      semantic = semantic // {
+        foreground_minus_5 = builtins.elemAt levels.foreground 5;
+        foreground_minus_3 = builtins.elemAt levels.foreground 7;
+        warning_minus_4 = builtins.elemAt levels.warning 6;
+      };
       backgrounds = [ ];
     };
 
@@ -55,6 +67,7 @@ let
       inherit meta;
       palette = lib.genAttrs baseSlots (slot: colors.${slot});
       semantic = semanticFromBase16 colors;
+      levels = levelsOf (if meta.scheme == "base24" then designSystemV1.fromBase24 colors else (designSystemV1.importBase16 colors).palette);
     };
 
 in
@@ -76,10 +89,16 @@ in
     # values re-keyed through the canonical slot table's inverse.
     vogix16 = { colors, meta }:
       let
-        semantic = lib.mapAttrs' (name: lib.nameValuePair (toSnake name)) colors;
+        snake = lib.mapAttrs' (name: lib.nameValuePair (toSnake name)) colors;
+        # a v1 theme carries its levels (vogix16-import); an old-format one
+        # goes through base16 by its roles (0247 Changes)
+        semantic = lib.filterAttrs (name: _: !lib.hasPrefix "level_" name) snake;
       in
       themeJson {
         inherit meta semantic;
+        levels =
+          if snake ? level_active_0 then designSystemV1.levelsDocument snake
+          else levelsOf (designSystemV1.fromVogix16Roles snake);
         palette = lib.mapAttrs (_slot: key: semantic.${key}) semanticFromSlot;
       };
 
@@ -93,6 +112,7 @@ in
         inherit meta;
         palette = base16FromAnsi16 colors;
         semantic = semanticFromAnsi16 colors;
+        levels = levelsOf (designSystemV1.fromAnsi16 colors);
       };
   };
 }

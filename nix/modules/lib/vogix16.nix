@@ -106,7 +106,9 @@ let
   # computed for every theme. Defined once, here.
   derivedSemanticColors = baseColors: {
     selection = baseColors.selection or baseColors.base0C;
-  } // levelsFrom vogix16RoleSlots baseColors;
+  } // levelsFrom vogix16RoleSlots baseColors
+  # a v1 theme's levels pass through to theme.json (MT1b3); never semantic keys
+  // lib.filterAttrs (name: _: lib.hasPrefix "level_" name) baseColors;
   # praxis's 16 snake_case semantic keys and the derived ones, sorted.
   semanticKeys = lib.sort (a: b: a < b)
     (builtins.attrNames (semanticColorsSnake (lib.genAttrs baseSlots (s: s))) ++ derivedSemanticKeys);

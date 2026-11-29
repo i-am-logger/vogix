@@ -292,9 +292,63 @@ let
     };
   roles = [ "danger" "success" "warning" "link" "highlight" "active" ];
 
+  # ── the levels theme.json carries (decisions/0247 A; MT1b3) ──
+  # Every scale's levels -steps..+steps, carried beside the slots as
+  # level_<scale>_<j + steps> and lifted into theme.json's `levels`.
+  levelScales = [ "active" "background" "danger" "foreground" "highlight" "link" "success" "warning" ];
+  levelKey = scale: j: "level_${scale}_${toString (j + steps)}";
+  levelKeys = colors: polarity: lib.listToAttrs (lib.concatMap
+    (scale: map (j: lib.nameValuePair (levelKey scale j) (level colors scale j steps polarity)) (lib.range (-steps) steps))
+    levelScales);
+  levelsDocument = colors: { inherit steps; }
+    // lib.genAttrs levelScales (scale: map (j: colors.${levelKey scale j}) (lib.range (-steps) steps));
+  # The v1 palette of each other scheme (DS §8): base24 and ANSI 16 carry their
+  # brights; an old-format vogix16 table goes through base16 by its roles.
+  fromBase24 = colors:
+    let c = lib.mapAttrs' (key: value: lib.nameValuePair (lib.toLower key) (normalize value)) colors; in {
+      background = c.base00;
+      danger = c.base08;
+      success = c.base0b;
+      warning = c.base0a;
+      link = c.base0d;
+      highlight = c.base0e;
+      active = c.base0c;
+      foreground = c.base05;
+      background-bright = c.base03;
+      danger-bright = c.base12;
+      success-bright = c.base14;
+      warning-bright = c.base13;
+      link-bright = c.base16;
+      highlight-bright = c.base17;
+      active-bright = c.base15;
+      foreground-bright = c.base07;
+    };
+  fromAnsi16 = colors: lib.listToAttrs (lib.imap0
+    (i: slot: lib.nameValuePair slot (normalize colors."color${lib.fixedWidthNumber 2 i}"))
+    (scaleOrder ++ map (s: "${s}-bright") scaleOrder));
+  scaleOrder = [ "background" "danger" "success" "warning" "link" "highlight" "active" "foreground" ];
+  fromVogix16Roles = s: (importBase16 {
+    base00 = s.background;
+    base01 = s.background_surface;
+    base02 = s.background_selection;
+    base03 = s.foreground_comment;
+    base04 = s.foreground_border;
+    base05 = s.foreground_text;
+    base06 = s.foreground_heading;
+    base07 = s.foreground_bright;
+    base08 = s.danger;
+    base09 = s.notice;
+    base0A = s.warning;
+    base0B = s.success;
+    base0C = s.active;
+    base0D = s.link;
+    base0E = s.highlight;
+    base0F = s.special;
+  }).palette;
+
 in
 {
-  inherit roleKeys level deriveBright endsThrough importBase16;
+  inherit roleKeys level deriveBright endsThrough importBase16 polarityOf levelKey levelKeys levelsDocument fromBase24 fromAnsi16 fromVogix16Roles;
 
   # The v1 role keys a colour table lacks; [ ] for a complete v1 file
   missingRoles = colors: builtins.filter (k: !(colors ? ${k})) roleKeys;

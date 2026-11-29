@@ -50,6 +50,7 @@ pub fn load_theme_colors<P: AsRef<Path>>(
 
 /// vogix's derived keys (DERIVED_SEMANTIC_KEYS) for a scheme's colour map.
 pub(crate) fn add_derived_keys(colors: &mut HashMap<String, String>, scheme: Scheme) {
+    add_level_keys(colors, scheme);
     // Every theme has the one selection colour (SEL1); without design-system
     // levels it is the scheme's own active slot.
     let active_slot = match scheme {
@@ -84,5 +85,26 @@ pub(crate) fn add_derived_keys(colors: &mut HashMap<String, String>, scheme: Sch
         {
             colors.insert(key.to_owned(), hex);
         }
+    }
+}
+
+/// Every scale's levels (decisions/0247 A) for a theme that does not carry
+/// them yet: its v1 palette through the design system's §8 import, at the
+/// design system's own polarity rule, as the Nix generator computes them.
+fn add_level_keys(colors: &mut HashMap<String, String>, scheme: Scheme) {
+    use design_system_v1::import;
+    if colors.contains_key(&design_system_v1::level_key(Scale::Active, 0)) {
+        return;
+    }
+    let palette = match scheme {
+        Scheme::Vogix16 => import::from_vogix16_roles(colors),
+        Scheme::Base16 => import::import_base16(colors).map(|imported| imported.palette),
+        Scheme::Base24 => import::from_base24(colors),
+        Scheme::Ansi16 => import::from_ansi16(colors),
+    };
+    if let Some(palette) = palette
+        && let Some(keys) = design_system_v1::level_keys(&palette, import::polarity_of(&palette))
+    {
+        colors.extend(keys);
     }
 }
