@@ -1165,7 +1165,16 @@ pub fn run(
 
     loop {
         // Writes that ended at once (a full queue, no socket) before this poll.
-        apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
+        let answered = apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
+        leave_mode_at_lock(
+            answered,
+            &mut router,
+            &mut vdev,
+            &mut hypr,
+            &mut requests,
+            &mut undelivered,
+            session.as_mut(),
+        );
         // Rebuild the poll set each iteration from the LIVE device slots plus the
         // fixed trailing aux fds. The device count changes under hotplug, so the
         // aux indices can't be constants — derive them from the live count, and
@@ -1256,7 +1265,16 @@ pub fn run(
             pollfds.iter().map(rustix::event::PollFd::revents).collect();
         drop(pollfds);
         requests.advance(Instant::now());
-        apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
+        let answered = apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
+        leave_mode_at_lock(
+            answered,
+            &mut router,
+            &mut vdev,
+            &mut hypr,
+            &mut requests,
+            &mut undelivered,
+            session.as_mut(),
+        );
         if let Some(socket) = session.as_mut() {
             let signal = socket.on_ready(ready.get(session_base..).unwrap_or_default());
             if signal == super::session_socket::Signal::ReturnToRoot {
@@ -1837,15 +1855,14 @@ fn execute(
     }
     // Asked once per batch, before its first Hyprland write or mode change (F3a):
     // human-rate, never per plain key.
-    let mut lock = None;
+    requests.begin_batch();
+    let lock = None;
+    let mut lock_question = LockQuestion::NotAsked;
     for e in fx {
         match e {
             Effect::Emit { code, value } => emit_key(vdev, code, value),
             Effect::Dispatch(action) => {
-                if asked(&mut lock, hypr) == SessionLock::Locked {
-                    log::info!("dispatch '{action}' dropped: locked");
-                    continue;
-                }
+                lock_question.ask(hypr, requests);
                 // Best-effort + self-healing: if we have no socket yet (no
                 // compositor when we started, or it restarted) try to find one
                 // now. A dispatch error means the socket went stale, so drop it
@@ -1875,11 +1892,7 @@ fn execute(
                 }
             }
             Effect::Keyword { key, value } => {
-                if asked(&mut lock, hypr) == SessionLock::Locked {
-                    log::info!("keyword '{key}' owed: locked");
-                    undelivered.failed(key, value, Instant::now());
-                    continue;
-                }
+                lock_question.ask(hypr, requests);
                 // Mode-visibility surface (border colour). The same self-healing
                 // path as Dispatch, and it never blocks the engine; a write that
                 // does not land is owed, and `Undelivered` sends it again.
@@ -1909,7 +1922,7 @@ fn execute(
             Effect::ModeChanged(mode) => {
                 // A mode change is asked about too, so a mode with no border
                 // write still returns to the root at the lock.
-                let _ = asked(&mut lock, hypr);
+                lock_question.ask(hypr, requests);
                 // The desktop shell's MODE cell reads the published mode.
                 publish_mode(&mode);
                 log::info!("mode → {mode}");
@@ -1944,9 +1957,24 @@ fn apply_outcomes(
     requests: &mut CompositorRequests,
     hypr: &mut Option<super::hypr::Hypr>,
     undelivered: &mut Undelivered,
-) {
+) -> Option<SessionLock> {
+    let mut answered = None;
     for outcome in requests.take_outcomes() {
         match outcome {
+            Outcome::Answered(lock) => answered = Some(lock),
+            Outcome::Withheld(Request::Dispatch(action)) => {
+                log::info!("dispatch '{action}' dropped: locked")
+            }
+            Outcome::Withheld(Request::Keyword { key, value }) => {
+                log::info!("keyword '{key}' owed: locked");
+                undelivered.failed(key, value, Instant::now());
+            }
+            Outcome::Withheld(Request::LockQuestion)
+            | Outcome::Delivered(Request::LockQuestion) => {}
+            Outcome::Failed(Request::LockQuestion, e) => {
+                log::warn!("`locked` query failed: {e}; will re-discover the compositor");
+                *hypr = None;
+            }
             Outcome::Delivered(Request::Dispatch(action)) => log::debug!("dispatch ok: '{action}'"),
             Outcome::Delivered(Request::Keyword { key, value }) => {
                 log::debug!("keyword ok: '{key} {value}'");
@@ -1963,15 +1991,32 @@ fn apply_outcomes(
             }
         }
     }
+    answered
 }
 
-fn asked(lock: &mut Option<SessionLock>, hypr: &mut Option<super::hypr::Hypr>) -> SessionLock {
-    *lock.get_or_insert_with(|| {
+/// Whether this batch has asked the lock question yet.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LockQuestion {
+    NotAsked,
+    Asked,
+}
+
+impl LockQuestion {
+    /// Ask once per batch, ahead of its first compositor write or mode change
+    /// (F3a); the writes queue behind the answer, and keys never wait on it.
+    fn ask(&mut self, hypr: &mut Option<super::hypr::Hypr>, requests: &mut CompositorRequests) {
+        if *self == Self::Asked {
+            return;
+        }
+        *self = Self::Asked;
         if hypr.is_none() {
             *hypr = super::hypr::Hypr::discover();
         }
-        SessionLock::ask_keeping_live(hypr)
-    })
+        if let Some(h) = hypr.as_ref() {
+            let query = super::session_lock::LOCKED_QUERY.to_owned();
+            requests.submit(h.socket_path().clone(), query, Request::LockQuestion);
+        }
+    }
 }
 
 /// After a batch that found the session locked, returns the router to its root
@@ -3171,6 +3216,8 @@ mod slow_compositor_tests {
         };
         let mut undelivered = Undelivered::default();
         let mut requests = CompositorRequests::default();
+        // The engine is asked once per handle; the batch runs in the steady state.
+        let _provider = hypr.as_ref().and_then(super::super::hypr::Hypr::provider);
         let fx = vec![
             Effect::Dispatch(BINDING_ACTION.to_owned()),
             Effect::Emit {
@@ -3197,18 +3244,26 @@ mod slow_compositor_tests {
             "LD2-KEY-HELD: the key after a binding waited {waited:?} on the compositor"
         );
         let settle_by = Instant::now() + WRITE_SEEN_WITHIN;
-        let outcomes = loop {
+        // The lock answer ends first (LD2j), then the binding's write.
+        let mut outcomes = Vec::new();
+        while !outcomes.iter().any(|o| {
+            matches!(
+                o,
+                Outcome::Delivered(Request::Dispatch(_)) | Outcome::Failed(Request::Dispatch(_), _)
+            )
+        }) && Instant::now() <= settle_by
+        {
             requests.advance(Instant::now());
-            let outcomes = requests.take_outcomes();
-            if !outcomes.is_empty() || Instant::now() > settle_by {
-                break outcomes;
-            }
+            outcomes.extend(requests.take_outcomes());
             std::thread::sleep(KEY_DEADLINE);
-        };
+        }
         assert!(
             matches!(
                 outcomes.as_slice(),
-                [Outcome::Delivered(Request::Dispatch(_))]
+                [
+                    Outcome::Answered(SessionLock::Unlocked),
+                    Outcome::Delivered(Request::Dispatch(_))
+                ]
             ),
             "the binding's write ended as {outcomes:?}"
         );
@@ -3218,6 +3273,172 @@ mod slow_compositor_tests {
         assert!(
             write.contains(BINDING_ACTION),
             "the compositor got {write:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod lock_question_tests {
+    //! LD2j (research/LD1.md fix 3): the lock question is asked without
+    //! blocking keys. While its answer is pending, a batch's compositor writes
+    //! wait behind it; a Locked answer drops them (F3a), and plain keys go out.
+    use super::*;
+    use std::io::{Read, Write};
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::Duration;
+
+    const SLOW_UNLOCKED: Duration = Duration::from_millis(300);
+    const SLOW_LOCKED: Duration = Duration::from_millis(150);
+    /// The most a plain key may wait (research/LD1.md).
+    const KEY_DEADLINE: Duration = Duration::from_millis(5);
+    /// How long the test lets the compositor writes play out.
+    const SETTLE_WITHIN: Duration = Duration::from_secs(1);
+    const REQUEST_BUFFER: usize = 4096;
+    const STATUS_REQUEST: &str = "j/status";
+    const STATUS_REPLY: &str = r#"{"configProvider": "hyprlang"}"#;
+    const LOCKED_REQUEST: &str = "locked";
+    const UNLOCKED_REPLY: &str = "false";
+    const LOCKED_REPLY: &str = "true";
+    const OK_REPLY: &str = "ok";
+    const BINDING_ACTION: &str = "exec true";
+    const KEY_A: u16 = 30;
+    const KEY_DOWN: i32 = 1;
+
+    /// One request the stub compositor answered, and when it answered.
+    struct Seen {
+        request: String,
+        answered_at: Instant,
+    }
+
+    struct RecordingDevice {
+        emitted_at: Vec<Instant>,
+    }
+
+    impl KeyEmitter for RecordingDevice {
+        fn emit_keys(&mut self, _: &[evdev::InputEvent]) -> std::io::Result<()> {
+            self.emitted_at.push(Instant::now());
+            Ok(())
+        }
+    }
+
+    /// A compositor that answers the lock question with `lock_reply` after
+    /// `lock_delay` and everything else at once, and reports each answer.
+    fn compositor(
+        dir: &Path,
+        lock_delay: Duration,
+        lock_reply: &'static str,
+    ) -> (PathBuf, Receiver<Seen>) {
+        let socket = dir.join(".socket.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bind the stub");
+        let (sent, seen) = channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut request = [0_u8; REQUEST_BUFFER];
+                let read = stream.read(&mut request).unwrap_or_default();
+                let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                let reply = match request.as_str() {
+                    STATUS_REQUEST => STATUS_REPLY,
+                    LOCKED_REQUEST => {
+                        std::thread::sleep(lock_delay);
+                        lock_reply
+                    }
+                    _ => OK_REPLY,
+                };
+                drop(stream.write_all(reply.as_bytes()));
+                drop(sent.send(Seen {
+                    request,
+                    answered_at: Instant::now(),
+                }));
+            }
+        });
+        (socket, seen)
+    }
+
+    /// Run one batch, a binding then a plain key, and let its writes play out:
+    /// how long the key waited, and what the compositor answered.
+    fn binding_then_key(lock_delay: Duration, lock_reply: &'static str) -> (Duration, Vec<Seen>) {
+        let dir = tempfile::tempdir().expect("a socket folder");
+        let (socket, seen) = compositor(dir.path(), lock_delay, lock_reply);
+        let mut hypr = Some(super::super::hypr::Hypr::at(socket));
+        let mut device = RecordingDevice {
+            emitted_at: Vec::new(),
+        };
+        let mut requests = CompositorRequests::default();
+        let mut undelivered = Undelivered::default();
+        // The engine is asked once per handle; the batch runs in the steady state.
+        let _provider = hypr.as_ref().and_then(super::super::hypr::Hypr::provider);
+        let fx = vec![
+            Effect::Dispatch(BINDING_ACTION.to_owned()),
+            Effect::Emit {
+                code: KEY_A,
+                value: KEY_DOWN,
+            },
+        ];
+        let start = Instant::now();
+        let _lock = execute(
+            &mut device,
+            &mut hypr,
+            &mut requests,
+            &mut undelivered,
+            None,
+            fx,
+        );
+        let waited = device
+            .emitted_at
+            .first()
+            .expect("the key was emitted")
+            .duration_since(start);
+        let settle_by = Instant::now() + SETTLE_WITHIN;
+        while Instant::now() < settle_by {
+            requests.advance(Instant::now());
+            drop(requests.take_outcomes());
+            std::thread::sleep(KEY_DEADLINE);
+        }
+        (
+            waited,
+            seen.try_iter()
+                .filter(|s| s.request != STATUS_REQUEST)
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_slow_unlocked_answer_holds_the_binding_not_the_key() {
+        let (waited, seen) = binding_then_key(SLOW_UNLOCKED, UNLOCKED_REPLY);
+        assert!(
+            waited < KEY_DEADLINE,
+            "LD2J-KEY-HELD: the key waited {waited:?} on the lock question"
+        );
+        let lock = seen
+            .iter()
+            .find(|s| s.request == LOCKED_REQUEST)
+            .expect("the lock question was asked");
+        let binding = seen
+            .iter()
+            .find(|s| s.request.contains(BINDING_ACTION))
+            .expect("the binding was sent");
+        assert!(
+            binding.answered_at >= lock.answered_at,
+            "the binding went out before the lock answer"
+        );
+    }
+
+    #[test]
+    fn a_locked_answer_drops_the_binding_and_keys_still_go_out() {
+        let (waited, seen) = binding_then_key(SLOW_LOCKED, LOCKED_REPLY);
+        assert!(
+            waited < KEY_DEADLINE,
+            "LD2J-KEY-HELD: the key waited {waited:?} on the lock question"
+        );
+        assert!(
+            seen.iter().any(|s| s.request == LOCKED_REQUEST),
+            "the lock question was asked"
+        );
+        assert!(
+            !seen.iter().any(|s| s.request.contains(BINDING_ACTION)),
+            "LD2J-SENT-WHILE-LOCKED: the binding reached a locked session"
         );
     }
 }
