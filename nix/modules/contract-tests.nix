@@ -48,12 +48,12 @@ let
     polarity = "dark";
   };
 
-  vogix16Json = gen.schemes.vogix16 {
+  vogix16Json = gen.contractSchemes.vogix16 {
     # As the real feeds pass it (generators.nix): praxis's 16 and the derived keys.
     colors = v16.semanticColors rawBase // v16.derivedSemanticColors rawBase;
     meta = mkMeta "vogix16";
   };
-  base16Json = gen.schemes.base16 { colors = rawBase; meta = mkMeta "base16"; };
+  base16Json = gen.contractSchemes.base16 { colors = rawBase; meta = mkMeta "base16"; };
 
   ansiColors = lib.listToAttrs
     (builtins.genList
@@ -66,7 +66,7 @@ let
     selection_bg = "#050505";
     selection_fg = "#060606";
   };
-  ansi16Json = gen.schemes.ansi16 { colors = ansiColors; meta = mkMeta "ansi16"; };
+  ansi16Json = gen.contractSchemes.ansi16 { colors = ansiColors; meta = mkMeta "ansi16"; };
 
   parsed = builtins.mapAttrs (_: builtins.fromJSON) {
     vogix16 = vogix16Json;

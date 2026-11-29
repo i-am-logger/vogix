@@ -354,6 +354,33 @@ fn theme_json_template_matches_nix_generator_bytes() {
     assert_eq!(rendered, THEME_JSON_GOLDEN);
 }
 
+/// The build step (`vogix theme levels`) completes what Nix evaluation now
+/// emits, the golden without its levels and derived levels, into the golden
+/// itself: the shipped theme.json is the one the contract pins (MT1b3).
+#[test]
+fn the_levels_build_step_completes_the_nix_golden() {
+    use crate::theme::loader::{DERIVED_SEMANTIC_KEYS, LevelsPalette, theme_json_with_levels};
+    use serde_json::{Map, Value};
+    let mut evaluated: Map<String, Value> = serde_json::from_str(THEME_JSON_GOLDEN).unwrap();
+    evaluated.remove("levels");
+    let mut semantic = evaluated["semantic"].as_object().unwrap().clone();
+    let colors: HashMap<String, String> = semantic
+        .iter()
+        .map(|(key, hex)| (key.clone(), hex.as_str().unwrap().to_owned()))
+        .collect();
+    for key in &DERIVED_SEMANTIC_KEYS[1..] {
+        semantic.remove(*key);
+    }
+    evaluated.insert("semantic".to_owned(), Value::Object(semantic));
+    let completed = theme_json_with_levels(
+        &serde_json::to_string(&evaluated).unwrap(),
+        &colors,
+        LevelsPalette::Imported,
+    )
+    .unwrap();
+    assert_eq!(completed, THEME_JSON_GOLDEN.trim_end());
+}
+
 /// The cache layer from a vogix16 theme FILE, as it renders a real theme:
 /// the runtime loader derives the semantic keys and their slots from
 /// praxis's Vogix16Semantic, and the result is the golden line the Nix

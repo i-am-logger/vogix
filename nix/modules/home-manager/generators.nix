@@ -82,6 +82,8 @@ let
     , scheme
     , meta
     , palettes
+    , variant ? { }
+    , package ? null
     ,
     }:
     app:
@@ -165,6 +167,14 @@ let
         ''
           mkdir -p "$out/${app}/${configDir}"
           cp "${configFile}" "$out/${app}/${configFileName}"
+        ''
+      else if appModule ? levelsStep && package != null then
+      # THEME-FILE-ONLY app whose file a build step completes (vogix-desktop's
+      # levels, decisions/0247): its own derivation per theme × variant, so
+      # evaluation never computes them and a vogix change rebuilds only them
+        ''
+          mkdir -p "$out/${app}/${configDir}"
+          cp ${appModule.levelsStep { inherit pkgs package colors meta variant; text = generatedOutput; }} "$out/${app}/${configFileName}"
         ''
       else
       # THEME-FILE-ONLY app (console, ripgrep): direct string output
@@ -284,6 +294,8 @@ let
                   meta
                   palettes
                   ;
+                variant = variantData;
+                package = cfg.package or null;
               }) themedApps}
               ${backgroundsSetup}
             ''

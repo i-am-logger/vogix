@@ -438,6 +438,38 @@ pub(super) fn level_keys(
     Some(keys)
 }
 
+/// theme.json's `levels` from a theme's level keys: `steps` and each scale's
+/// colours from -steps to +steps, as the Nix lib's `levelsDocument`.
+pub(super) fn levels_document(
+    keys: &HashMap<String, String>,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let top = i8::try_from(DEFAULT_STEPS).ok()?;
+    let mut document = serde_json::Map::new();
+    document.insert("steps".to_owned(), serde_json::Value::from(DEFAULT_STEPS));
+    for scale in Scale::ALL {
+        let levels = (-top..=top)
+            .map(|j| {
+                keys.get(&level_key(scale, j))
+                    .cloned()
+                    .map(serde_json::Value::String)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        document.insert(scale.key().to_owned(), serde_json::Value::Array(levels));
+    }
+    Some(document)
+}
+
+/// The derived levels (PE2k) a theme's level keys hold, keyed as theme.json's
+/// `semantic` carries them.
+pub(super) fn derived_levels(
+    keys: &HashMap<String, String>,
+) -> Option<Vec<(&'static str, String)>> {
+    DERIVED_LEVELS
+        .iter()
+        .map(|(key, scale, level)| Some((*key, keys.get(&level_key(*scale, level.steps))?.clone())))
+        .collect()
+}
+
 pub(super) mod import {
     use super::{
         JND, Polarity, Scale, delta_eok, encoded, gamut_map, hex_to_oklab, in_gamut,

@@ -37,16 +37,19 @@ let
       polarity = parsed.polarity or "dark";
       raw = parsed.colors or { };
       missingRoles = designSystemV1.missingRoles raw;
+      isSlots = builtins.all (slot: raw ? ${slot}) baseSlots;
       colors =
-        if builtins.all (slot: raw ? ${slot}) baseSlots then raw
-        # a v1 file also carries every scale's levels (decisions/0247 A)
-        else if missingRoles == [ ] then designSystemV1.toVogix16 raw // designSystemV1.levelKeys raw polarity
+        if isSlots then raw
+        else if missingRoles == [ ] then designSystemV1.toVogix16 raw
         else
           throw "${themeDir}/${filename}: neither the vogix16 slots base00..base0F nor design-system v1's roles (missing: ${lib.concatStringsSep ", " missingRoles})";
     in
     {
       inherit variantName polarity colors;
-    };
+    }
+    # a v1 file's own roles: its levels are computed from them at build time
+    # (decisions/0247 A, vogix theme levels)
+    // lib.optionalAttrs (!isSlots && missingRoles == [ ]) { designSystem = raw; };
 
   # Import a single theme directory with all its variants
   importThemeDir =
@@ -65,9 +68,9 @@ let
         map
           (
             v:
-            lib.nameValuePair v.variantName {
+            lib.nameValuePair v.variantName ({
               inherit (v) polarity colors;
-            }
+            } // lib.optionalAttrs (v ? designSystem) { inherit (v) designSystem; })
           )
           parsedVariants
       );
