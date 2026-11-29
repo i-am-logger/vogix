@@ -731,6 +731,11 @@
 
           # starship.toml has one owner (#15E, nix/checks/starship-config-owner.nix).
           # Every file vogix links has one owner (HX2, nix/checks/config-owners.nix).
+          # A changed default reaches only a link still on the old one (AWR7).
+          default-theme-follow = import ./nix/checks/default-theme-follow.nix {
+            inherit pkgs home-manager self;
+          };
+
           config-owners = import ./nix/checks/config-owners.nix {
             inherit pkgs home-manager self;
           };

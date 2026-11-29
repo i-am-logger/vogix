@@ -730,14 +730,25 @@ in
         VOGIX_CONFIG_EOF
         $VERBOSE_ECHO "Generated config.toml at ${config.xdg.stateHome}/vogix/config.toml"
 
-        # Create initial current-theme symlink if it doesn't exist
+        # The current-theme link (AWR7, the architect's rule): created on the
+        # default when missing; moved to a changed default only while it still
+        # points at the default activation applied last (recorded in
+        # default-theme); anything else is the user's own pick and stays.
         _currentLink="${config.xdg.stateHome}/vogix/current-theme"
         _defaultTarget="${config.xdg.dataHome}/vogix/themes/${defaultThemeVariant}"
+        _defaultRecord="${config.xdg.stateHome}/vogix/default-theme"
+        _appliedDefault=""
+        if [ -f "$_defaultRecord" ]; then _appliedDefault="$(cat "$_defaultRecord")"; fi
 
         if [ ! -L "$_currentLink" ]; then
           $DRY_RUN_CMD ln -sfT "$_defaultTarget" "$_currentLink"
           $VERBOSE_ECHO "Created initial current-theme symlink: $_currentLink -> $_defaultTarget"
+        elif [ -n "$_appliedDefault" ] && [ "$_appliedDefault" != "$_defaultTarget" ] \
+          && [ "$(readlink "$_currentLink")" = "$_appliedDefault" ]; then
+          $DRY_RUN_CMD ln -sfT "$_defaultTarget" "$_currentLink"
+          $VERBOSE_ECHO "The default moved: $_currentLink -> $_defaultTarget (was $_appliedDefault)"
         fi
+        if [ -z "''${DRY_RUN_CMD:-}" ]; then printf '%s\n' "$_defaultTarget" > "$_defaultRecord"; fi
 
         # Create app config symlinks
         # These point to ~/.local/state/vogix/current-theme/{app}/{config}
