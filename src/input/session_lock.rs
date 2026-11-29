@@ -13,7 +13,7 @@ use std::io;
 use super::hypr::Hypr;
 
 /// The query Hyprland answers with `true` or `false`.
-const LOCKED_QUERY: &str = "locked";
+pub(crate) const LOCKED_QUERY: &str = "locked";
 /// The one answer that lets a write through.
 const UNLOCKED_REPLY: &str = "false";
 

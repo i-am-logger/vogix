@@ -14,19 +14,29 @@ use std::time::{Duration, Instant};
 
 use rustix::event::PollFlags;
 
+use super::session_lock::SessionLock;
+
 /// The most requests waiting behind the one in flight.
 const QUEUE_CAPACITY: usize = 64;
 /// How long a request may take before it is settled without a reply, as the
 /// blocking writes' read timeout did. A reply that never comes reads as ok,
 /// so a merely slow compositor does not churn the handle.
 const REPLY_DEADLINE: Duration = Duration::from_millis(200);
+/// The lock question's deadline, as the blocking `locked` query's read
+/// timeout was; no answer by then reads as locked (fail closed).
+const LOCK_ANSWER_DEADLINE: Duration = Duration::from_millis(500);
 const READ_CHUNK: usize = 512;
 
 /// What the key loop asked the compositor to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Request {
     Dispatch(String),
-    Keyword { key: String, value: String },
+    Keyword {
+        key: String,
+        value: String,
+    },
+    /// Is the session locked? Asked once per batch, ahead of its writes (F3a).
+    LockQuestion,
 }
 
 /// How a request ended.
@@ -34,6 +44,10 @@ pub(super) enum Request {
 pub(super) enum Outcome {
     Delivered(Request),
     Failed(Request, std::io::Error),
+    /// The lock question's answer: Locked unless the compositor said unlocked.
+    Answered(SessionLock),
+    /// Not sent: the session is locked, or not known to be unlocked.
+    Withheld(Request),
 }
 
 #[derive(Debug)]
@@ -58,12 +72,33 @@ pub(super) struct CompositorRequests {
     queue: VecDeque<Pending>,
     in_flight: Option<InFlight>,
     outcomes: Vec<Outcome>,
+    verdict: Verdict,
+}
+
+/// Where this batch stands on the lock question (LD2js). A write goes out
+/// only while a question is pending or answered unlocked; anything else,
+/// no question at all included, withholds it (fail closed, F3a).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    #[default]
+    NotAsked,
+    Pending,
+    Answered(SessionLock),
 }
 
 impl CompositorRequests {
     /// Queue `request`, sent to `socket` as `command`, and start it when
     /// nothing is in flight. A full queue fails it at once.
     pub(super) fn submit(&mut self, socket: PathBuf, command: String, request: Request) {
+        if request == Request::LockQuestion {
+            self.verdict = Verdict::Pending;
+        } else if !matches!(
+            self.verdict,
+            Verdict::Pending | Verdict::Answered(SessionLock::Unlocked)
+        ) {
+            self.outcomes.push(Outcome::Withheld(request));
+            return;
+        }
         if self.queue.len() >= QUEUE_CAPACITY {
             self.outcomes.push(Outcome::Failed(
                 request,
@@ -109,15 +144,18 @@ impl CompositorRequests {
                     return;
                 }
                 Step::Waiting | Step::Ended => self.settle(flight),
-                Step::Broken(error) => self
-                    .outcomes
-                    .push(Outcome::Failed(flight.pending.request, error)),
+                Step::Broken(error) => self.fail(flight.pending.request, error),
             }
             self.start_next();
         }
     }
 
     /// The requests that ended since the last call.
+    /// A new batch: its writes need a lock question of their own.
+    pub(super) fn begin_batch(&mut self) {
+        self.verdict = Verdict::NotAsked;
+    }
+
     pub(super) fn take_outcomes(&mut self) -> Vec<Outcome> {
         std::mem::take(&mut self.outcomes)
     }
@@ -133,23 +171,27 @@ impl CompositorRequests {
             });
             match stream {
                 Ok(stream) => {
+                    let wait = if pending.request == Request::LockQuestion {
+                        LOCK_ANSWER_DEADLINE
+                    } else {
+                        REPLY_DEADLINE
+                    };
                     let mut flight = InFlight {
                         stream,
                         pending,
                         written: 0,
                         reply: Vec::new(),
-                        deadline: Instant::now() + REPLY_DEADLINE,
+                        deadline: Instant::now() + wait,
                     };
                     match Self::step(&mut flight) {
                         Step::Waiting => self.in_flight = Some(flight),
                         Step::Ended => self.settle(flight),
                         Step::Broken(error) => {
-                            self.outcomes
-                                .push(Outcome::Failed(flight.pending.request, error));
+                            self.fail(flight.pending.request, error);
                         }
                     }
                 }
-                Err(error) => self.outcomes.push(Outcome::Failed(pending.request, error)),
+                Err(error) => self.fail(pending.request, error),
             }
         }
     }
@@ -181,6 +223,10 @@ impl CompositorRequests {
     /// End a request that was answered, or that ran out its deadline.
     fn settle(&mut self, flight: InFlight) {
         let reply = String::from_utf8_lossy(&flight.reply);
+        if flight.pending.request == Request::LockQuestion {
+            self.answer(SessionLock::from_reply(Ok(reply.into_owned())));
+            return;
+        }
         let outcome = if super::hypr::reply_is_ok(&reply) {
             Outcome::Delivered(flight.pending.request)
         } else {
@@ -195,8 +241,123 @@ impl CompositorRequests {
     }
 }
 
+impl CompositorRequests {
+    fn fail(&mut self, request: Request, error: std::io::Error) {
+        let lock_question = request == Request::LockQuestion;
+        self.outcomes.push(Outcome::Failed(request, error));
+        if lock_question {
+            self.answer(SessionLock::Locked);
+        }
+    }
+
+    /// A lock answer settles the writes queued behind it: Locked withholds
+    /// every one up to the next lock question (F3a).
+    fn answer(&mut self, lock: SessionLock) {
+        self.verdict = Verdict::Answered(lock);
+        if lock == SessionLock::Locked {
+            while self
+                .queue
+                .front()
+                .is_some_and(|next| next.request != Request::LockQuestion)
+            {
+                if let Some(withheld) = self.queue.pop_front() {
+                    self.outcomes.push(Outcome::Withheld(withheld.request));
+                }
+            }
+        }
+        self.outcomes.push(Outcome::Answered(lock));
+    }
+}
+
 enum Step {
     Waiting,
     Ended,
     Broken(std::io::Error),
+}
+
+#[cfg(test)]
+mod fail_closed_tests {
+    //! LD2js (security's read of LD2j): a write goes out only behind a lock
+    //! question that is pending or answered unlocked.
+    use super::*;
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+    use std::path::Path;
+
+    const SETTLE_WITHIN: Duration = Duration::from_secs(1);
+    const POLL_STEP: Duration = Duration::from_millis(5);
+    const REQUEST_BUFFER: usize = 4096;
+    const OK_REPLY: &str = "ok";
+    const BINDING: &str = "dispatch exec true";
+    const BINDING_ACTION: &str = "exec true";
+
+    /// A compositor at `socket` that answers every request "ok".
+    fn compositor(socket: &Path) {
+        let listener = UnixListener::bind(socket).expect("bind the stub");
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut request = [0_u8; REQUEST_BUFFER];
+                drop(stream.read(&mut request));
+                drop(stream.write_all(OK_REPLY.as_bytes()));
+            }
+        });
+    }
+
+    fn settle(requests: &mut CompositorRequests) -> Vec<Outcome> {
+        let mut outcomes = requests.take_outcomes();
+        let by = Instant::now() + SETTLE_WITHIN;
+        while requests.in_flight.is_some() && Instant::now() < by {
+            requests.advance(Instant::now());
+            outcomes.extend(requests.take_outcomes());
+            std::thread::sleep(POLL_STEP);
+        }
+        outcomes.extend(requests.take_outcomes());
+        outcomes
+    }
+
+    fn binding_withheld(outcomes: &[Outcome]) -> bool {
+        outcomes
+            .iter()
+            .any(|o| matches!(o, Outcome::Withheld(Request::Dispatch(a)) if a == BINDING_ACTION))
+    }
+
+    #[test]
+    fn a_write_with_no_lock_question_ahead_is_withheld() {
+        let dir = tempfile::tempdir().expect("a socket folder");
+        let socket = dir.path().join(".socket.sock");
+        compositor(&socket);
+        let mut requests = CompositorRequests::default();
+        requests.submit(
+            socket,
+            BINDING.to_owned(),
+            Request::Dispatch(BINDING_ACTION.to_owned()),
+        );
+        let outcomes = settle(&mut requests);
+        assert!(
+            binding_withheld(&outcomes),
+            "LD2JS-UNASKED-WRITE: a write with no lock question ahead ended as {outcomes:?}"
+        );
+    }
+
+    #[test]
+    fn a_question_that_fails_at_once_withholds_the_writes_after_it() {
+        let dir = tempfile::tempdir().expect("a socket folder");
+        let socket = dir.path().join(".socket.sock");
+        let mut requests = CompositorRequests::default();
+        // Nothing listens yet: the question's connect is refused inside submit.
+        let query = super::super::session_lock::LOCKED_QUERY.to_owned();
+        requests.submit(socket.clone(), query, Request::LockQuestion);
+        compositor(&socket);
+        requests.submit(
+            socket,
+            BINDING.to_owned(),
+            Request::Dispatch(BINDING_ACTION.to_owned()),
+        );
+        let outcomes = settle(&mut requests);
+        assert!(
+            binding_withheld(&outcomes),
+            "LD2JS-WRITE-AFTER-FAILED-QUESTION: the write after a refused question ended as {outcomes:?}"
+        );
+    }
 }
