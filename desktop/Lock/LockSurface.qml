@@ -54,9 +54,9 @@ WlSessionLockSurface {
 
             SequentialAnimation {
                 id: shake
-                NumberAnimation { target: box; property: "x"; to: box.x - 12; duration: 40 }
-                NumberAnimation { target: box; property: "x"; to: box.x + 12; duration: 80 }
-                NumberAnimation { target: box; property: "x"; to: box.x; duration: 40 }
+                NumberAnimation { target: box; property: "x"; to: box.x - 12; duration: Motion.shakeStep }
+                NumberAnimation { target: box; property: "x"; to: box.x + 12; duration: Motion.shakeSwing }
+                NumberAnimation { target: box; property: "x"; to: box.x; duration: Motion.shakeStep }
             }
 
             TextField {

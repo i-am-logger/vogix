@@ -45,14 +45,14 @@ Scope {
                     SequentialAnimation on x {
                         loops: Animation.Infinite
                         running: saver.visible
-                        NumberAnimation { to: saver.width * 0.5; duration: 60000; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 0; duration: 60000; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: saver.width * 0.5; duration: Motion.blobDriftX; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 0; duration: Motion.blobDriftX; easing.type: Easing.InOutSine }
                     }
                     SequentialAnimation on y {
                         loops: Animation.Infinite
                         running: saver.visible
-                        NumberAnimation { to: saver.height * 0.5; duration: 83000; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 0; duration: 83000; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: saver.height * 0.5; duration: Motion.blobDriftY; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 0; duration: Motion.blobDriftY; easing.type: Easing.InOutSine }
                     }
                 }
 
@@ -72,14 +72,14 @@ Scope {
                     SequentialAnimation on x {
                         loops: Animation.Infinite
                         running: saver.visible
-                        NumberAnimation { to: saver.width - clockText.width - 80; duration: 127000; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 80; duration: 127000; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: saver.width - clockText.width - 80; duration: Motion.clockDriftX; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 80; duration: Motion.clockDriftX; easing.type: Easing.InOutSine }
                     }
                     SequentialAnimation on y {
                         loops: Animation.Infinite
                         running: saver.visible
-                        NumberAnimation { to: saver.height - clockText.height - 80; duration: 101000; easing.type: Easing.InOutSine }
-                        NumberAnimation { to: 80; duration: 101000; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: saver.height - clockText.height - 80; duration: Motion.clockDriftY; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 80; duration: Motion.clockDriftY; easing.type: Easing.InOutSine }
                     }
                 }
             }

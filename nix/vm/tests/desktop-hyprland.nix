@@ -70,6 +70,9 @@ let
   shippedFont = (import ../../modules/desktop/defaults.nix { }).font.size;
   runFont = if fontSize == null then shippedFont else fontSize;
 
+  # release's switch gate for ads-dev1, byte for byte (decisions/0245, FX1v).
+  switchGate = ./switch-gate.sh;
+
   # Hyprland 0.57 removed the hyprlang config provider and its IPC; the
   # `hyprlang` node runs only against an older Hyprland
   hyprlangSupported = lib.versionOlder pkgs.hyprland.version "0.57";
@@ -1099,6 +1102,35 @@ pkgs.testers.nixosTest {
         d.unlock()
         hyprland_unlocked("Hyprland reports the session unlocked after the IPC-blocked switch")
 
+    def gate_switch_gate(d: Desktop) -> None:
+        # FX1v (decisions/0245): release's switch gate, unchanged, holds while
+        # the session is locked, passes once it is unlocked, and holds while
+        # locked with the shell stopped. The gate refuses without its proof
+        # file, a host path; a placeholder here lets it reach the lock read.
+        d.m.succeed("mkdir -p /home/logger/Code/logger/.build/myoslabs-release"
+                    " && echo vm > /home/logger/Code/logger/.build/myoslabs-release/switch-gate.proof"
+                    " && chmod -R a+rX /home/logger")
+
+        def switch_gate(what: str) -> tuple[int, str]:
+            rc, out = d.m.execute(d.user("bash ${switchGate} 2>&1"))
+            print(f"switch-gate [{what}] rc={rc}: {out.strip()}")
+            return rc, out
+
+        d.lock()
+        rc, out = switch_gate("locked")
+        assert rc == 1 and "output='secure'" in out and "GATE: FAIL (hold)" in out, \
+            f"the gate must hold while locked: rc={rc} {out!r}"
+        d.unlock()
+        rc, out = switch_gate("unlocked")
+        assert rc == 0 and "GATE: PASS (unlocked)" in out, \
+            f"the gate must pass once unlocked: rc={rc} {out!r}"
+        d.lock()
+        d.run("systemctl --user stop vogix-desktop")
+        rc, out = switch_gate("locked, shell stopped")
+        assert rc == 1 and "output='unlocked (no shell instance)'" in out and "GATE: FAIL (hold)" in out, \
+            f"the gate must hold while locked with the shell stopped: rc={rc} {out!r}"
+
+
     def gate_display_runtime(d: Desktop) -> None:
         # D1 acceptance, through the daemon and CLI: `set` applies, an
         # unconfirmed change reverts within the 15 s window, a confirmed one
@@ -1246,6 +1278,8 @@ pkgs.testers.nixosTest {
     luks_desktop = Desktop(luks, "lua")
     luks_desktop.boot()
     gate("luks root-gauge-device", lambda: gate_root_gauge_device(luks_desktop))
+    # Last on this node: it leaves the session locked with the shell stopped.
+    gate("luks switch-gate", lambda: gate_switch_gate(luks_desktop))
     luks.shutdown()
 
     if failures:

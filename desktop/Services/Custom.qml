@@ -15,15 +15,25 @@ Singleton {
     readonly property var defs: Config.custom
     readonly property list<string> names: Object.keys(defs)
 
-    // name → how many cells exist, and how many are live; each reassigned
-    // whole so every runner's bindings re-evaluate.
-    property var placedRefs: ({})
-    property var liveRefs: ({})
+    // Per cell name, how many cells exist and how many are live. A count
+    // changes on its CustomRef, so the runner reading it re-evaluates.
+    property list<CustomRef> placedRefs
+    property list<CustomRef> liveRefs
 
-    function _count(refs: var, name: string, delta: int): var {
-        const next = Object.assign({}, refs);
-        next[name] = Math.max(0, (next[name] ?? 0) + delta);
-        return next;
+    function countOf(refs: list<CustomRef>, name: string): int {
+        return refs.find(r => r.name === name)?.count ?? 0;
+    }
+
+    // The refs with name's count moved by delta; a new name gets its ref.
+    function _count(refs: list<CustomRef>, name: string, delta: int): list<CustomRef> {
+        const ref = refs.find(r => r.name === name) ?? refType.createObject(root, { name: name });
+        ref.count = Math.max(0, ref.count + delta);
+        return refs.includes(ref) ? refs : Array.from(refs).concat([ref]);
+    }
+
+    Component {
+        id: refType
+        CustomRef {}
     }
 
     function place(name: string): void {
@@ -42,7 +52,7 @@ Singleton {
         root.liveRefs = root._count(root.liveRefs, name, -1);
     }
 
-    function runner(name: string): var {
+    function runner(name: string): CustomRunner {
         const all = runners.instances;
         for (let i = 0; i < all.length; i++) {
             if (all[i].name === name)
@@ -78,12 +88,12 @@ Singleton {
         CustomRunner {
             id: entry
 
-            required property var modelData
+            required property string modelData
 
             name: entry.modelData
             def: root.defs[entry.modelData] ?? ({})
-            placed: (root.placedRefs[entry.modelData] ?? 0) > 0
-            active: (root.liveRefs[entry.modelData] ?? 0) > 0
+            placed: root.countOf(root.placedRefs, entry.modelData) > 0
+            active: root.countOf(root.liveRefs, entry.modelData) > 0
         }
     }
 }

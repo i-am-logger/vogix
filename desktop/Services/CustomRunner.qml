@@ -302,7 +302,7 @@ Scope {
         FileView {
             id: watched
 
-            required property var modelData
+            required property string modelData
 
             path: watched.modelData
             preload: false

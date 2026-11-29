@@ -16,13 +16,11 @@ import "lib/notifs.js" as NotifsLib
 Singleton {
     id: root
 
-    // [{ key, appName, summary, body, urgency, class, group, accent, timeout, at, live }]
-    // `class` is the notification's shape (lib/notifs.js Class); `group` is
-    // the key of the card it merged into, 0 for a card of its own.
-    // `at` is the arrival time (epoch ms); `live` indexes into liveRefs
-    // (server objects are not serializable).
-    property var popups: []
-    property var liveRefs: ({})
+    // The popups, oldest first: NotificationPopup records made from
+    // popupType, destroyed when dropped. liveRefs holds each live popup's
+    // server object (not serializable), looked up by key (liveOf).
+    property list<NotificationPopup> popups
+    property list<NotificationRef> liveRefs
     property bool dnd: false
     property int nextKey: 1
 
@@ -38,11 +36,28 @@ Singleton {
     readonly property bool quiet: root.dnd || (ActiveWindow.geometry?.fullscreen ?? 0) > 0
 
     // A popup shows unless quiet holds it back (alerts and rule-exempt apps
-    // always show). A card restored from before NT1a has no class: its
-    // urgency gives it one.
-    function shows(p) {
-        const cls = p.class ?? NotifsLib.classOf(p.urgency, false, NotifsLib.Origin.Bus);
-        return NotifsLib.routeOf(cls, root.quiet, ruleFor(p.appName).bypassDnd ?? false) === NotifsLib.Route.Stack;
+    // always show).
+    function shows(p: NotificationPopup): bool {
+        return NotifsLib.routeOf(p.kind, root.quiet, ruleFor(p.appName).bypassDnd ?? false) === NotifsLib.Route.Stack;
+    }
+
+    function liveOf(key: int): Notification {
+        return root.liveRefs.find(r => r.key === key)?.notification ?? null;
+    }
+
+    Component {
+        id: popupType
+        NotificationPopup {}
+    }
+
+    Component {
+        id: actionType
+        CardAction {}
+    }
+
+    Component {
+        id: refType
+        NotificationRef {}
     }
 
     NotificationServer {
@@ -59,63 +74,68 @@ Singleton {
             if (!root.enabled)
                 return;
             const rule = root.ruleFor(n.appName);
-            const cls = NotifsLib.classOf(n.urgency, n.transient, NotifsLib.Origin.Bus);
+            const kind = NotifsLib.kindOf(n.urgency, n.transient, NotifsLib.Origin.Bus);
             // The transient hint as the sender set it: true, false, or unset.
             const transientHint = n.transient ? true : (n.hints.transient === false ? false : undefined);
             const now = Date.now();
-            const head = NotifsLib.groupHeadFor(root.popups, n.appName, cls, now, root.conf.groupWindow);
-            const entry = {
+            const head = NotifsLib.groupHeadFor(root.popups, n.appName, kind, now, root.conf.groupWindow);
+            const fields = {
                 key: root.nextKey++,
                 appName: n.appName,
                 summary: n.summary,
                 body: n.body,
                 urgency: n.urgency,
-                class: cls,
+                kind: kind,
                 group: head ? head.key : 0,
-                accent: rule.accent ?? null,
+                accent: rule.accent ?? "",
                 // 0 = never expires: an alert is latched (the mako rule this
                 // shell inherits); a sender's -1 = this server's default.
-                timeout: NotifsLib.lifetimeOf(cls, n.expireTimeout, rule.timeout, root.conf.defaultTimeout,
+                timeout: NotifsLib.lifetimeOf(kind, n.expireTimeout, rule.timeout, root.conf.defaultTimeout,
                     root.conf.feedLifetime),
                 at: now,
                 live: true,
-                // Plain copies: the live NotificationAction objects stay on
-                // the server object in liveRefs, which invoke() goes through.
-                actions: Array.from(n.actions ?? []).map(a => ({ identifier: a.identifier, text: a.text })),
                 appIcon: n.appIcon,
                 image: n.image,
                 desktopIcon: n.desktopEntry !== "" ? (DesktopEntries.byId(n.desktopEntry)?.icon ?? "") : ""
             };
-            if (NotifsLib.keepsInHistory(cls, transientHint))
-                root.appendHistory(entry);
+            if (NotifsLib.keepsInHistory(kind, transientHint))
+                root.appendHistory(fields);
             // Quiet sends it straight to history: it never pops up, and an
             // untracked notification is let go by the server.
-            if (NotifsLib.routeOf(cls, root.quiet, rule.bypassDnd ?? false) === NotifsLib.Route.History)
+            if (NotifsLib.routeOf(kind, root.quiet, rule.bypassDnd ?? false) === NotifsLib.Route.History)
                 return;
             n.tracked = true;
-            root.liveRefs[entry.key] = n;
-            n.closed.connect(() => root.drop(entry.key));
-            root.popups = root.popups.concat([entry]);
+            const entry = popupType.createObject(root, fields);
+            // Copies: the live NotificationAction objects stay on the server
+            // object in liveRefs, which invoke() goes through.
+            entry.actions = Array.from(n.actions ?? []).map(a => actionType.createObject(entry,
+                { identifier: a.identifier, text: a.text }));
+            root.liveRefs = Array.from(root.liveRefs).concat([refType.createObject(root,
+                { key: fields.key, notification: n })]);
+            n.closed.connect(() => root.drop(fields.key));
+            root.popups = Array.from(root.popups).concat([entry]);
             root.save();
         }
     }
 
     // Remove from the model (server object may already be gone). Cards that
     // merged into it regroup under the oldest of them.
-    function drop(key) {
+    function drop(key: int): void {
         const members = root.popups.filter(p => p.group === key);
-        if (members.length > 0)
-            root.popups = root.popups.map(p => p.group !== key ? p
-                : Object.assign({}, p, { group: p.key === members[0].key ? 0 : members[0].key }));
-        delete root.liveRefs[key];
+        members.forEach(p => p.group = p.key === members[0].key ? 0 : members[0].key);
+        const gone = root.popups.find(p => p.key === key);
+        const goneRef = root.liveRefs.find(r => r.key === key);
+        root.liveRefs = root.liveRefs.filter(r => r.key !== key);
         root.popups = root.popups.filter(p => p.key !== key);
+        goneRef?.destroy();
+        gone?.destroy();
         root.save();
     }
 
-    function dismiss(key) {
+    function dismiss(key: int): void {
         // A merged card goes with the card it merged into.
         root.popups.filter(p => p.group === key).forEach(p => root.dismiss(p.key));
-        const n = root.liveRefs[key];
+        const n = root.liveOf(key);
         if (n)
             n.dismiss(); // closed() drops the entry
         else
@@ -125,8 +145,8 @@ Singleton {
     // A button: invoke that action on the live notification. Quickshell
     // sends ActionInvoked and closes the notification unless it is
     // resident; closed() drops the card.
-    function invoke(key, identifier) {
-        const n = root.liveRefs[key];
+    function invoke(key: int, identifier: string): void {
+        const n = root.liveOf(key);
         const action = n ? Array.from(n.actions ?? []).find(a => a.identifier === identifier) : null;
         if (action)
             action.invoke();
@@ -137,9 +157,9 @@ Singleton {
     // A click on the card body: the sender's default action when it has
     // one, else a dismiss. A restored card has no live object, so it has
     // no actions and its click dismisses.
-    function click(key) {
+    function click(key: int): void {
         const entry = root.popups.find(p => p.key === key);
-        const action = entry && root.liveRefs[key] ? NotifsLib.defaultAction(entry.actions) : null;
+        const action = entry && root.liveOf(key) ? NotifsLib.defaultAction(entry.actions) : null;
         if (action)
             root.invoke(key, action.identifier);
         else
@@ -176,9 +196,9 @@ Singleton {
         [...root.popups].forEach(p => root.dismiss(p.key));
     }
 
-    function expire(key) {
+    function expire(key: int): void {
         root.popups.filter(p => p.group === key).forEach(p => root.expire(p.key));
-        const n = root.liveRefs[key];
+        const n = root.liveOf(key);
         if (n)
             n.expire();
         else
@@ -197,7 +217,7 @@ Singleton {
     // (an image hint is served by this process only).
     function save() {
         stateFile.setText(JSON.stringify(root.popups.map(p => ({
-            key: p.key, appName: p.appName, summary: p.summary, class: p.class, group: p.group,
+            key: p.key, appName: p.appName, summary: p.summary, kind: p.kind, group: p.group,
             body: p.body, urgency: p.urgency, accent: p.accent,
             timeout: p.timeout, at: p.at, live: false,
             actions: [], appIcon: p.appIcon ?? "", image: "", desktopIcon: p.desktopIcon ?? ""
@@ -208,14 +228,16 @@ Singleton {
         const h = root.history();
         h.push({
             at: new Date().toISOString(), appName: entry.appName,
-            summary: entry.summary, body: entry.body, urgency: entry.urgency, class: entry.class
+            summary: entry.summary, body: entry.body, urgency: entry.urgency, kind: entry.kind
         });
         historyFile.setText(JSON.stringify(h.slice(-100)));
     }
 
+    // An entry saved before the rename carries `class`: it reads as `kind`,
+    // and appendHistory writes it back that way.
     function history() {
         try {
-            return JSON.parse(historyFile.text()) ?? [];
+            return (JSON.parse(historyFile.text()) ?? []).map(NotifsLib.fromSaved);
         } catch (e) {
             return [];
         }
@@ -231,7 +253,12 @@ Singleton {
             try {
                 const kept = JSON.parse(text());
                 if (Array.isArray(kept) && kept.length > 0 && root.popups.length === 0) {
-                    root.popups = kept.map(p => Object.assign({ class: NotifsLib.classOf(p.urgency, false, NotifsLib.Origin.Bus), group: 0 }, p));
+                    root.popups = kept.map(NotifsLib.fromSaved).map(p => popupType.createObject(root, {
+                        key: p.key, appName: p.appName, summary: p.summary, body: p.body,
+                        urgency: p.urgency, kind: p.kind, group: p.group ?? 0, accent: p.accent ?? "",
+                        timeout: p.timeout, at: p.at, live: false, appIcon: p.appIcon ?? "",
+                        image: "", desktopIcon: p.desktopIcon ?? ""
+                    }));
                     root.nextKey = 1 + kept.reduce((m, p) => Math.max(m, p.key), 0);
                 }
             } catch (e) {}

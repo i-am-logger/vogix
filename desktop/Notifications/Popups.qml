@@ -24,10 +24,10 @@ PanelWindow {
 
     // Alerts above cards, merged cards counted on their head, at most
     // maxVisible (lib/notifs.js stackOf); quiet holds the rest back.
-    readonly property var stack: NotifsLib.stackOf(Notifs.popups.filter(p => Notifs.shows(p)),
-        Config.notifications.maxVisible)
-    readonly property var visiblePopups: stack.shown
-    readonly property int queued: stack.hidden
+    readonly property list<NotificationPopup> eligible: Notifs.popups.filter(p => Notifs.shows(p))
+    readonly property list<NotificationPopup> visiblePopups: NotifsLib.stackOf(eligible,
+        Config.notifications.maxVisible).shown
+    readonly property int queued: NotifsLib.stackOf(eligible, Config.notifications.maxVisible).hidden
 
     // exclusionMode Ignore places the column from the raw screen edge, so
     // every bar's live thickness (0 when off or parked) is an inset: the
@@ -75,7 +75,7 @@ PanelWindow {
             Item {
                 id: card
 
-                required property var modelData
+                required property NotificationPopup modelData
                 readonly property bool critical: card.modelData.urgency === 2
                 // The sender's image, icon name or desktop entry's icon, as
                 // an image URL: an icon name goes through the icon theme.
@@ -87,7 +87,7 @@ PanelWindow {
                         return "file://" + src;
                     return src.includes(":") ? src : Quickshell.iconPath(src, true);
                 }
-                readonly property var buttons: NotifsLib.buttons(card.modelData.actions)
+                readonly property list<CardAction> buttons: NotifsLib.buttons(card.modelData.actions)
                 readonly property color accentColor:
                     card.modelData.accent && Theme.semantic[card.modelData.accent]
                         ? Theme.semantic[card.modelData.accent]
@@ -196,7 +196,7 @@ PanelWindow {
                                 model: card.buttons
 
                                 Text {
-                                    required property var modelData
+                                    required property CardAction modelData
 
                                     text: modelData.text
                                     color: card.accentColor
