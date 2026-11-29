@@ -1075,6 +1075,31 @@
       # );
 
       # Apps for easy access
+      # On-demand measurements, not checks: `nix flake check` doesn't build them (QG2gt).
+      legacyPackages = forAllSystems (
+        system:
+        let
+          pkgs = import nixpkgs {
+            inherit system;
+            config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) unfreePackageNames;
+          };
+          testArgs = {
+            inherit pkgs home-manager self;
+            vogix16Themes = inputs.vogix16-themes;
+          };
+          guiCpu = measure: import ./nix/vm/tests/desktop-hyprland.nix (testArgs // { inherit measure; });
+        in
+        {
+          measurements = {
+            desktop-gui-cpu-1080p = guiCpu { xres = 1920; yres = 1080; };
+            desktop-gui-cpu-2160p = guiCpu { xres = 3840; yres = 2160; };
+            # One window per boot, five boots: interleave before and after (the architect, QG2g).
+            desktop-gui-cpu-2160p-runs = nixpkgs.lib.genAttrs [ "1" "2" "3" "4" "5" ]
+              (run: guiCpu { xres = 3840; yres = 2160; windows = 1; inherit run; });
+          };
+        }
+      );
+
       apps = forAllSystems (
         system:
         let

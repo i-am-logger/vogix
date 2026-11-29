@@ -59,6 +59,8 @@
   # A desktop.json font.size other than the shipped one (null: shipped), so
   # the run checks the surfaces follow the type root.
 , fontSize ? null
+  # QG2gt: { xres, yres } runs the GUI-CPU measurement instead of the gates.
+, measure ? null
 , ...
 }:
 
@@ -163,6 +165,33 @@ let
         '';
       };
     };
+
+  display = if measure == null then { xres = 1920; yres = 1080; } else measure;
+  # QG2gt (the architect's method, on QG2g's row): the shell main thread's CPU
+  # (utime + stime) over fixed windows while the spectrum and the peaks run on a
+  # fixed tone. Two windows in one boot give the A/A spread.
+  measureScript = ''
+    WINDOW_S = 60
+    WINDOWS = ${toString (display.windows or 2)}
+    d = Desktop(lua, "lua")
+    d.boot()
+    d.run("systemd-run --user --collect --unit=vogix-measure-tone sh -c " + shlex.quote(f"while :; do pw-play {TONE}; done"))
+    d.poll("pgrep -u vogix -x cava", lambda o: o.strip() != "", 30, "the spectrum tap (cava) runs")
+    pid = d.run("systemctl --user show -p MainPID --value vogix-desktop.service").strip()
+    comm = d.run(f"cat /proc/{pid}/comm").strip()
+    ticks = int(d.run("getconf CLK_TCK").strip())
+
+    def gui_ticks() -> int:
+        fields = d.run(f"cat /proc/{pid}/task/{pid}/stat").rsplit(")", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+
+    time.sleep(10)
+    for window in range(1, WINDOWS + 1):
+        start = gui_ticks()
+        time.sleep(WINDOW_S)
+        used = gui_ticks() - start
+        print(f"GUI-CPU ${toString display.xres}x${toString display.yres} {comm} window={window} ms={used * 1000 // ticks} over {WINDOW_S} s")
+  '';
 
   node = { dialect, networkManager, luks ? false }: { ... }: {
     imports = [
@@ -299,15 +328,17 @@ let
     virtualisation = {
       memorySize = 4096;
       cores = 4;
-      qemu.options = [ "-vga none" "-device virtio-gpu-pci,xres=1920,yres=1080" ];
+      qemu.options = [ "-vga none" "-device virtio-gpu-pci,xres=${toString display.xres},yres=${toString display.yres}" ];
     };
     system.stateVersion = "24.11";
   };
 in
 pkgs.testers.nixosTest {
-  name = "vogix-desktop-hyprland" + lib.optionalString (fontSize != null) "-font-${toString fontSize}";
+  name = "vogix-desktop-hyprland" + lib.optionalString (fontSize != null) "-font-${toString fontSize}"
+    + lib.optionalString (measure != null) "-gui-cpu-${toString display.yres}p"
+    + lib.optionalString (measure != null && measure ? run) "-run-${toString measure.run}";
 
-  nodes = {
+  nodes = if measure != null then { lua = node { dialect = "lua"; networkManager = true; }; } else {
     lua = node { dialect = "lua"; networkManager = true; };
     luks = node { dialect = "lua"; networkManager = false; luks = true; };
   } // lib.optionalAttrs hyprlangSupported {
@@ -1250,6 +1281,7 @@ pkgs.testers.nixosTest {
         d.poll("hyprctl locked", lambda o: o == "false", 30, "the password unlocks after the shell restart")
 
 
+  '' + (if measure != null then measureScript else ''
     lua_desktop = Desktop(lua, "lua")
     lua_desktop.boot()
     gate("lua session-restore", lambda: gate_session_restore(lua_desktop))
@@ -1304,5 +1336,5 @@ pkgs.testers.nixosTest {
 
     if failures:
         raise Exception("desktop gates failed:\n  " + "\n  ".join(failures))
-  '';
+  '');
 }
