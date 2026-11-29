@@ -21,6 +21,7 @@ let
   patches = [
     ./quickshell/0001-service-tray-forward-Wayland-activation-tokens-on-pr.patch
     ./quickshell/0002-service-notifications-forward-Wayland-activation-tok.patch
+    ./quickshell/0003-io-jsonadapter-typed-list-elements.patch
   ];
 in
 if quickshell.version == "0.3.2" then
