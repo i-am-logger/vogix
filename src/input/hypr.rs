@@ -208,11 +208,16 @@ impl Hypr {
     /// translation fails loudly rather than sending a guaranteed Lua syntax
     /// error.
     pub fn dispatch(&self, action: &str) -> std::io::Result<()> {
+        self.send(&self.dispatch_command(action)?)
+    }
+
+    /// The wire command that dispatches `action` in this instance's dialect.
+    pub(super) fn dispatch_command(&self, action: &str) -> std::io::Result<String> {
         match self.write_provider()? {
-            ConfigProvider::Hyprlang => self.send(&action_to_command(action)),
+            ConfigProvider::Hyprlang => Ok(action_to_command(action)),
             ConfigProvider::Lua => {
                 let expr = super::hypr_lua::action_to_lua(action).map_err(std::io::Error::other)?;
-                self.send(&format!("dispatch {expr}"))
+                Ok(format!("dispatch {expr}"))
             }
         }
     }
@@ -222,11 +227,14 @@ impl Hypr {
     /// Under the Lua engine `keyword` no longer exists; the same change is an
     /// incremental `eval hl.config({…})`.
     pub fn set_keyword(&self, key: &str, value: &str) -> std::io::Result<()> {
+        self.send(&self.keyword_command(key, value)?)
+    }
+
+    /// The wire command that sets `key` to `value` in this instance's dialect.
+    pub(super) fn keyword_command(&self, key: &str, value: &str) -> std::io::Result<String> {
         match self.write_provider()? {
-            ConfigProvider::Hyprlang => self.send(&format!("keyword {key} {value}")),
-            ConfigProvider::Lua => {
-                self.send(&format!("eval {}", keywords_to_eval(&[(key, value)])))
-            }
+            ConfigProvider::Hyprlang => Ok(format!("keyword {key} {value}")),
+            ConfigProvider::Lua => Ok(format!("eval {}", keywords_to_eval(&[(key, value)]))),
         }
     }
 
@@ -334,7 +342,7 @@ impl Hypr {
 /// provider). Success = every non-empty line is `ok`. An empty / timed-out
 /// reply is tolerated as ok so a merely slow compositor doesn't churn
 /// re-discovery.
-fn reply_is_ok(reply: &str) -> bool {
+pub(super) fn reply_is_ok(reply: &str) -> bool {
     reply
         .lines()
         .map(str::trim)
