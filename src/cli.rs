@@ -299,8 +299,8 @@ pub enum DesktopCommands {
         prompt: Option<String>,
     },
     /// Toggle a bar panel popup (audio, audio-out, audio-in, network,
-    /// bluetooth, power, monitor, tailscale, calendar, weather, agents); no
-    /// name prints which one is open
+    /// bluetooth, power, monitor, tailscale, calendar, weather, agents,
+    /// control); no name prints which one is open
     Panel {
         /// Panel to toggle
         name: Option<String>,

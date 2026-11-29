@@ -230,6 +230,7 @@ rec {
         dismissAll = { key = "super + shift + d"; action = "exec, vogix desktop notify dismiss --all"; description = "Dismiss all notifications"; };
         dndToggle = { key = "super + ctrl + d"; action = "exec, vogix desktop notify dnd toggle"; description = "Toggle do-not-disturb"; };
         undoSession = { key = "super + z"; action = "exec, vogix session undo"; description = "Undo last window change"; };
+        controlCentre = { key = "super + comma"; action = "exec, vogix desktop panel control"; description = "Control centre"; };
         # Help is now an ENGINE view: it reads the resolved schema (paradigm nav +
         # this overlay) and renders it — replacing the build-time Nix help scripts.
         help = { key = "super + slash"; action = "exec, vogix input keys"; description = "Show keybindings"; };

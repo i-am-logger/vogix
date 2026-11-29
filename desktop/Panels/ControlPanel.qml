@@ -1,0 +1,174 @@
+pragma ComponentBehavior: Bound
+// The control centre (06-control.md): every switch at once, as tiles in the
+// spec's fixed order, filled when on and an outline when off, each with its
+// state in words. 1-8 toggle by order, the arrows move the focus ring, Space
+// toggles the focused tile, Escape closes (PanelPopup). The header names the
+// world and day or night. Hardware the host lacks draws no tile.
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Bluetooth
+import Quickshell.Networking
+import qs.Panels
+import qs.Services
+import qs.Vogix
+import "lib/control.js" as ControlLib
+
+ColumnLayout {
+    id: root
+
+    spacing: Metrics.u
+    focus: true
+    Component.onCompleted: root.forceActiveFocus()
+
+    property int focused: 0
+    // 06-control.md, Tiles: 18 u by 9 u. Square corners: the shell's qmllint rule
+    // (Flight Deck) refuses the spec's 2 u radius.
+    readonly property real tileWidth: 18 * Metrics.u
+    readonly property real tileHeight: 9 * Metrics.u
+    readonly property list<ControlTile> drawn: ControlLib.drawn(tiles.order)
+
+    ControlTileSet {
+        id: tiles
+
+        wifi.present: Networking.devices.values.some(d => d.type === DeviceType.Wifi)
+        wifi.on: Networking.wifiEnabled ?? false
+        wifi.detail: wifi.on ? "on" : "off"
+        bluetooth.present: Bluetooth.defaultAdapter !== null
+        bluetooth.on: Bluetooth.defaultAdapter?.enabled ?? false
+        bluetooth.detail: {
+            const linked = Bluetooth.devices.values.filter(d => d.connected).length;
+            return !bluetooth.on ? "off" : linked > 0 ? linked + " linked" : "on";
+        }
+        quiet.on: Notifs.dnd
+        quiet.detail: quiet.on ? "on" : "off"
+        night.on: Nightlight.on
+        night.detail: night.on ? "on" : "off"
+        awake.on: StayAwake.on
+        awake.detail: awake.on ? "on" : "off"
+        // Not balanced is the tile on (architect, CC1a); it names the profile.
+        power.present: PowerProfile.profilesAvailable
+        power.on: PowerProfile.profile !== "balanced"
+        power.detail: PowerProfile.profile
+        theme.on: Theme.polarity === "dark"
+        theme.detail: Theme.polarity === "dark" ? "night" : "day"
+        display.detail: "displays"
+    }
+
+    // A click or Space: each tile's own switch.
+    function toggle(tile: ControlTile): void {
+        switch (tile) {
+        case tiles.wifi:
+            Networking.wifiEnabled = !Networking.wifiEnabled;
+            break;
+        case tiles.bluetooth:
+            Bluetooth.defaultAdapter.enabled = !Bluetooth.defaultAdapter.enabled;
+            break;
+        case tiles.quiet:
+            Notifs.setDnd(!Notifs.dnd);
+            break;
+        case tiles.night:
+            Nightlight.toggle();
+            break;
+        case tiles.awake:
+            StayAwake.toggle();
+            break;
+        case tiles.power:
+            PowerProfile.set(ControlLib.nextProfile(PowerProfile.profiles, PowerProfile.profile));
+            break;
+        case tiles.theme:
+            // Day or night: step the world's variant toward the other polarity.
+            Quickshell.execDetached(["vogix", "theme", "set", "-v", Theme.polarity === "dark" ? "lighter" : "darker"]);
+            break;
+        case tiles.display:
+            // Its inline detail is CC1b; until then the monitor panel.
+            Panels.show("monitor");
+            break;
+        }
+    }
+
+    Keys.onPressed: event => {
+        const n = event.key - Qt.Key_0;
+        const byNumber = event.key >= Qt.Key_1 && event.key <= Qt.Key_8 ? ControlLib.tileForKey(tiles.order, n) : null;
+        const step = event.key === Qt.Key_Left ? ControlLib.Step.Left : event.key === Qt.Key_Right ? ControlLib.Step.Right
+            : event.key === Qt.Key_Up ? ControlLib.Step.Up : event.key === Qt.Key_Down ? ControlLib.Step.Down : 0;
+        if (byNumber !== null) {
+            root.toggle(byNumber);
+            event.accepted = true;
+        } else if (step !== 0) {
+            root.focused = ControlLib.moved(root.drawn.length, root.focused, step);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Space && root.drawn.length > 0) {
+            root.toggle(root.drawn[root.focused]);
+            event.accepted = true;
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+
+        PanelLabel {
+            text: "CONTROL"
+            font.bold: true
+            color: Tokens.color("popup", "accent")
+        }
+
+        Item {
+            Layout.fillWidth: true
+        }
+
+        PanelLabel {
+            text: Theme.name + " · " + (Theme.polarity === "dark" ? "night" : "day")
+            color: Tokens.color("popup", "muted")
+        }
+    }
+
+    GridLayout {
+        columns: ControlLib.Columns
+        columnSpacing: Metrics.u
+        rowSpacing: Metrics.u
+
+        Repeater {
+            model: root.drawn
+
+            Rectangle {
+                id: cell
+
+                required property ControlTile modelData
+                required property int index
+
+                Layout.preferredWidth: root.tileWidth
+                Layout.preferredHeight: root.tileHeight
+                // Shape first: filled when on, an outline when off.
+                color: cell.modelData.on ? Tokens.color("popup", "accent") : "transparent"
+                border.width: Math.max(1, Metrics.u / 4)
+                border.color: root.focused === cell.index ? Tokens.color("popup", "foreground") : Tokens.color("popup", "muted")
+
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: Metrics.u
+                    spacing: 0
+
+                    PanelLabel {
+                        text: (cell.modelData.glyph !== "" ? cell.modelData.glyph : cell.modelData.on ? "◉" : "○")
+                            + " " + cell.modelData.label
+                        color: Tokens.color("popup", "foreground")
+                    }
+
+                    PanelLabel {
+                        text: cell.modelData.detail
+                        color: Tokens.color("popup", "muted")
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: {
+                        root.focused = cell.index;
+                        root.toggle(cell.modelData);
+                    }
+                }
+            }
+        }
+    }
+}

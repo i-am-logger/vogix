@@ -34,6 +34,7 @@
 #   workspace-click     clicking a workspace box focuses that workspace
 #   no-focus-brackets   no accent bracket at the focused window's corners (retired, SH1)
 #   panel-placement     a bar widget's panel opens beside its bar, centred
+#   control-panel       the control centre opens, 3 toggles Quiet, Escape closes
 #                       on the widget; a verb-opened one under the top bar
 #   notification-place  notification cards clear the top bar and right rail
 #   notification-default-action  a click on a card body invokes the
@@ -864,6 +865,34 @@ pkgs.testers.nixosTest {
         d.await_no_layer(tuned(380), 5, "panel closed")
 
 
+    def gate_control_panel(d: Desktop) -> None:
+        # The control centre (06-control.md) opens on its verb. This VM has no
+        # Wi-Fi and no Bluetooth adapter, so those tiles are absent and keep
+        # keys 1 and 2; 3 toggles Quiet, and Escape closes the panel.
+        d.run("vogix desktop notify dnd off")
+        before = {(s["x"], s["y"], s["w"], s["h"]) for s in d.layers()}
+        is_new = lambda s: (s["x"], s["y"], s["w"], s["h"]) not in before
+        d.run("vogix desktop panel control")
+        panel = d.await_layer(is_new, 5, "control panel")
+        d.m.screenshot("control-panel")
+        # Keyboard focus comes on demand: a click on the header, off the tiles.
+        d.click(panel["x"] + panel["w"] // 2, panel["y"] + 16)
+        try:
+            d.m.send_key("1")
+            time.sleep(0.5)
+            assert d.run("vogix desktop notify dnd status").strip().endswith("off"), \
+                "key 1 (no Wi-Fi here) changed do-not-disturb"
+            d.m.send_key("3")
+            d.poll("vogix desktop notify dnd status", lambda s: s.endswith("on"), 5, "key 3 turns Quiet on")
+            d.m.send_key("3")
+            d.poll("vogix desktop notify dnd status", lambda s: s.endswith("off"), 5, "key 3 turns Quiet off")
+            d.m.send_key("esc")
+            d.await_no_layer(is_new, 5, "Escape closes the control panel")
+        finally:
+            d.attempt("vogix desktop panel --close")
+            d.attempt("vogix desktop notify dnd off")
+
+
     def gate_notification_placement(d: Desktop) -> None:
         w, bars = d.width, d.bar_sizes()
         d.run("notify-send -a vogix-test -t 60000 Placement 'a card on the desktop'")
@@ -1260,6 +1289,7 @@ pkgs.testers.nixosTest {
     gate("lua workspace-click", lambda: gate_workspace_click(lua_desktop))
     gate("lua no-focus-brackets", lambda: gate_no_focus_brackets(lua_desktop))
     gate("lua panel-placement", lambda: gate_panel_placement(lua_desktop))
+    gate("lua control-panel", lambda: gate_control_panel(lua_desktop))
     gate("lua notification-place", lambda: gate_notification_placement(lua_desktop))
     gate("lua notification-default-action", lambda: gate_notification_default_action(lua_desktop))
     gate("lua notification-activation-token", lambda: gate_notification_activation_token(lua_desktop))
