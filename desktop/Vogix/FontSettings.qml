@@ -5,4 +5,6 @@ import Quickshell.Io
 JsonObject {
     property string family
     property int size
+    // The type root the tuned sizes are measured at (defaults.nix, 0241).
+    property int reference
 }

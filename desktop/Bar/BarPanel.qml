@@ -20,15 +20,15 @@ PanelWindow {
 
     required property string edge
     readonly property bool vertical: edge === "left" || edge === "right"
-    readonly property var conf: (Config.bars ?? {})[edge] ?? ({})
-    readonly property var confLayout: conf.layout ?? ({})
+    readonly property BarConfig conf: Config.bar(edge)
+    readonly property BarLayout confLayout: conf?.layout ?? null
     // A set bars.<edge>.size wins; unset, the tuned thickness follows the type root.
-    readonly property int thickness: Metrics.barThickness(conf.size, conf.tunedSize ?? 32)
+    readonly property int thickness: Config.barSize(edge)
     readonly property bool parked: BarState.isHidden(edge)
     // Breathing room between the bar's outer edge and its first widget.
     readonly property int inset: vertical ? Metrics.unit * 2 : Metrics.unit * 4
 
-    visible: conf.enable ?? false
+    visible: conf?.enable ?? false
 
     anchors {
         top: edge === "top" || vertical
@@ -77,7 +77,7 @@ PanelWindow {
         }
 
         Section {
-            names: panel.confLayout.start ?? []
+            names: panel.confLayout?.start ?? []
             axis: axisCtx
             anchors.left: panel.vertical ? undefined : parent.left
             anchors.leftMargin: panel.vertical ? 0 : panel.inset
@@ -88,13 +88,13 @@ PanelWindow {
         }
 
         Section {
-            names: panel.confLayout.center ?? []
+            names: panel.confLayout?.center ?? []
             axis: axisCtx
             anchors.centerIn: parent
         }
 
         Section {
-            names: panel.confLayout.end ?? []
+            names: panel.confLayout?.end ?? []
             axis: axisCtx
             anchors.right: panel.vertical ? undefined : parent.right
             anchors.rightMargin: panel.vertical ? 0 : panel.inset

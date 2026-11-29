@@ -19,8 +19,13 @@ _:
   # bar's axis. A widget its manifest confines to one bar orientation
   # (desktop/plugins/<name>/manifest.json) appears only on bars of it — the
   # layout options' type holds it there. `size` here is each bar's tuned
-  # thickness in px at the shipped font.size: desktop.json's tunedSize, which
-  # the shell scales with the type root unless bars.<edge>.size is set.
+  # thickness in px at tunedFontSize: desktop.json's size with sizing "tuned",
+  # which the shell scales with the type root unless bars.<edge>.size is set.
+  # The type root every tuned px size is measured at, bar thicknesses and
+  # Metrics.px sizes alike: its one home (decisions/0241). The renderer writes
+  # it as desktop.json's font.reference.
+  tunedFontSize = 21;
+
   bars = {
     top = {
       enable = true;

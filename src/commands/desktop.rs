@@ -310,7 +310,7 @@ struct CheckReport {
 
 /// The desktop.json schema the shell reads (the four-edge `bars` table and
 /// the `plugins` registry).
-const DESKTOP_SCHEMA: u64 = 3;
+const DESKTOP_SCHEMA: u64 = 4;
 
 /// The whole desktop.json contract, checked without touching the
 /// filesystem: the schema, surface tokens, the four-bar widget table, the
@@ -1142,7 +1142,7 @@ mod tests {
 
     fn custom_doc(cell: Value, placed: &str) -> Value {
         serde_json::json!({
-            "schema": 3,
+            "schema": 4,
             "bars": { "top": { "enable": true, "size": 32,
                 "layout": { "start": [placed], "center": [], "end": [] } } },
             "custom": { "probe": cell }
@@ -1216,7 +1216,7 @@ mod tests {
             );
         }
 
-        let doc = serde_json::json!({ "schema": 3, "custom": { "a/b": { "command": "date" } } });
+        let doc = serde_json::json!({ "schema": 4, "custom": { "a/b": { "command": "date" } } });
         let report = validate(&doc, None);
         assert_eq!(report.errors.len(), 1, "{:#?}", report.errors);
         assert!(report.errors[0].starts_with("custom.a/b:"));
@@ -1267,7 +1267,7 @@ mod tests {
         let plugins = default_doc()["plugins"].clone();
         let doc = |edge: &str, name: &str| {
             serde_json::json!({
-                "schema": 3,
+                "schema": 4,
                 "plugins": plugins,
                 "bars": { edge: { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
@@ -1301,7 +1301,7 @@ mod tests {
             "variants": { "spectrum-left": { "channel": "left" }, "spectrum-mini": { "channel": "all" } } }]);
         let doc = |name: &str| {
             serde_json::json!({
-                "schema": 3,
+                "schema": 4,
                 "plugins": plugins,
                 "bars": { "bottom": { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
@@ -1324,7 +1324,7 @@ mod tests {
     fn plugins_listed_in_the_document_place_their_layout_names() {
         let doc = |edge: &str, name: &str, plugins: Value| {
             serde_json::json!({
-                "schema": 3,
+                "schema": 4,
                 "plugins": plugins,
                 "bars": { edge: { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
@@ -1379,7 +1379,7 @@ mod tests {
             assert!(report.errors[0].starts_with("schema "));
         }
         assert!(
-            validate(&serde_json::json!({ "schema": 3 }), None)
+            validate(&serde_json::json!({ "schema": 4 }), None)
                 .errors
                 .is_empty()
         );
