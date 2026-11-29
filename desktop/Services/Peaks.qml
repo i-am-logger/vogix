@@ -86,10 +86,10 @@ Singleton {
     // Ballistics state, one entry per channel in one order throughout:
     // out L, out R, mic. `_pending` is the highest level each channel
     // reached since the last tick, so a transient between ticks lands.
-    property var _pending: [0, 0, 0]
-    property var _level: [0, 0, 0]
-    property var _cap: [0, 0, 0]
-    property var _hold: [0, 0, 0]
+    property list<real> _pending: [0, 0, 0]
+    property list<real> _level: [0, 0, 0]
+    property list<real> _cap: [0, 0, 0]
+    property list<real> _hold: [0, 0, 0]
     // Nothing will move until a peak differs from the settled state.
     property bool _settled: true
 
@@ -139,7 +139,7 @@ Singleton {
     // Per output channel, the factor that puts quickshell's peak at the
     // level applications send (lib/vu.js). It follows the default sink,
     // its properties and its volume.
-    readonly property var _outGains: {
+    readonly property list<real> _outGains: {
         const audio = outMon.node?.audio ?? null;
         return Vu.outputGains(outMon.node?.properties ?? {}, Array.from(outMon.channels),
             Array.from(audio?.channels ?? []), Array.from(audio?.volumes ?? []));

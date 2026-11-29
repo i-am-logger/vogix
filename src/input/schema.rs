@@ -259,6 +259,32 @@ impl Schema {
         Ok(schema)
     }
 
+    /// MK1 (designer-myoslabs, .build/designer-myoslabs/mk1/keys.md): the macos
+    /// remap rewrites super + letter before any binding sees it, so under it the six
+    /// vogix chords add alt. A key the user set themselves is left as it is.
+    fn apply_macos_keys(&mut self) {
+        const MACOS_ALT_KEYS: [(&str, &str, &str); 6] = [
+            ("dismissNotification", "super + d", "super + alt + d"),
+            ("gapsOff", "super + g", "super + alt + g"),
+            ("notificationMode", "super + n", "super + alt + n"),
+            ("quit", "super + q", "super + alt + q"),
+            ("close_window", "super + w", "super + alt + w"),
+            ("undoSession", "super + z", "super + alt + z"),
+        ];
+        if super::catalog::paradigm_remap(self.paradigm()) != "macos" {
+            return;
+        }
+        for spec in self.modes.values_mut() {
+            for (name, shipped, moved) in MACOS_ALT_KEYS {
+                if let Some(binding) = spec.bindings.get_mut(name)
+                    && binding.key == shipped
+                {
+                    moved.clone_into(&mut binding.key);
+                }
+            }
+        }
+    }
+
     /// An overlay mode the paradigm's graph lacks joins it as a submap of the
     /// root, so vogix's own modes (the notification mode) work under every
     /// paradigm (decisions/0229, NT1n). A name the paradigm has only merges
@@ -318,6 +344,33 @@ impl Schema {
                 }
             }
         }
+    }
+
+    /// Bindings on a chord the active remap set rewrites (decisions/0246): the
+    /// remap turns the chord into another before any binding sees it, so the
+    /// binding can never fire. `input check` and checks.input-catalog fail on them.
+    pub fn remapped_bindings(&self) -> Vec<String> {
+        let remap = self.remap_set();
+        let sources: Vec<Chord> = remap
+            .remaps
+            .iter()
+            .filter_map(|rule| super::device::keycombo_to_chord(&rule.from))
+            .collect();
+        let mut found = Vec::new();
+        for (mode, spec) in &self.modes {
+            for (name, binding) in &spec.bindings {
+                if let Some(chord) = parse_chord(&binding.key)
+                    && sources.contains(&chord)
+                {
+                    found.push(format!(
+                        "{mode}: {} ({name}) is rewritten by the remap set",
+                        binding.key
+                    ));
+                }
+            }
+        }
+        found.sort();
+        found
     }
 
     /// What [`Self::drop_duplicate_chords`] dropped.
@@ -384,6 +437,7 @@ impl Schema {
         }
         self.mode_graph = graph;
         self.join_overlay_modes();
+        self.apply_macos_keys();
     }
 
     /// The CapsLock tap↔hold threshold (ms), from the dual-role layer.

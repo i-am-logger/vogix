@@ -43,7 +43,7 @@ Singleton {
     // -1..1 samples, the two most recent lines (512 samples = 64 ms).
     property list<real> waveform: []
     // The last line's samples and text.
-    property var _prev: []
+    property list<real> _prev: []
     property string _lastLine: ""
     // The window already shows the repeated line twice.
     property bool _steady: false
