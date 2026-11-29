@@ -12,7 +12,7 @@ Singleton {
 
     readonly property list<string> known: [
         "audio", "audio-out", "audio-in", "network", "bluetooth", "power",
-        "monitor", "tailscale", "calendar", "weather", "agents",
+        "monitor", "tailscale", "calendar", "weather", "agents", "control",
     ]
 
     property string open: ""

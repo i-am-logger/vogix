@@ -1,3 +1,5 @@
 module qs.Panels
 PanelPopup 1.0 PanelPopup.qml
 PanelLabel 1.0 PanelLabel.qml
+ControlTile 1.0 ControlTile.qml
+ControlTileSet 1.0 ControlTileSet.qml

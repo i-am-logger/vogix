@@ -34,6 +34,7 @@
 #   workspace-click     clicking a workspace box focuses that workspace
 #   no-focus-brackets   no accent bracket at the focused window's corners (retired, SH1)
 #   panel-placement     a bar widget's panel opens beside its bar, centred
+#   control-panel       the control centre opens, 3 toggles Quiet, Escape closes
 #                       on the widget; a verb-opened one under the top bar
 #   notification-place  notification cards clear the top bar and right rail
 #   notification-default-action  a click on a card body invokes the
@@ -59,6 +60,8 @@
   # A desktop.json font.size other than the shipped one (null: shipped), so
   # the run checks the surfaces follow the type root.
 , fontSize ? null
+  # QG2gt: { xres, yres } runs the GUI-CPU measurement instead of the gates.
+, measure ? null
 , ...
 }:
 
@@ -163,6 +166,33 @@ let
         '';
       };
     };
+
+  display = if measure == null then { xres = 1920; yres = 1080; } else measure;
+  # QG2gt (the architect's method, on QG2g's row): the shell main thread's CPU
+  # (utime + stime) over fixed windows while the spectrum and the peaks run on a
+  # fixed tone. Two windows in one boot give the A/A spread.
+  measureScript = ''
+    WINDOW_S = 60
+    WINDOWS = ${toString (display.windows or 2)}
+    d = Desktop(lua, "lua")
+    d.boot()
+    d.run("systemd-run --user --collect --unit=vogix-measure-tone sh -c " + shlex.quote(f"while :; do pw-play {TONE}; done"))
+    d.poll("pgrep -u vogix -x cava", lambda o: o.strip() != "", 30, "the spectrum tap (cava) runs")
+    pid = d.run("systemctl --user show -p MainPID --value vogix-desktop.service").strip()
+    comm = d.run(f"cat /proc/{pid}/comm").strip()
+    ticks = int(d.run("getconf CLK_TCK").strip())
+
+    def gui_ticks() -> int:
+        fields = d.run(f"cat /proc/{pid}/task/{pid}/stat").rsplit(")", 1)[1].split()
+        return int(fields[11]) + int(fields[12])
+
+    time.sleep(10)
+    for window in range(1, WINDOWS + 1):
+        start = gui_ticks()
+        time.sleep(WINDOW_S)
+        used = gui_ticks() - start
+        print(f"GUI-CPU ${toString display.xres}x${toString display.yres} {comm} window={window} ms={used * 1000 // ticks} over {WINDOW_S} s")
+  '';
 
   node = { dialect, networkManager, luks ? false }: { ... }: {
     imports = [
@@ -299,15 +329,17 @@ let
     virtualisation = {
       memorySize = 4096;
       cores = 4;
-      qemu.options = [ "-vga none" "-device virtio-gpu-pci,xres=1920,yres=1080" ];
+      qemu.options = [ "-vga none" "-device virtio-gpu-pci,xres=${toString display.xres},yres=${toString display.yres}" ];
     };
     system.stateVersion = "24.11";
   };
 in
 pkgs.testers.nixosTest {
-  name = "vogix-desktop-hyprland" + lib.optionalString (fontSize != null) "-font-${toString fontSize}";
+  name = "vogix-desktop-hyprland" + lib.optionalString (fontSize != null) "-font-${toString fontSize}"
+    + lib.optionalString (measure != null) "-gui-cpu-${toString display.yres}p"
+    + lib.optionalString (measure != null && measure ? run) "-run-${toString measure.run}";
 
-  nodes = {
+  nodes = if measure != null then { lua = node { dialect = "lua"; networkManager = true; }; } else {
     lua = node { dialect = "lua"; networkManager = true; };
     luks = node { dialect = "lua"; networkManager = false; luks = true; };
   } // lib.optionalAttrs hyprlangSupported {
@@ -864,6 +896,34 @@ pkgs.testers.nixosTest {
         d.await_no_layer(tuned(380), 5, "panel closed")
 
 
+    def gate_control_panel(d: Desktop) -> None:
+        # The control centre (06-control.md) opens on its verb. This VM has no
+        # Wi-Fi and no Bluetooth adapter, so those tiles are absent and keep
+        # keys 1 and 2; 3 toggles Quiet, and Escape closes the panel.
+        d.run("vogix desktop notify dnd off")
+        before = {(s["x"], s["y"], s["w"], s["h"]) for s in d.layers()}
+        is_new = lambda s: (s["x"], s["y"], s["w"], s["h"]) not in before
+        d.run("vogix desktop panel control")
+        panel = d.await_layer(is_new, 5, "control panel")
+        d.m.screenshot("control-panel")
+        # Keyboard focus comes on demand: a click on the header, off the tiles.
+        d.click(panel["x"] + panel["w"] // 2, panel["y"] + 16)
+        try:
+            d.m.send_key("1")
+            time.sleep(0.5)
+            assert d.run("vogix desktop notify dnd status").strip().endswith("off"), \
+                "key 1 (no Wi-Fi here) changed do-not-disturb"
+            d.m.send_key("3")
+            d.poll("vogix desktop notify dnd status", lambda s: s.endswith("on"), 5, "key 3 turns Quiet on")
+            d.m.send_key("3")
+            d.poll("vogix desktop notify dnd status", lambda s: s.endswith("off"), 5, "key 3 turns Quiet off")
+            d.m.send_key("esc")
+            d.await_no_layer(is_new, 5, "Escape closes the control panel")
+        finally:
+            d.attempt("vogix desktop panel --close")
+            d.attempt("vogix desktop notify dnd off")
+
+
     def gate_notification_placement(d: Desktop) -> None:
         w, bars = d.width, d.bar_sizes()
         d.run("notify-send -a vogix-test -t 60000 Placement 'a card on the desktop'")
@@ -1250,6 +1310,7 @@ pkgs.testers.nixosTest {
         d.poll("hyprctl locked", lambda o: o == "false", 30, "the password unlocks after the shell restart")
 
 
+  '' + (if measure != null then measureScript else ''
     lua_desktop = Desktop(lua, "lua")
     lua_desktop.boot()
     gate("lua session-restore", lambda: gate_session_restore(lua_desktop))
@@ -1260,6 +1321,7 @@ pkgs.testers.nixosTest {
     gate("lua workspace-click", lambda: gate_workspace_click(lua_desktop))
     gate("lua no-focus-brackets", lambda: gate_no_focus_brackets(lua_desktop))
     gate("lua panel-placement", lambda: gate_panel_placement(lua_desktop))
+    gate("lua control-panel", lambda: gate_control_panel(lua_desktop))
     gate("lua notification-place", lambda: gate_notification_placement(lua_desktop))
     gate("lua notification-default-action", lambda: gate_notification_default_action(lua_desktop))
     gate("lua notification-activation-token", lambda: gate_notification_activation_token(lua_desktop))
@@ -1304,5 +1366,5 @@ pkgs.testers.nixosTest {
 
     if failures:
         raise Exception("desktop gates failed:\n  " + "\n  ".join(failures))
-  '';
+  '');
 }

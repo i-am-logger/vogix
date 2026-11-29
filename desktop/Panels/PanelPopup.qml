@@ -73,6 +73,7 @@ PanelWindow {
                 case "calendar": return "CalendarPanel.qml";
                 case "weather": return "WeatherPanel.qml";
                 case "agents": return "AgentsPanel.qml";
+                case "control": return "ControlPanel.qml";
                 default: return "";
                 }
             }
