@@ -691,7 +691,10 @@
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
 
           # The module's default theme is aware (decision 0279, AWR2).
-          default-theme = import ./nix/checks/default-theme.nix { inherit pkgs; };
+          default-theme = import ./nix/checks/default-theme.nix {
+            inherit pkgs;
+            vogix16Themes = inputs.vogix16-themes;
+          };
 
           # Animation durations come from Motion.qml, never literals (decisions/0247 B; MT1b1).
           desktop-motion = import ./nix/checks/desktop-motion.nix { inherit pkgs; };
