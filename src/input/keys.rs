@@ -158,6 +158,17 @@ pub fn key_name_to_code(name: &str) -> Option<KeyCode> {
         "tab" => K::KEY_TAB,
         "escape" | "esc" => K::KEY_ESC,
         "slash" => K::KEY_SLASH,
+        // Punctuation by name (KN1, the architect's list): `super + comma` binds.
+        "comma" => K::KEY_COMMA,
+        "period" => K::KEY_DOT,
+        "semicolon" => K::KEY_SEMICOLON,
+        "apostrophe" => K::KEY_APOSTROPHE,
+        "minus" => K::KEY_MINUS,
+        "equal" => K::KEY_EQUAL,
+        "bracketleft" => K::KEY_LEFTBRACE,
+        "bracketright" => K::KEY_RIGHTBRACE,
+        "backslash" => K::KEY_BACKSLASH,
+        "grave" => K::KEY_GRAVE,
         "print" | "sysrq" => K::KEY_SYSRQ,
         "capslock" => K::KEY_CAPSLOCK,
         "f1" => K::KEY_F1,
@@ -309,6 +320,32 @@ mod tests {
         assert_eq!(parse_chord("return").unwrap().code, KeyCode::KEY_ENTER.0);
         assert_eq!(parse_chord("F12").unwrap().code, KeyCode::KEY_F12.0);
         assert_eq!(parse_chord("slash").unwrap().code, KeyCode::KEY_SLASH.0);
+    }
+
+    #[test]
+    fn punctuation_names_parse() {
+        // KN1 (the architect's list): the punctuation keys by name, so `super + comma` binds.
+        let names = [
+            ("comma", KeyCode::KEY_COMMA),
+            ("period", KeyCode::KEY_DOT),
+            ("semicolon", KeyCode::KEY_SEMICOLON),
+            ("apostrophe", KeyCode::KEY_APOSTROPHE),
+            ("minus", KeyCode::KEY_MINUS),
+            ("equal", KeyCode::KEY_EQUAL),
+            ("bracketleft", KeyCode::KEY_LEFTBRACE),
+            ("bracketright", KeyCode::KEY_RIGHTBRACE),
+            ("backslash", KeyCode::KEY_BACKSLASH),
+            ("grave", KeyCode::KEY_GRAVE),
+        ];
+        for (name, code) in names {
+            assert_eq!(
+                parse_chord(name).map(|chord| chord.code),
+                Some(code.0),
+                "{name} parses"
+            );
+        }
+        let chord = parse_chord("super + comma").expect("super + comma parses");
+        assert_eq!(chord.code, KeyCode::KEY_COMMA.0);
     }
 
     #[test]

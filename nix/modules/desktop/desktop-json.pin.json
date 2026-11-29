@@ -23,7 +23,8 @@
           "media"
         ]
       },
-      "tunedSize": 96
+      "size": 96,
+      "sizing": "tuned"
     },
     "left": {
       "enable": true,
@@ -45,7 +46,8 @@
           "mode"
         ]
       },
-      "tunedSize": 128
+      "size": 128,
+      "sizing": "tuned"
     },
     "right": {
       "enable": true,
@@ -70,7 +72,8 @@
           "graph-net"
         ]
       },
-      "tunedSize": 114
+      "size": 114,
+      "sizing": "tuned"
     },
     "top": {
       "enable": true,
@@ -89,12 +92,14 @@
           "mode"
         ]
       },
-      "tunedSize": 96
+      "size": 96,
+      "sizing": "tuned"
     }
   },
   "custom": {},
   "font": {
     "family": "Fira Code Nerd Font",
+    "reference": 21,
     "size": 21
   },
   "idle": {
@@ -275,7 +280,7 @@
   "power": {
     "enable": true
   },
-  "schema": 3,
+  "schema": 4,
   "surfaces": {
     "bar": {
       "accent": {

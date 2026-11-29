@@ -373,16 +373,21 @@ in
               (builtins.filter (id: (pluginOverride id).enable) (builtins.attrNames shippedPlugins));
 
         desktopJson = builtins.toJSON {
-          schema = 3;
+          schema = 4;
           plugins = pluginEntries;
-          font = { inherit (cfg.desktop.font) family size; };
-          # A set size is px as given; unset, the shell scales tunedSize with the type root.
+          font = {
+            inherit (cfg.desktop.font) family size;
+            reference = desktopDefaults.tunedFontSize;
+          };
+          # A set size is "fixed", px used exactly; unset, the shipped size is
+          # "tuned" and follows the type root (0241). Every key is always there.
           bars = lib.genAttrs [ "top" "bottom" "left" "right" ] (edge: {
             inherit (cfg.desktop.bars.${edge}) enable;
-            tunedSize = desktopDefaults.bars.${edge}.size;
+            sizing = if cfg.desktop.bars.${edge}.size == null then "tuned" else "fixed";
+            size =
+              if cfg.desktop.bars.${edge}.size == null then desktopDefaults.bars.${edge}.size
+              else cfg.desktop.bars.${edge}.size;
             layout = { inherit (cfg.desktop.bars.${edge}.layout) start center end; };
-          } // lib.optionalAttrs (cfg.desktop.bars.${edge}.size != null) {
-            inherit (cfg.desktop.bars.${edge}) size;
           });
           custom = lib.mapAttrs
             (_: c: { inherit (c) title command output interval watch stream onClick widest; })

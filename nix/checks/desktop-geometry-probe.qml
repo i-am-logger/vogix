@@ -48,7 +48,9 @@ ShellRoot {
     }
 
     readonly property list<string> names: Object.keys(PluginRegistry.bar)
-    readonly property list<string> edges: Object.keys(Config.bars ?? {})
+    // Empty until desktop.json is read: each section records its bar's size
+    // once, at creation, so a bar made before the document would record 0.
+    readonly property list<string> edges: Config.supported ? Config.barEdges : []
 
     // The registry names a bar of this orientation may place.
     function placeable(vertical: bool): list<string> {
@@ -225,8 +227,7 @@ ShellRoot {
             readonly property bool vertical: barWindow.modelData === "left" || barWindow.modelData === "right"
             // The bar's thickness as BarPanel takes it: a set size, else the
             // tuned one following the type root.
-            readonly property var conf: Config.bars[barWindow.modelData]
-            readonly property int size: Metrics.barThickness(barWindow.conf.size, barWindow.conf.tunedSize ?? 32)
+            readonly property int size: Config.barSize(barWindow.modelData)
 
             // The probe's bars are not live, so their widgets start no
             // samplers. Each bar holds the ones whose readings decide what

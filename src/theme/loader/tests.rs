@@ -341,3 +341,43 @@ fn background_levels_are_the_design_system_vectors() {
         assert_eq!(got, want, "{} ±{steps}", vector["palette"]);
     }
 }
+
+/// The design system's §8 import (MT1b2): every derive_bright and every
+/// import_base16 vector of its conformance vectors
+/// (tests/fixtures/design-system-v1/import-vectors.json), hex for hex, with
+/// each role's placed level.
+#[test]
+fn imports_are_the_design_system_vectors() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../tests/fixtures/design-system-v1/import-vectors.json"
+    ))
+    .unwrap();
+    let brights = fixture["derive_bright"].as_array().unwrap();
+    assert_eq!(brights.len(), 4);
+    for vector in brights {
+        let normal = vector["normal"].as_str().unwrap();
+        let polarity =
+            design_system_v1::Polarity::parse(vector["polarity"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            design_system_v1::import::derive_bright(normal, polarity).as_deref(),
+            vector["bright"].as_str(),
+            "derive_bright {normal}"
+        );
+    }
+    let imports = fixture["import_base16"].as_array().unwrap();
+    assert_eq!(imports.len(), 4);
+    for vector in imports {
+        let input: HashMap<String, String> =
+            serde_json::from_value(vector["input"].clone()).unwrap();
+        let want: HashMap<String, String> =
+            serde_json::from_value(vector["output"].clone()).unwrap();
+        let levels: HashMap<String, u8> = serde_json::from_value(vector["levels"].clone()).unwrap();
+        let got = design_system_v1::import::import_base16(&input).unwrap();
+        assert_eq!(got.palette, want, "import_base16 {}", input["base00"]);
+        assert_eq!(
+            got.levels, levels,
+            "import_base16 {} levels",
+            input["base00"]
+        );
+    }
+}

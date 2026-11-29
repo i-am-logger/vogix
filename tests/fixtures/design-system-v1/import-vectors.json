@@ -1,0 +1,211 @@
+{
+  "about": "The design system's import vectors (section 8) of vogix-design-system 1.0.0-unstable.6 docs/conformance/vectors.json (bcbddd2): derive_bright gives a bright for a colour that has only its normal; import_base16 places each base16 role on its scale and builds both ends, with the level each was placed at after the guard.",
+  "derive_bright": [
+    {
+      "normal": "#e06c75",
+      "polarity": "dark",
+      "bright": "#ff8e96"
+    },
+    {
+      "normal": "#61afef",
+      "polarity": "dark",
+      "bright": "#7fccff"
+    },
+    {
+      "normal": "#b32a26",
+      "polarity": "light",
+      "bright": "#aa0811"
+    },
+    {
+      "normal": "#2a5fbc",
+      "polarity": "light",
+      "bright": "#0e54c8"
+    }
+  ],
+  "import_base16": [
+    {
+      "input": {
+        "base00": "#282c34",
+        "base01": "#3f4451",
+        "base02": "#4f5666",
+        "base03": "#545862",
+        "base04": "#9196a1",
+        "base05": "#abb2bf",
+        "base06": "#e6e6e6",
+        "base07": "#ffffff",
+        "base08": "#e06c75",
+        "base09": "#d19a66",
+        "base0A": "#e5c07b",
+        "base0B": "#98c379",
+        "base0C": "#56b6c2",
+        "base0D": "#61afef",
+        "base0E": "#c678dd",
+        "base0F": "#be5046"
+      },
+      "levels": {
+        "danger": 0,
+        "success": 7,
+        "warning": 8,
+        "link": 6,
+        "highlight": 1,
+        "active": 6
+      },
+      "output": {
+        "background": "#282c34",
+        "danger": "#e06c75",
+        "success": "#83ad64",
+        "warning": "#d0ac67",
+        "link": "#4b9ad8",
+        "highlight": "#c375d9",
+        "active": "#3ea0ac",
+        "foreground": "#abb2bf",
+        "background-bright": "#545862",
+        "danger-bright": "#ff8e96",
+        "success-bright": "#a1cd82",
+        "warning-bright": "#eac580",
+        "link-bright": "#6fbdfe",
+        "highlight-bright": "#e596fd",
+        "active-bright": "#66c5d1",
+        "foreground-bright": "#ffffff"
+      }
+    },
+    {
+      "input": {
+        "base00": "#fafafa",
+        "base01": "#f0f0f1",
+        "base02": "#e5e5e6",
+        "base03": "#a0a1a7",
+        "base04": "#696c77",
+        "base05": "#383a42",
+        "base06": "#202227",
+        "base07": "#090a0b",
+        "base08": "#ca1243",
+        "base09": "#d75f00",
+        "base0A": "#c18401",
+        "base0B": "#50a14f",
+        "base0C": "#0184bc",
+        "base0D": "#4078f2",
+        "base0E": "#a626a4",
+        "base0F": "#986801"
+      },
+      "levels": {
+        "danger": 5,
+        "success": 0,
+        "warning": 0,
+        "link": 0,
+        "highlight": 5,
+        "active": 0
+      },
+      "output": {
+        "background": "#fafafa",
+        "danger": "#d22049",
+        "success": "#50a14f",
+        "warning": "#c18401",
+        "link": "#4078f2",
+        "highlight": "#ac2daa",
+        "active": "#0184bc",
+        "foreground": "#383a42",
+        "background-bright": "#a0a1a7",
+        "danger-bright": "#c0003b",
+        "success-bright": "#309f33",
+        "warning-bright": "#b17500",
+        "link-bright": "#2c6cff",
+        "highlight-bright": "#a406a3",
+        "active-bright": "#0075ac",
+        "foreground-bright": "#090a0b"
+      }
+    },
+    {
+      "input": {
+        "base00": "#282c34",
+        "base01": "#3f4451",
+        "base02": "#4f5666",
+        "base03": "#545862",
+        "base04": "#9196a1",
+        "base05": "#abb2bf",
+        "base06": "#e6e6e6",
+        "base07": "#282c34",
+        "base08": "#e06c75",
+        "base09": "#d19a66",
+        "base0A": "#e5c07b",
+        "base0B": "#98c379",
+        "base0C": "#56b6c2",
+        "base0D": "#61afef",
+        "base0E": "#c678dd",
+        "base0F": "#be5046"
+      },
+      "levels": {
+        "danger": 0,
+        "success": 0,
+        "warning": 0,
+        "link": 0,
+        "highlight": 0,
+        "active": 0
+      },
+      "output": {
+        "background": "#282c34",
+        "danger": "#e06c75",
+        "success": "#98c379",
+        "warning": "#e5c07b",
+        "link": "#61afef",
+        "highlight": "#c678dd",
+        "active": "#56b6c2",
+        "foreground": "#abb2bf",
+        "background-bright": "#545862",
+        "danger-bright": "#ff8e96",
+        "success-bright": "#b0dc91",
+        "warning-bright": "#f8d38d",
+        "link-bright": "#7fccff",
+        "highlight-bright": "#e898ff",
+        "active-bright": "#75d4e0",
+        "foreground-bright": "#282c34"
+      }
+    },
+    {
+      "input": {
+        "base00": "#282c34",
+        "base01": "#3f4451",
+        "base02": "#4f5666",
+        "base03": "#545862",
+        "base04": "#9196a1",
+        "base05": "#abb2bf",
+        "base06": "#e6e6e6",
+        "base07": "#ffffff",
+        "base08": "#ffffff",
+        "base09": "#d19a66",
+        "base0A": "#e5c07b",
+        "base0B": "#98c379",
+        "base0C": "#56b6c2",
+        "base0D": "#61afef",
+        "base0E": "#c678dd",
+        "base0F": "#be5046"
+      },
+      "levels": {
+        "danger": 10,
+        "success": 7,
+        "warning": 8,
+        "link": 6,
+        "highlight": 1,
+        "active": 6
+      },
+      "output": {
+        "background": "#282c34",
+        "danger": "#ffffff",
+        "success": "#83ad64",
+        "warning": "#d0ac67",
+        "link": "#4b9ad8",
+        "highlight": "#c375d9",
+        "active": "#3ea0ac",
+        "foreground": "#abb2bf",
+        "background-bright": "#545862",
+        "danger-bright": "#ffffff",
+        "success-bright": "#a1cd82",
+        "warning-bright": "#eac580",
+        "link-bright": "#6fbdfe",
+        "highlight-bright": "#e596fd",
+        "active-bright": "#66c5d1",
+        "foreground-bright": "#ffffff"
+      }
+    }
+  ]
+}

@@ -7,6 +7,9 @@ import "../../desktop/Vogix/lib/scale.js" as Scale
 TestCase {
     name: "Scale"
 
+    // A reference root for these cases; the shipped one lives in defaults.nix.
+    readonly property int tunedAt: 20
+
     // Each surface's content width as tuned at the shipped type root
     // (Metrics.px(n)): panel, notification card, polkit dialog, lock box,
     // OSD, power menu, launcher.
@@ -23,16 +26,16 @@ TestCase {
     // At the shipped type root a tuned size is exactly what it was tuned at,
     // so moving to units changes nothing a host sees; another root scales it.
     function test_tuned_sizes_hold_at_the_shipped_root() {
-        compare(Scale.px(440, Scale.REF_BODY), 440);
-        compare(Scale.px(10, Scale.REF_BODY), 10);
-        compare(Scale.px(420, 16), 320);
+        compare(Scale.px(440, tunedAt, tunedAt), 440);
+        compare(Scale.px(10, tunedAt, tunedAt), 10);
+        compare(Scale.px(400, 16, tunedAt), 320);
     }
 
     function test_surfaces_fit_every_output() {
         for (const o of outputs) {
             const logical = o.width / o.dpr;
             for (const name in surfaces) {
-                const content = Scale.px(surfaces[name], Scale.REF_BODY);
+                const content = Scale.px(surfaces[name], tunedAt, tunedAt);
                 const w = Scale.fit(content, logical, 0.9);
                 verify(w <= logical * 0.9, o.name + " " + name + ": " + w + " > " + logical * 0.9);
                 if (content <= logical * 0.9)
@@ -44,26 +47,22 @@ TestCase {
     // A set bars.<edge>.size is px as given at any type root; unset, the
     // edge's tuned thickness is itself at the shipped root and scales with it.
     function test_set_bar_size_wins() {
-        compare(Scale.barThickness(40, 96, Scale.REF_BODY), 40);
-        compare(Scale.barThickness(40, 96, 28), 40);
+        compare(Scale.barThickness("fixed", 40, tunedAt, tunedAt), 40);
+        compare(Scale.barThickness("fixed", 40, 28, tunedAt), 40);
     }
 
     function test_unset_bar_size_follows_the_type_root() {
-        compare(Scale.barThickness(undefined, 96, Scale.REF_BODY), 96);
-        compare(Scale.barThickness(null, 128, 16), 98);
-        compare(Scale.barThickness(undefined, 114, 28), 152);
+        compare(Scale.barThickness("tuned", 96, tunedAt, tunedAt), 96);
+        compare(Scale.barThickness("tuned", 128, 16, tunedAt), 102);
+        compare(Scale.barThickness("tuned", 114, 28, tunedAt), 160);
     }
 
-    // desktop.json's bars with each thickness resolved into `size` at the
-    // document's own type root, so no reader can size a bar from another one.
+    // A bar's thickness at the document's own type root: a set size as given,
+    // an unset one (0) the tuned thickness at that root.
     function test_bars_resolve_their_thickness_at_the_document_root() {
-        const bars = { top: { enable: true, tunedSize: 96 }, right: { enable: true, tunedSize: 114, size: 40 } };
-        const shipped = Scale.resolveBars(bars, Scale.REF_BODY);
-        compare(shipped.top.size, 96);
-        compare(shipped.right.size, 40);
-        compare(shipped.top.enable, true);
-        compare(Scale.resolveBars(bars, 16).top.size, 73);
-        verify(bars.top.size === undefined, "the document itself is not changed");
+        compare(Scale.barThickness("tuned", 96, tunedAt, tunedAt), 96);
+        compare(Scale.barThickness("fixed", 40, tunedAt, tunedAt), 40);
+        compare(Scale.barThickness("tuned", 96, 16, tunedAt), 77);
     }
 
     // Content wider than k of the smallest supported output is clamped to it.

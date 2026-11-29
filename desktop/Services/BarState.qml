@@ -33,7 +33,7 @@ Singleton {
     }
 
     function enabled(edge: string): bool {
-        return ((Config.bars ?? {})[edge] ?? {}).enable ?? false;
+        return Config.bar(edge)?.enable ?? false;
     }
 
     // What the edge takes from the screen right now: 0 when off or parked,
@@ -42,8 +42,7 @@ Singleton {
     function thickness(edge: string): int {
         if (!enabled(edge) || isHidden(edge))
             return 0;
-        const conf = (Config.bars ?? {})[edge] ?? {};
-        return Metrics.barThickness(conf.size, conf.tunedSize ?? 0);
+        return Config.barSize(edge);
     }
 
     function setHidden(edge: string, value: bool): string {

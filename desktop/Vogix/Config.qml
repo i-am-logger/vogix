@@ -22,7 +22,7 @@ Singleton {
         id: document
 
         property BackgroundSettings background: BackgroundSettings {}
-        property var bars: ({})
+        property Bars bars: Bars {}
         property var custom: ({})
         property FontSettings font: FontSettings {}
         property var idle: ({})
@@ -49,12 +49,25 @@ Singleton {
     // The desktop.json schema this shell reads. A document of any other
     // schema was written by a different vogix than the one running: it is
     // refused LOUDLY and its bars stay off until a rebuild regenerates it.
-    readonly property int schema: 3
+    readonly property int schema: 4
     readonly property bool supported: document.schema === schema
 
-    // Each bar's thickness resolved into `size` (lib/scale.js resolveBars), at
-    // the document's own font size read in this same expression.
-    readonly property var bars: supported ? Scale.resolveBars(document.bars ?? ({}), document.font.size || 16) : ({})
+    // The bars as desktop.json holds them, a typed record per edge (QG2c), and
+    // the edges in the document's order.
+    readonly property Bars bars: document.bars
+    readonly property list<string> barEdges: ["bottom", "left", "right", "top"]
+
+    // An edge's record, or null before the document is supported.
+    function bar(edge: string): BarConfig {
+        return root.supported ? root.bars[edge] ?? null : null;
+    }
+
+    // An edge's thickness at the document's own font size, read in this same
+    // call, so a bar is never sized from a fallback type root (V7).
+    function barSize(edge: string): int {
+        const conf = root.bar(edge);
+        return conf ? Scale.barThickness(conf.sizing, conf.size, document.font.size || 16, document.font.reference) : 0;
+    }
     readonly property string fontFamily: document.font.family || "monospace"
     readonly property int fontSize: document.font.size || 16
 

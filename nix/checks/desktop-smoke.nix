@@ -135,7 +135,7 @@ let
   # included.
   scanlinesJson = builtins.toJSON (lib.recursiveUpdate fixture { background.scanlines = true; });
   # A schema-1 desktop.json (the single-bar shape, no `bars`). The shell
-  # reads schema 3 only: it must stay up, render no bar, and say why.
+  # reads schema 4 only: it must stay up, render no bar, and say why.
   schema1Json = builtins.toJSON {
     schema = 1;
     font = { family = "monospace"; size = 13; };
@@ -848,7 +848,7 @@ pkgs.runCommand "vogix-desktop-smoke"
   gate qs-scanlines.log || clean=1
   gate qs-geometry.log || clean=1
   gate qs-state.log || clean=1
-  gate qs-schema1.log 'WARN qml: vogix: desktop.json schema 1 is not supported (this shell reads schema 3); rebuild to regenerate it' || clean=1
+  gate qs-schema1.log 'WARN qml: vogix: desktop.json schema 1 is not supported (this shell reads schema ${toString pin.schema}); rebuild to regenerate it' || clean=1
   test $clean = 0
 
   r() { grep -qxF -- "$1" $TMPDIR/result || { echo "missing result line: $1"; exit 1; }; }

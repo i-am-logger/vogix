@@ -66,8 +66,9 @@ let
   inherit (pkgs) lib;
 
   # The type root the run's surfaces are sized from, and the one their sizes
-  # were tuned at (scale.js REF_BODY = the shipped font.size).
+  # were tuned at (desktop.json's font.reference, defaults.nix's tunedFontSize).
   shippedFont = (import ../../modules/desktop/defaults.nix { }).font.size;
+  tunedFont = (import ../../modules/desktop/defaults.nix { }).tunedFontSize;
   runFont = if fontSize == null then shippedFont else fontSize;
 
   # release's switch gate for ads-dev1, byte for byte (decisions/0245, FX1v).
@@ -323,13 +324,13 @@ pkgs.testers.nixosTest {
 
     # A surface tuned at N px is N at the shipped type root and scales with
     # the run's (Metrics.px); a layer's width is whole pixels.
-    RUN_FONT, SHIPPED_FONT = ${toString runFont}, ${toString shippedFont}
+    RUN_FONT, TUNED_AT = ${toString runFont}, ${toString tunedFont}
 
     # The commit the run tests, so its log proves which one it was.
     print("vogix rev ${self.rev or self.dirtyRev or "unknown"}, font.size ${toString runFont}")
 
     def tuned(px: float) -> Callable[[dict], bool]:
-        want = px * RUN_FONT / SHIPPED_FONT
+        want = px * RUN_FONT / TUNED_AT
         return lambda s: abs(s["w"] - want) <= 1
 
     Rect = tuple[int, int, int, int]
@@ -462,9 +463,12 @@ pkgs.testers.nixosTest {
         def bar_sizes(self) -> dict[str, int]:
             # As the shell takes it (Scale.barThickness): a set size, else the
             # tuned thickness following the type root, rounded half up like Math.round.
+            document = self.desktop_json()
+            reference = document["font"]["reference"]
+
             def thickness(b: dict) -> int:
-                return b["size"] if "size" in b else int(b["tunedSize"] * RUN_FONT / SHIPPED_FONT + 0.5)
-            return {e: (thickness(b) if b["enable"] else 0) for e, b in self.desktop_json()["bars"].items()}
+                return b["size"] if b["sizing"] == "fixed" else int(b["size"] * RUN_FONT / reference + 0.5)
+            return {e: (thickness(b) if b["enable"] else 0) for e, b in document["bars"].items()}
 
         def accent(self) -> tuple[int, int, int]:
             return self.bar_colour("accent")

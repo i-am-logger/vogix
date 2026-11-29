@@ -39,7 +39,7 @@ Singleton {
     // actual root: Metrics.px(440) is 440 at the default and scales with
     // font.size. Today's surfaces use it; new sizes use `u`.
     function px(n: real): real {
-        return Scale.px(n, body);
+        return Scale.px(n, body, Config.font.reference);
     }
 
     // A bar's thickness: desktop.json's set size as given, else its tuned
