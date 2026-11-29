@@ -37,14 +37,14 @@ Singleton {
     }
 
     function _restartIfUnlocked(): void {
-        if (!root.appeared || Lock.locked)
+        if (!root.appeared || LockState.locked)
             return;
         console.info("NetworkBackend: NetworkManager appeared after the shell started; restarting to attach");
         Qt.exit(75);
     }
 
     Connections {
-        target: Lock
+        target: LockState
 
         function onLockedChanged(): void {
             root._restartIfUnlocked();

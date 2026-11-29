@@ -62,6 +62,13 @@ in
         settings = lib.mkMerge [
           (mkDefaultAttrs appearance.settings)
           (mkDefaultAttrs behavior.settings)
+          # F4 P5 (decision 0239): a lock that dies while locked is never
+          # replaced by another client; recovery is the text console.
+          # Under the Lua provider config values live in `settings.config`
+          # (hl.config); a top-level `misc` renders a stray hl.misc() call.
+          (if isLua
+          then { config.misc.allow_session_lock_restore = false; }
+          else { misc.allow_session_lock_restore = false; })
         ];
         extraConfig = mkAfter (behavior.extraConfig or "");
         submaps = lib.mapAttrs (_: mkDefault) (behavior.submaps or { });

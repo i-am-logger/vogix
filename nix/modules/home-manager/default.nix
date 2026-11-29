@@ -319,6 +319,8 @@ in
         desktopDefaults = import ../desktop/defaults.nix { };
         vogixDesktopQml =
           pkgs.vogix-desktop-qml or (pkgs.callPackage ../../packages/vogix-desktop-qml.nix { });
+        vogixAuthQml =
+          pkgs.vogix-auth-qml or (pkgs.callPackage ../../packages/vogix-auth-qml.nix { });
 
         # Defaults carry bare-slot shorthand; user tokens arrive complete
         # from the option type. Normalize AFTER the merge so the emitted
@@ -573,6 +575,33 @@ in
         # lock.target / sleep.target; this oneshot engages the shell's lock
         # BEFORE either proceeds, and --wait-secure means suspend cannot race
         # ahead of an uncovered output.
+        # vogix-auth (decision 0239): the session lock in its own quickshell
+        # config, process and unit. The shell asks it to lock through the verb
+        # and reads its state file; a shell restart never touches the lock.
+        xdg.configFile."vogix-auth/expected".text = "${vogixAuthQml}";
+        systemd.user.services.vogix-auth = {
+          Unit = {
+            Description = "Vogix session lock (vogix-auth)";
+            After = [ "graphical-session.target" ];
+            PartOf = [ "graphical-session.target" ];
+            # P6: a switch keeps the running lock (sd-switch 0.6.4,
+            # src/lib.rs:300-302); a new version starts after the next unlock.
+            X-SwitchMethod = "keep-old";
+          };
+          Service = {
+            Type = "simple";
+            ExecStart = "${desktopEnv} ${config.programs.quickshell.package}/bin/qs -n -p ${vogixAuthQml} --no-detailed-logs";
+            Restart = "on-failure";
+            RestartSec = 2;
+            # P9: the state file is 0600 in a 0700 directory.
+            UMask = "0077";
+            RuntimeDirectory = "vogix-auth";
+            RuntimeDirectoryMode = "0700";
+            Environment = [ "QS_DISABLE_FILE_WATCHER=1" "QS_NO_RELOAD_POPUP=1" ];
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+        };
+
         systemd.user.services.vogix-lock = lib.mkIf cfg.desktop.lock.enable {
           Unit = {
             Description = "Vogix session lock (locks before lock.target/sleep.target)";

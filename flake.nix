@@ -69,7 +69,7 @@
       # Every vogix-licensed (CC BY-NC-SA 4.0) package a pkgs instantiation
       # may evaluate — ONE list, used by every allowUnfreePredicate here and
       # mirrored by consumers (mynixos my.system.allowedUnfreePackages).
-      unfreePackageNames = [ "vogix" "vogix-pinentry" "vogix-desktop-qml" "vogix-sddm-theme" "vogix-plymouth" ];
+      unfreePackageNames = [ "vogix" "vogix-pinentry" "vogix-desktop-qml" "vogix-auth-qml" "vogix-sddm-theme" "vogix-plymouth" ];
     in
     {
       # NixOS module (console colors, security wrappers, hardware)
@@ -116,6 +116,7 @@
           '';
           # The desktop shell's v1 QML tree (a quickshell config directory).
           vogix-desktop-qml = pkgs.callPackage ./nix/packages/vogix-desktop-qml.nix { };
+          vogix-auth-qml = pkgs.callPackage ./nix/packages/vogix-auth-qml.nix { };
           # The session locker, shaped as its own package so it slots into
           # environment.locker / $LOCKER selectors: engage the shell's lock
           # and fail unless the compositor reports it SECURE within 4s.
@@ -159,7 +160,7 @@
           vogix-sddm-theme = pkgs.callPackage ./nix/packages/vogix-sddm-theme.nix { };
         in
         {
-          inherit vogix vogix-desktop-qml vogix-lock vogix-launcher vogix-sddm-theme vogix-pinentry;
+          inherit vogix vogix-desktop-qml vogix-auth-qml vogix-lock vogix-launcher vogix-sddm-theme vogix-pinentry;
           # The OpenRGB server vogix.openrgb runs (nix/packages/openrgb.nix).
           openrgb = self.lib.openrgbPatched pkgs;
           # `vogix display export-nix`'s real output for the two-monitor fixture the
@@ -188,7 +189,7 @@
       # the host's recipe and Qt (upstream warns a mismatch crashes), with
       # vogix's patches.
       overlays.default = _final: prev: {
-        inherit (self.packages.${prev.stdenv.hostPlatform.system}) vogix vogix-desktop-qml vogix-lock vogix-launcher vogix-sddm-theme;
+        inherit (self.packages.${prev.stdenv.hostPlatform.system}) vogix vogix-desktop-qml vogix-auth-qml vogix-lock vogix-launcher vogix-sddm-theme;
         quickshell = prev.callPackage ./nix/packages/quickshell.nix { inherit (prev) quickshell; };
       };
 
@@ -959,6 +960,52 @@
           # LANG cell, taps across a PipeWire restart, lock-time sampling
           # and the late-NetworkManager restart.
           desktop-hyprland = import ./nix/vm/tests/desktop-hyprland.nix testArgs;
+          # F4 (decision 0239): the lock lives in vogix-auth, not the shell.
+          # P1: the shell's tree holds no PAM context, session lock or Lock
+          # singleton. The polkit agent moves in F4b, which adds it here.
+          auth-split-shell = pkgs.runCommand "vogix-auth-split-shell" { } ''
+            tree=${self.packages.${pkgs.stdenv.hostPlatform.system}.vogix-desktop-qml}
+            if grep -rlE 'PamContext|WlSessionLock' "$tree" || grep -qE '^singleton Lock ' "$tree/Services/qmldir"; then
+              echo "P1: the shell's tree still holds the lock (above)"; exit 1
+            fi
+            touch $out
+          '';
+          # P2: vogix-auth's tree loads nothing from config: no plugins, no
+          # registry, no component created from a path.
+          auth-split-auth = pkgs.runCommand "vogix-auth-split-auth" { } ''
+            tree=${self.packages.${pkgs.stdenv.hostPlatform.system}.vogix-auth-qml or (throw "P2: no vogix-auth-qml package")}
+            if [ -e "$tree/plugins" ] || grep -rlE 'PluginRegistry|createComponent|setSource' "$tree"; then
+              echo "P2: vogix-auth's tree can load from config (above)"; exit 1
+            fi
+            grep -q 'PamContext' "$tree/Services/Lock.qml"
+            touch $out
+          '';
+          # P5 and P6, from vogix's own modules: restore set false explicitly,
+          # and a switch keeps the running vogix-auth.
+          auth-split-modules =
+            let
+              home = configType: (home-manager.lib.homeManagerConfiguration {
+                inherit pkgs;
+                modules = [
+                  self.homeManagerModules.default
+                  {
+                    home = { username = "t"; homeDirectory = "/home/t"; stateVersion = "24.11"; };
+                    wayland.windowManager.hyprland = { enable = true; inherit configType; };
+                    programs.vogix = { enable = true; desktop.enable = true; };
+                  }
+                ];
+              }).config;
+              hyprlang = (home "hyprlang").wayland.windowManager.hyprland.settings;
+              lua = (home "lua").wayland.windowManager.hyprland.settings;
+              restore = hyprlang.misc.allow_session_lock_restore or null;
+              restoreLua = lua.config.misc.allow_session_lock_restore or null;
+              strayLua = lua ? misc;
+              switch = (home "hyprlang").systemd.user.services.vogix-auth.Unit.X-SwitchMethod or null;
+            in
+            assert restore == false || throw "P5: allow_session_lock_restore is ${builtins.toJSON restore}, not set false";
+            assert (restoreLua == false && !strayLua) || throw "P5 (Lua): allow_session_lock_restore must sit in settings.config.misc (hl.config), not a top-level misc (hl.misc)";
+            assert switch == "keep-old" || throw "P6: vogix-auth's X-SwitchMethod is ${builtins.toJSON switch}";
+            pkgs.runCommand "vogix-auth-split-modules" { } "touch $out";
 
           # openrgb.service as vogix.openrgb runs it, against the real
           # OpenRGB server: Type=notify readiness (listening when a restart

@@ -11,7 +11,7 @@ Singleton {
     property bool pending: false
 
     function request(): string {
-        if (!Lock.locked) {
+        if (!LockState.locked) {
             Qt.exit(75);
             return "restarting";
         }
@@ -20,10 +20,10 @@ Singleton {
     }
 
     Connections {
-        target: Lock
+        target: LockState
 
         function onLockedChanged(): void {
-            if (root.pending && !Lock.locked)
+            if (root.pending && !LockState.locked)
                 Qt.exit(75);
         }
     }

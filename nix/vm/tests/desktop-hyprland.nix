@@ -1127,7 +1127,9 @@ pkgs.testers.nixosTest {
         d.lock()
         d.run("systemctl --user stop vogix-desktop")
         rc, out = switch_gate("locked, shell stopped")
-        assert rc == 1 and "output='unlocked (no shell instance)'" in out and "GATE: FAIL (hold)" in out, \
+        # With F4a the lock lives in vogix-auth, so a stopped shell still answers
+        # secure or locked through it; either way the gate must hold.
+        assert rc == 1 and ("output='secure'" in out or "output='locked'" in out) and "GATE: FAIL (hold)" in out, \
             f"the gate must hold while locked with the shell stopped: rc={rc} {out!r}"
 
 
@@ -1231,6 +1233,19 @@ pkgs.testers.nixosTest {
         d.wait_shell()
 
 
+    def gate_lock_survives_shell_restart(d: Desktop) -> None:
+        # F4 P7 (decision 0239): the lock lives in vogix-auth, so restarting the
+        # shell under the lock leaves it usable, and the password still unlocks.
+        # Red on master 0d95235: security's F4r run, the password no longer unlocks.
+        d.lock()
+        d.poll("hyprctl locked", lambda o: o == "true", 20, "locked")
+        d.run("systemctl --user restart vogix-desktop")
+        d.poll("vogix desktop lock status", lambda o: o in ("secure", "locked"), 60,
+               "vogix-auth still holds the lock after the shell restart")
+        d.m.send_chars(PASSWORD + "\n")
+        d.poll("hyprctl locked", lambda o: o == "false", 30, "the password unlocks after the shell restart")
+
+
     lua_desktop = Desktop(lua, "lua")
     lua_desktop.boot()
     gate("lua session-restore", lambda: gate_session_restore(lua_desktop))
@@ -1252,6 +1267,7 @@ pkgs.testers.nixosTest {
     gate("lua lock-sampling", lambda: gate_lock_sampling(lua_desktop))
     gate("lua locked-dispatch", lambda: gate_locked_dispatch(lua_desktop))
     gate("lua network-lock", lambda: gate_network_lock(lua_desktop))
+    gate("lua lock-survives-shell-restart", lambda: gate_lock_survives_shell_restart(lua_desktop))
     gate("lua mode-border-stall", lambda: gate_mode_border_stall(lua_desktop))
     gate("lua mode-border-reload", lambda: gate_mode_border_reload(lua_desktop))
     gate("lua display-monitor-eval", lambda: gate_display_monitor_eval(lua_desktop))

@@ -31,7 +31,11 @@ Singleton {
 
     // The display daemon refuses a change while locked; it reads the lock itself
     // when it starts, so a restarted daemon needs no resend (D1b).
-    onLockedChanged: Quickshell.execDetached(["vogix", "display", root.locked ? "locked" : "unlocked"])
+    onLockedChanged: {
+        Quickshell.execDetached(["vogix", "display", root.locked ? "locked" : "unlocked"]);
+        // The shell's display state (decision 0239 call 2), written below.
+        stateFile.setText(root.locked ? "locked\n" : "unlocked\n");
+    }
 
     // Auth state shared by every per-screen surface.
     property string authMessage: ""
@@ -104,6 +108,7 @@ Singleton {
                 root.authError = false;
                 sessionLock.locked = false;
                 root._locked = sessionLock.locked;
+                root.restartIfReplaced();
             } else {
                 // Wrong password / PAM failure: the screen STAYS locked.
                 if (root.authMessage === "") {
@@ -112,6 +117,42 @@ Singleton {
                 }
             }
         }
+    }
+
+    // The state the shell displays (decision 0239 call 2): written by atomic
+    // rename into vogix-auth's runtime directory, which the unit makes 0700
+    // with files 0600 (P9). Nothing here reads it back.
+    readonly property string runtimeRoot: (Quickshell.env("XDG_RUNTIME_DIR") ?? "") + "/vogix-auth"
+
+    FileView {
+        id: stateFile
+        path: root.runtimeRoot + "/state"
+        atomicWrites: true
+        blockLoading: true
+        Component.onCompleted: setText(root.locked ? "locked\n" : "unlocked\n")
+    }
+
+    // Where this instance runs from, for the verb's IPC (qs -p).
+    FileView {
+        path: root.runtimeRoot + "/config-path"
+        atomicWrites: true
+        Component.onCompleted: setText(Quickshell.shellDir + "\n")
+    }
+
+    // P6: a switch never restarts vogix-auth (X-SwitchMethod keep-old). When the
+    // unit now runs another store path, this instance restarts itself after an
+    // unlock has completed, never while locked.
+    FileView {
+        id: expected
+        path: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/vogix-auth/expected"
+        watchChanges: false
+    }
+
+    function restartIfReplaced(): void {
+        expected.reload();
+        const wanted = expected.text().trim();
+        if (!root.locked && wanted.length > 0 && wanted !== Quickshell.shellDir)
+            Quickshell.execDetached(["systemctl", "--user", "--no-block", "restart", "vogix-auth"]);
     }
 
     WlSessionLock {

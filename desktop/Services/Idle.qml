@@ -42,7 +42,7 @@ Singleton {
         respectInhibitors: true
         onIsIdleChanged: {
             if (isIdle)
-                Lock.lock();
+                LockState.lock();
         }
     }
 
