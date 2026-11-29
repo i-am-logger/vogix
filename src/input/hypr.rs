@@ -47,6 +47,24 @@ pub fn action_to_command(action: &str) -> String {
     }
 }
 
+/// Connect to `socket` without waiting. A blocking connect to a compositor
+/// that accepts nothing (stopped, or its accept queue full) waits for it, which
+/// held the engine's start and could hold its key loop (LD2c); this one fails
+/// at once instead, and the caller treats it as no answer.
+pub(super) fn connect_now(socket: &Path) -> std::io::Result<UnixStream> {
+    use rustix::net::{AddressFamily, SocketAddrUnix, SocketFlags, SocketType};
+    let fd = rustix::net::socket_with(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
+        None,
+    )?;
+    rustix::net::connect(&fd, &SocketAddrUnix::new(socket)?)?;
+    let stream = UnixStream::from(fd);
+    stream.set_nonblocking(false)?;
+    Ok(stream)
+}
+
 /// A handle to Hyprland's control socket.
 #[derive(Debug, Clone)]
 pub struct Hypr {
@@ -133,7 +151,7 @@ impl Hypr {
     /// `"configProvider": "lua" | "hyprlang"`), or `None` when it gave no
     /// complete answer (see [`provider_from_reply`]).
     fn query_provider(socket: &Path) -> Option<ConfigProvider> {
-        let mut stream = UnixStream::connect(socket).ok()?;
+        let mut stream = connect_now(socket).ok()?;
         stream
             .set_read_timeout(Some(Duration::from_millis(200)))
             .ok()?;
@@ -183,7 +201,7 @@ impl Hypr {
     /// connection (`ECONNREFUSED`), so this is what distinguishes a live
     /// compositor from a dead one's leftover node.
     fn is_live(socket: &Path) -> bool {
-        UnixStream::connect(socket).is_ok()
+        connect_now(socket).is_ok()
     }
 
     /// Directories that hold per-instance Hyprland socket folders, preferred
@@ -269,7 +287,7 @@ impl Hypr {
 
     /// Connect to the event stream (non-blocking) for active-window tracking.
     pub fn connect_events(&self) -> std::io::Result<UnixStream> {
-        let stream = UnixStream::connect(self.event_socket_path())?;
+        let stream = connect_now(&self.event_socket_path())?;
         stream.set_nonblocking(true)?;
         Ok(stream)
     }
@@ -278,7 +296,7 @@ impl Hypr {
     /// SEED the class on startup; the event stream only delivers later changes).
     /// `None` when nothing is focused or the query fails.
     pub fn query_active_class(&self) -> Option<String> {
-        let mut stream = UnixStream::connect(&self.socket).ok()?;
+        let mut stream = connect_now(&self.socket).ok()?;
         stream
             .set_read_timeout(Some(Duration::from_millis(200)))
             .ok()?;
@@ -294,7 +312,7 @@ impl Hypr {
     /// Send `command` and return Hyprland's whole reply, for `j/` queries such
     /// as `j/monitors all` (the display runtime's readback, C4/C5).
     pub fn query(&self, command: &str) -> std::io::Result<String> {
-        let mut stream = UnixStream::connect(&self.socket)?;
+        let mut stream = connect_now(&self.socket)?;
         stream.set_read_timeout(Some(Duration::from_millis(500)))?;
         stream.set_write_timeout(Some(Duration::from_millis(200)))?;
         stream.write_all(command.as_bytes())?;
@@ -311,7 +329,7 @@ impl Hypr {
 
     /// Write a raw command to the control socket and check the reply.
     fn send(&self, command: &str) -> std::io::Result<()> {
-        let mut stream = UnixStream::connect(&self.socket)?;
+        let mut stream = connect_now(&self.socket)?;
         stream.set_read_timeout(Some(Duration::from_millis(200)))?;
         stream.set_write_timeout(Some(Duration::from_millis(200)))?;
         stream.write_all(command.as_bytes())?;
@@ -458,6 +476,40 @@ fn lua_value(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The most a query to an unresponsive compositor may hold its caller.
+    const GIVE_UP_WITHIN: Duration = Duration::from_secs(1);
+    /// An accept queue that one unaccepted connection fills.
+    const NO_BACKLOG: i32 = 0;
+
+    /// LD2c (the mode-border-stall gate): a stopped compositor accepts nothing,
+    /// and once its accept queue is full a blocking connect waits for it. A
+    /// query must give up instead, so the engine's start and its key loop are
+    /// never held.
+    #[test]
+    fn a_full_accept_queue_does_not_hold_a_query() {
+        use rustix::net::{AddressFamily, SocketAddrUnix, SocketType};
+        let dir = tempfile::tempdir().expect("a socket folder");
+        let socket = dir.path().join(".socket.sock");
+        let listener =
+            rustix::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        rustix::net::bind(
+            &listener,
+            &SocketAddrUnix::new(&socket).expect("an address"),
+        )
+        .expect("bind");
+        rustix::net::listen(&listener, NO_BACKLOG).expect("listen");
+        let _queued = UnixStream::connect(&socket).expect("the queued connection");
+        let (sent, answered) = std::sync::mpsc::channel();
+        let hypr = Hypr::at(socket);
+        std::thread::spawn(move || {
+            let _sent = sent.send(hypr.provider());
+        });
+        assert!(
+            answered.recv_timeout(GIVE_UP_WITHIN).is_ok(),
+            "LD2C-CONNECT-HELD: a query to a compositor with a full accept queue did not return within {GIVE_UP_WITHIN:?}"
+        );
+    }
 
     #[test]
     fn focus_action_becomes_dispatch() {

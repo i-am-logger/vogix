@@ -165,7 +165,7 @@ impl CompositorRequests {
             let Some(pending) = self.queue.pop_front() else {
                 return;
             };
-            let stream = UnixStream::connect(&pending.socket).and_then(|stream| {
+            let stream = super::hypr::connect_now(&pending.socket).and_then(|stream| {
                 stream.set_nonblocking(true)?;
                 Ok(stream)
             });
