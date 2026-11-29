@@ -36,12 +36,12 @@ Scope {
     // Some cell showing it is on a live bar.
     property bool active: false
 
-    readonly property string command: def.command ?? ""
-    readonly property bool stream: def.stream ?? false
-    readonly property bool json: (def.output ?? "text") === "json"
-    readonly property int intervalSec: def.interval ?? 0
-    readonly property list<string> watch: def.watch ?? []
-    readonly property string clickCommand: def.onClick ?? ""
+    readonly property string command: def?.command ?? ""
+    readonly property bool stream: def?.stream ?? false
+    readonly property bool json: (def?.output ?? "text") === "json"
+    readonly property int intervalSec: def?.interval ?? 0
+    readonly property list<string> watch: def?.watch ?? []
+    readonly property string clickCommand: def?.onClick ?? ""
 
     // What the cell shows. `level` colors the value: normal, warning or
     // danger (json output sets it); `meter` is json's 0..1 gauge, -1 for

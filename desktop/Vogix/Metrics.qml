@@ -35,6 +35,11 @@ Singleton {
     // type root.
     readonly property real u: Scale.unit(body)
 
+    // Radii (decisions/0252): a corner rounds only by a named radius here,
+    // never a number at the use site. A control tile's world material, 2 u
+    // (06-control.md, Tiles).
+    readonly property real radiusControl: 2 * u
+
     // A size tuned in pixels at the shipped type root (21), following the
     // actual root: Metrics.px(440) is 440 at the default and scales with
     // font.size. Today's surfaces use it; new sizes use `u`.

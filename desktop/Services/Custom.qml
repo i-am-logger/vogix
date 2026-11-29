@@ -12,8 +12,7 @@ import qs.Vogix
 Singleton {
     id: root
 
-    readonly property var defs: Config.custom
-    readonly property list<string> names: Object.keys(defs)
+    readonly property list<string> names: Config.custom.map(cell => cell.name)
 
     // Per cell name, how many cells exist and how many are live. A count
     // changes on its CustomRef, so the runner reading it re-evaluates.
@@ -91,7 +90,7 @@ Singleton {
             required property string modelData
 
             name: entry.modelData
-            def: root.defs[entry.modelData] ?? ({})
+            def: Config.customDefinition(entry.modelData)
             placed: root.countOf(root.placedRefs, entry.modelData) > 0
             active: root.countOf(root.liveRefs, entry.modelData) > 0
         }

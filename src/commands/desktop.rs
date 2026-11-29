@@ -310,7 +310,7 @@ struct CheckReport {
 
 /// The desktop.json schema the shell reads (the four-edge `bars` table and
 /// the `plugins` registry).
-const DESKTOP_SCHEMA: u64 = 4;
+const DESKTOP_SCHEMA: u64 = 5;
 
 /// The whole desktop.json contract, checked without touching the
 /// filesystem: the schema, surface tokens, the four-bar widget table, the
@@ -495,12 +495,19 @@ fn check_custom_cells(doc: &Value, report: &mut CheckReport) {
     let Some(cells) = doc.get("custom") else {
         return;
     };
-    let Some(cells) = cells.as_object() else {
-        report.errors.push("custom: not an object".to_string());
+    let Some(cells) = cells.as_array() else {
+        report
+            .errors
+            .push("custom: not a list (schema 5)".to_string());
         return;
     };
-    for (name, cell) in cells {
+    let mut seen = std::collections::HashSet::new();
+    for cell in cells {
+        let name = cell.get("name").and_then(Value::as_str).unwrap_or_default();
         let at = format!("custom.{name}");
+        if !seen.insert(name) {
+            report.errors.push(format!("{at}: named twice"));
+        }
         if name.is_empty()
             || !name
                 .chars()
@@ -581,7 +588,12 @@ fn check_bar_widgets(doc: &Value, report: &mut CheckReport) {
     let Some(bars) = doc.get("bars").and_then(|b| b.as_object()) else {
         return;
     };
-    let custom = doc.get("custom").and_then(|c| c.as_object());
+    let custom: Option<Vec<&str>> = doc.get("custom").and_then(Value::as_array).map(|cells| {
+        cells
+            .iter()
+            .filter_map(|cell| cell.get("name").and_then(Value::as_str))
+            .collect()
+    });
     let plugins = plugin_bar_widgets(doc, report);
     for (edge, bar) in bars {
         let orientation = Orientation::of_edge(edge);
@@ -594,7 +606,7 @@ fn check_bar_widgets(doc: &Value, report: &mut CheckReport) {
                 report.widgets += 1;
                 let name = w.as_str().unwrap_or("");
                 if let Some(cell) = name.strip_prefix(CUSTOM_PREFIX) {
-                    if !custom.is_some_and(|c| c.contains_key(cell)) {
+                    if !custom.as_ref().is_some_and(|names| names.contains(&cell)) {
                         report.errors.push(format!(
                             "bars.{edge}.layout.{section}: '{name}' names no cell under `custom`"
                         ));
@@ -1174,12 +1186,15 @@ mod tests {
         assert!(report.widgets > 0 && report.tokens > 0);
     }
 
-    fn custom_doc(cell: Value, placed: &str) -> Value {
+    fn custom_doc(mut cell: Value, placed: &str) -> Value {
+        if let Some(fields) = cell.as_object_mut() {
+            fields.insert("name".to_owned(), Value::from("probe"));
+        }
         serde_json::json!({
-            "schema": 4,
+            "schema": 5,
             "bars": { "top": { "enable": true, "size": 32,
                 "layout": { "start": [placed], "center": [], "end": [] } } },
-            "custom": { "probe": cell }
+            "custom": [cell]
         })
     }
 
@@ -1250,7 +1265,8 @@ mod tests {
             );
         }
 
-        let doc = serde_json::json!({ "schema": 4, "custom": { "a/b": { "command": "date" } } });
+        let doc =
+            serde_json::json!({ "schema": 5, "custom": [{ "name": "a/b", "command": "date" }] });
         let report = validate(&doc, None);
         assert_eq!(report.errors.len(), 1, "{:#?}", report.errors);
         assert!(report.errors[0].starts_with("custom.a/b:"));
@@ -1301,7 +1317,7 @@ mod tests {
         let plugins = default_doc()["plugins"].clone();
         let doc = |edge: &str, name: &str| {
             serde_json::json!({
-                "schema": 4,
+                "schema": 5,
                 "plugins": plugins,
                 "bars": { edge: { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
@@ -1335,7 +1351,7 @@ mod tests {
             "variants": { "spectrum-left": { "channel": "left" }, "spectrum-mini": { "channel": "all" } } }]);
         let doc = |name: &str| {
             serde_json::json!({
-                "schema": 4,
+                "schema": 5,
                 "plugins": plugins,
                 "bars": { "bottom": { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
@@ -1358,7 +1374,7 @@ mod tests {
     fn plugins_listed_in_the_document_place_their_layout_names() {
         let doc = |edge: &str, name: &str, plugins: Value| {
             serde_json::json!({
-                "schema": 4,
+                "schema": 5,
                 "plugins": plugins,
                 "bars": { edge: { "enable": true, "size": 32,
                     "layout": { "start": [name], "center": [], "end": [] } } }
@@ -1413,7 +1429,7 @@ mod tests {
             assert!(report.errors[0].starts_with("schema "));
         }
         assert!(
-            validate(&serde_json::json!({ "schema": 4 }), None)
+            validate(&serde_json::json!({ "schema": 5 }), None)
                 .errors
                 .is_empty()
         );

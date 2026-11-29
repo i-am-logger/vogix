@@ -22,8 +22,7 @@ ColumnLayout {
     Component.onCompleted: root.forceActiveFocus()
 
     property int focused: 0
-    // 06-control.md, Tiles: 18 u by 9 u. Square corners: the shell's qmllint rule
-    // (Flight Deck) refuses the spec's 2 u radius.
+    // 06-control.md, Tiles: 18 u by 9 u, rounded at Metrics.radiusControl.
     readonly property real tileWidth: 18 * Metrics.u
     readonly property real tileHeight: 9 * Metrics.u
     readonly property list<ControlTile> drawn: ControlLib.drawn(tiles.order)
@@ -139,6 +138,7 @@ ColumnLayout {
 
                 Layout.preferredWidth: root.tileWidth
                 Layout.preferredHeight: root.tileHeight
+                radius: Metrics.radiusControl
                 // Shape first: filled when on, an outline when off.
                 color: cell.modelData.on ? Tokens.color("popup", "accent") : "transparent"
                 border.width: Math.max(1, Metrics.u / 4)

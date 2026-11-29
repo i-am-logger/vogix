@@ -90,7 +90,8 @@ let
     # The top bar's pulse, due every 2 s like the ticker, is the clock a
     # parked rail is watched against. @RT@ becomes the runtime dir once
     # the file is in place.
-    custom = {
+    # schema 5: a list of records, each with its name (decisions/0236).
+    custom = lib.mapAttrsToList (name: cell: cell // { inherit name; }) {
       smoke = { title = "SMK"; command = "echo SMOKE-42"; };
       gauge = {
         command = "printf '%s' '{\"text\":\"J-7\",\"state\":\"danger\",\"meter\":0.5}'";
@@ -135,7 +136,7 @@ let
   # included.
   scanlinesJson = builtins.toJSON (lib.recursiveUpdate fixture { background.scanlines = true; });
   # A schema-1 desktop.json (the single-bar shape, no `bars`). The shell
-  # reads schema 4 only: it must stay up, render no bar, and say why.
+  # reads only its current schema: it must stay up, render no bar, and say why.
   schema1Json = builtins.toJSON {
     schema = 1;
     font = { family = "monospace"; size = 13; };
@@ -598,7 +599,7 @@ pkgs.runCommand "vogix-desktop-smoke"
   await "the piped cell's pipeline back on screen" pgrep -xf "$piped_tail"
   echo "custom-piped-pipelines $(pgrep -cxf "$piped_tail")" >> $R
   # A reload that removes a cell ends every process its command started.
-  jq 'del(.custom.piped) | .bars.right.layout.center -= ["custom/piped"]' \
+  jq 'del(.custom[] | select(.name == "piped")) | .bars.right.layout.center -= ["custom/piped"]' \
     $XDG_STATE_HOME/vogix/desktop.json > $TMPDIR/unpiped.json
   mv $TMPDIR/unpiped.json $XDG_STATE_HOME/vogix/desktop.json
   v reload-unpiped reload
@@ -608,7 +609,7 @@ pkgs.runCommand "vogix-desktop-smoke"
   # rail, which runs once the rail is back, and an interval for a live
   # cell that had none, which runs it again.
   v park-right-redefine bar hide right
-  jq '.custom.renamed.command = "echo NEW-1" | .custom.later.interval = 1' \
+  jq '(.custom[] | select(.name == "renamed") | .command) = "echo NEW-1" | (.custom[] | select(.name == "later") | .interval) = 1' \
     $XDG_STATE_HOME/vogix/desktop.json > $TMPDIR/redefined.json
   mv $TMPDIR/redefined.json $XDG_STATE_HOME/vogix/desktop.json
   v reload-redefined reload

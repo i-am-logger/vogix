@@ -96,7 +96,7 @@
       "sizing": "tuned"
     }
   },
-  "custom": {},
+  "custom": [],
   "font": {
     "family": "Fira Code Nerd Font",
     "reference": 21,
@@ -280,7 +280,7 @@
   "power": {
     "enable": true
   },
-  "schema": 4,
+  "schema": 5,
   "surfaces": {
     "bar": {
       "accent": {
