@@ -302,7 +302,7 @@ let
         home.stateVersion = "24.11";
         programs.vogix = {
           enable = true;
-          appearance.prebuiltThemes = [ "yoga" ];
+          appearance.prebuiltThemes = [ "aware" ];
           # A layout whose first entry is not English, so the active entry
           # is told apart by index.
           behavior.input.kbLayout = "de,us";
@@ -766,11 +766,11 @@ pkgs.testers.nixosTest {
         # The session's start ran the theme restore once, after
         # graphical-session.target was up, and the oneshot is inactive again.
         d.m.wait_until_succeeds(
-            "journalctl -o cat _SYSTEMD_USER_UNIT=vogix-theme-restore.service | grep -qF 'Applied: yoga-night'",
+            "journalctl -o cat _SYSTEMD_USER_UNIT=vogix-theme-restore.service | grep -qF 'Applied: aware-night'",
             timeout=60,
         )
         log = d.journal("vogix-theme-restore.service")
-        assert log.count("Applied: yoga-night") == 1, f"restore log: {log!r}"
+        assert log.count("Applied: aware-night") == 1, f"restore log: {log!r}"
         assert d.prop("vogix-theme-restore", "Result") == "success", "the restore failed"
         assert d.prop("vogix-theme-restore", "ActiveState") == "inactive", "the restore stayed active"
         ran = int(d.prop("vogix-theme-restore", "ExecMainStartTimestampMonotonic"))

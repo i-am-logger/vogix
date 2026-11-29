@@ -78,7 +78,7 @@ in
 
       theme = mkOption {
         type = types.str;
-        default = "yoga";
+        default = "aware";
         description = "Theme to use.";
       };
 
