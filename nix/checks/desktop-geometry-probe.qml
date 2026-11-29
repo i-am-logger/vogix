@@ -127,7 +127,7 @@ ShellRoot {
             out.push("upower");
         if (!Privacy.micInUse || !Privacy.screencast)
             out.push("privacy");
-        if (SysStat.fans.length === 0 || !SysStat.fans.every(f => SysStat.fanRpm[f.key] !== undefined))
+        if (SysStat.fans.length === 0 || !SysStat.fans.every(f => f.read))
             out.push("fans");
         if (!SysStat.mountPoints.every(p => SysStat.mountUsage[p] !== undefined))
             out.push("mounts");

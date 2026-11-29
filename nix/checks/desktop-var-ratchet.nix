@@ -17,7 +17,7 @@
 { pkgs }:
 
 let
-  ratchet = 77;
+  ratchet = 73;
   # Files typed to their last property (QG2k, QG2g): each must hold none.
   typed = [
     "Notifications/Popups.qml"

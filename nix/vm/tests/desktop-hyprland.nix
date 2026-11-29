@@ -1049,6 +1049,20 @@ pkgs.testers.nixosTest {
         assert d.prop("vogix-desktop", "MainPID") == pid, "the shell restarted across the lock"
 
 
+    def gate_lock_state_follows_auth_restart(d: Desktop) -> None:
+        # F4y (security f4x finding 1): the shell still follows the lock after
+        # vogix-auth restarts, so a locked session samples nothing.
+        d.run("systemctl --user restart vogix-auth")
+        d.poll("vogix desktop lock status", lambda o: o == "unlocked", 30, "vogix-auth answers after its restart")
+        d.lock()
+        try:
+            d.poll("vogix desktop meters",
+                   lambda o: o.endswith("spectrum:off scope:off vu-out:off vu-mic:off stats:none"), 10,
+                   "the shell sees the lock after vogix-auth restarted")
+        finally:
+            d.unlock()
+
+
     def gate_locked_dispatch(d: Desktop) -> None:
         # F3a: Hyprland runs a dispatch sent over its IPC even at the session
         # lock (only its own binds are filtered), so vogix-input asks `locked`
@@ -1331,6 +1345,7 @@ pkgs.testers.nixosTest {
     gate("lua vu-mic", lambda: gate_vu_mic(lua_desktop))
     gate("lua taps-pipewire", lambda: gate_taps_pipewire(lua_desktop))
     gate("lua lock-sampling", lambda: gate_lock_sampling(lua_desktop))
+    gate("lua lock-state-follows-auth-restart", lambda: gate_lock_state_follows_auth_restart(lua_desktop))
     gate("lua locked-dispatch", lambda: gate_locked_dispatch(lua_desktop))
     gate("lua network-lock", lambda: gate_network_lock(lua_desktop))
     gate("lua lock-survives-shell-restart", lambda: gate_lock_survives_shell_restart(lua_desktop))
