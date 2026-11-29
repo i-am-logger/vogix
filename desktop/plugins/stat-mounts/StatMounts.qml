@@ -58,6 +58,7 @@ GridLayout {
 
             readonly property bool isSwap: cell.modelData === "swap"
             readonly property real used: SysStat.gaugeUsed(cell.modelData)
+            readonly property Gauge gauge: SysStat.gauge(cell.modelData)
             readonly property int pct: Math.round(cell.used * 100)
             readonly property int warnPct: cell.isSwap ? (root.swapTh.warn ?? 20) : 80
             readonly property int dangerPct: cell.isSwap ? (root.swapTh.danger ?? 80) : 95
@@ -73,9 +74,7 @@ GridLayout {
             meterDangerAt: cell.dangerPct / 100
             // The filesystem's own live throughput — absent where no
             // block device backs the mount (tmpfs must show nothing).
-            subText: (SysStat.gaugeIo[cell.modelData] !== undefined)
-                ? "⇅" + root.fmt(SysStat.gaugeIo[cell.modelData])
-                : ""
+            subText: cell.gauge?.ioRead ? "⇅" + root.fmt(cell.gauge.io) : ""
             valueColor: cell.pct >= cell.dangerPct ? Tokens.color("meter", "high")
                 : cell.pct >= cell.warnPct ? Tokens.color("meter", "mid")
                 : Tokens.color("bar", "foreground")

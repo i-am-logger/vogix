@@ -34,6 +34,8 @@ singleton PowerProfile 1.0 PowerProfile.qml
 singleton ShellRestart 1.0 ShellRestart.qml
 NotificationPopup 1.0 NotificationPopup.qml
 Fan 1.0 Fan.qml
+Gauge 1.0 Gauge.qml
+Mount 1.0 Mount.qml
 CardAction 1.0 CardAction.qml
 NotificationRef 1.0 NotificationRef.qml
 CustomRef 1.0 CustomRef.qml
