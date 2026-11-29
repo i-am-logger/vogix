@@ -140,7 +140,7 @@ let
   # ── Helix (#25): theme file parsed as TOML, so a role in the wrong key fails ──
   helixTheme = colors:
     let r = render "helix" colors;
-    in if builtins.isAttrs r then builtins.fromTOML (r.themeFile or "") else { };
+    in if builtins.isString r then builtins.fromTOML r else { };
   helixDark = helixTheme darkColors;
   helixLight = helixTheme lightColors;
   helixKey = theme: scope: attr: (theme.${scope} or { }).${attr} or "";
@@ -155,8 +155,8 @@ let
     (assertEq "helix: text on the cursor is the readable candidate"
       (appLib.readableOn (hexAt 12) [ (hexAt 0) (hexAt 7) ])
       (helixKey helixDark "ui.cursor" "fg"))
-    (assertEq "helix: config.toml selects the vogix theme" "vogix" ((apps.helix or { }).settings.theme or ""))
-    (assertEq "helix: the theme is themes/vogix.toml" "themes/vogix.toml" ((apps.helix or { }).themeFile or ""))
+    (assertEq "helix: vogix links only the theme; Home Manager owns config.toml (HX2)" "themes/vogix.toml" ((apps.helix or { }).configFile or ""))
+    (assertEq "helix: the theme is themes/vogix.toml" "themes/vogix.toml" ((apps.helix or { }).configFile or ""))
   ];
 
   # ── Yazi (#23): the flavor parsed as TOML ──

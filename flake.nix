@@ -730,6 +730,11 @@
           lazygit-config-file = import ./nix/checks/lazygit-config-file.nix { inherit pkgs; };
 
           # starship.toml has one owner (#15E, nix/checks/starship-config-owner.nix).
+          # Every file vogix links has one owner (HX2, nix/checks/config-owners.nix).
+          config-owners = import ./nix/checks/config-owners.nix {
+            inherit pkgs home-manager self;
+          };
+
           starship-config-owner = import ./nix/checks/starship-config-owner.nix {
             inherit pkgs home-manager self;
           };
