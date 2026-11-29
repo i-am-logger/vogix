@@ -10,6 +10,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "lib/levels.js" as Levels
 
 Singleton {
     id: root
@@ -23,6 +24,36 @@ Singleton {
         property string polarity: "dark"
         property SemanticColours semantic: SemanticColours {}
         property PaletteColours palette: PaletteColours {}
+        property LevelsDocument levels: LevelsDocument {}
+    }
+
+    // theme.json's `levels` (decisions/0247, the levels build step): `steps`
+    // and, per scale, 2 * steps + 1 hex strings, level -steps first.
+    component LevelsDocument: JsonObject {
+        property int steps
+        property list<string> background
+        property list<string> danger
+        property list<string> success
+        property list<string> warning
+        property list<string> link
+        property list<string> highlight
+        property list<string> active
+        property list<string> foreground
+    }
+
+    // Each scale's levels as colours, converted once per theme load
+    // (MT1b3b); Tokens.level(scale, j) paints from them.
+    component LevelColours: QtObject {
+        required property LevelsDocument from
+        readonly property int steps: from.steps
+        readonly property list<color> background: Levels.colours(from.background)
+        readonly property list<color> danger: Levels.colours(from.danger)
+        readonly property list<color> success: Levels.colours(from.success)
+        readonly property list<color> warning: Levels.colours(from.warning)
+        readonly property list<color> link: Levels.colours(from.link)
+        readonly property list<color> highlight: Levels.colours(from.highlight)
+        readonly property list<color> active: Levels.colours(from.active)
+        readonly property list<color> foreground: Levels.colours(from.foreground)
     }
 
     // The 17 semantic colours: praxis Vogix16Semantic::key() plus `selection`
@@ -70,6 +101,9 @@ Singleton {
 
     readonly property SemanticColours semantic: document.semantic
     readonly property PaletteColours palette: document.palette
+    readonly property LevelColours levels: LevelColours {
+        from: document.levels
+    }
     readonly property string name: document.theme
     readonly property string variant: document.variant
     readonly property string polarity: document.polarity

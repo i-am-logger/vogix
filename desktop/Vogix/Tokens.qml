@@ -7,6 +7,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import "lib/levels.js" as Levels
 
 Singleton {
     function color(surface: string, name: string): color {
@@ -22,5 +23,23 @@ Singleton {
             return Theme.semantic.danger;
         }
         return Qt.alpha(hex, token.alpha ?? 1.0);
+    }
+
+    // Level j of a scale (decisions/0247): -steps..+steps, 0 the role itself.
+    // An index out of range or an unknown scale paints loud magenta
+    // (lib/levels.js), so a bad index is seen, never hidden (MT1b3b).
+    function level(scale: string, j: int): color {
+        const levels = Theme.levels;
+        const colours = {
+            background: levels.background,
+            danger: levels.danger,
+            success: levels.success,
+            warning: levels.warning,
+            link: levels.link,
+            highlight: levels.highlight,
+            active: levels.active,
+            foreground: levels.foreground
+        }[scale] ?? [];
+        return Levels.at(colours, levels.steps, j);
     }
 }
