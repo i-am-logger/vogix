@@ -27,8 +27,8 @@ Canvas {
 
     // The BALLISTIC level, not the instantaneous frame — Cava carries the VU
     // rail's release curve so the bars fall like the meters beside them.
-    readonly property var vals: _view(Cava.heldValues.length ? Cava.heldValues : Cava.values)
-    readonly property var caps: _view(Cava.capValues)
+    readonly property list<real> vals: _view(Cava.heldValues.length ? Cava.heldValues : Cava.values)
+    readonly property list<real> caps: _view(Cava.capValues)
 
     // The corner channels draw wide instrument strips; the top-bar mini
     // packs the full mirrored array tighter so it stays a glanceable chip.

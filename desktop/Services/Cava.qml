@@ -59,9 +59,9 @@ Singleton {
 
     // Ballistics state, advanced in place every tick; the published lists
     // above are written only when a bar or cap moved by a visible step.
-    property var _level: []
-    property var _cap: []
-    property var _hold: []
+    property list<real> _level: []
+    property list<real> _cap: []
+    property list<real> _hold: []
     // Every bar sits on the current frame: nothing moves until a new one.
     property bool _settled: true
 

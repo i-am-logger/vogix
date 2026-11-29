@@ -7,8 +7,8 @@ import QtQuick
 Canvas {
     id: root
 
-    property var values: []       // list<real> 0..1, oldest first
-    property var secondary: []    // optional second series, dashed
+    property list<real> values: []       // list<real> 0..1, oldest first
+    property list<real> secondary: []    // optional second series, dashed
     required property color lineColor
     required property color secondaryColor
     property real fillAlpha: 0.14
