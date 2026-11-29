@@ -806,10 +806,11 @@
               if grep -E 'Warning|Error' lint.out | grep -v 'grouped property scope margins'; then
                 echo "qmllint found real issues"; exit 1
               fi
-              # Flight Deck: square corners on every surface. A radius only
-              # ever makes a circle (width / 2), never a rounded corner.
-              if grep -rnE --include='*.qml' '^\s*radius:' "$qml" | grep -vE 'radius: *(width|height) / 2$'; then
-                echo "rounded corners in the shell QML: the Flight Deck rule is radius 0"; exit 1
+              # A radius is a circle (width / 2) or a named Metrics radius
+              # (decisions/0252); a number, px or Metrics.u * n at the use
+              # site is refused.
+              if grep -rnE --include='*.qml' '^\s*radius:' "$qml" | grep -vE 'radius: *((width|height) / 2|Metrics\.radius[A-Z][A-Za-z]*)$'; then
+                echo "a radius in the shell QML is width / 2, height / 2 or a named Metrics radius (decisions/0252)"; exit 1
               fi
               # A raw dispatch string speaks one config dialect: hyprlang's
               # `workspace 2` is a Lua syntax error under the Lua engine.
