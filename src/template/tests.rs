@@ -296,7 +296,7 @@ fn test_hex_to_rgb_filter_lowercase() {
 /// nix/modules/contract-tests.nix pins the Nix side to the identical string
 /// (without the trailing newline the file layer adds on both sides).
 const THEME_JSON_GOLDEN: &str = concat!(
-    r##"{"backgrounds":[],"palette":{"base00":"#101010","base01":"#111111","base02":"#121212","base03":"#131313","base04":"#141414","base05":"#151515","base06":"#161616","base07":"#171717","base08":"#181818","base09":"#191919","base0A":"#1a1a1a","base0B":"#1b1b1b","base0C":"#1c1c1c","base0D":"#1d1d1d","base0E":"#1e1e1e","base0F":"#1f1f1f"},"polarity":"dark","schema":1,"scheme":"vogix16","semantic":{"active":"#1c1c1c","background":"#101010","background_selection":"#121212","background_surface":"#111111","danger":"#1b1b1b","foreground_border":"#141414","foreground_bright":"#171717","foreground_comment":"#131313","foreground_heading":"#161616","foreground_minus_3":"#131313","foreground_minus_5":"#121212","foreground_text":"#151515","highlight":"#1e1e1e","link":"#1d1d1d","notice":"#1a1a1a","selection":"#1c1c1c","special":"#1f1f1f","success":"#181818","warning":"#191919","warning_minus_4":"#151515"},"theme":"goldtest","variant":"night"}"##,
+    r##"{"backgrounds":[],"levels":{"active":["#101010","#111111","#121212","#141414","#151515","#161616","#171717","#181818","#1a1a1a","#1b1b1b","#1c1c1c","#222222","#282828","#2f2f2f","#353535","#3c3c3c","#434343","#4a4a4a","#515151","#585858","#5f5f5f"],"background":["#020202","#030303","#040404","#050505","#060606","#070707","#090909","#0a0a0a","#0c0c0c","#0e0e0e","#101010","#101010","#111111","#111111","#111111","#111111","#121212","#121212","#121212","#131313","#131313"],"danger":["#101010","#111111","#121212","#131313","#141414","#151515","#171717","#181818","#191919","#1a1a1a","#1b1b1b","#212121","#272727","#2e2e2e","#343434","#3b3b3b","#424242","#494949","#505050","#575757","#5e5e5e"],"foreground":["#101010","#101010","#111111","#111111","#121212","#121212","#131313","#131313","#141414","#141414","#151515","#151515","#151515","#161616","#161616","#161616","#161616","#161616","#171717","#171717","#171717"],"highlight":["#101010","#111111","#131313","#141414","#151515","#171717","#181818","#1a1a1a","#1b1b1b","#1d1d1d","#1e1e1e","#242424","#2a2a2a","#313131","#373737","#3e3e3e","#444444","#4b4b4b","#525252","#595959","#606060"],"link":["#101010","#111111","#131313","#141414","#151515","#161616","#181818","#191919","#1a1a1a","#1c1c1c","#1d1d1d","#232323","#292929","#2f2f2f","#363636","#3d3d3d","#434343","#4a4a4a","#515151","#585858","#5f5f5f"],"steps":10,"success":["#101010","#111111","#121212","#121212","#131313","#141414","#151515","#161616","#161616","#171717","#181818","#1e1e1e","#242424","#2b2b2b","#313131","#383838","#3f3f3f","#464646","#4d4d4d","#545454","#5b5b5b"],"warning":["#101010","#111111","#121212","#131313","#141414","#141414","#151515","#161616","#171717","#181818","#191919","#1f1f1f","#252525","#2c2c2c","#323232","#393939","#404040","#474747","#4e4e4e","#555555","#5c5c5c"]},"palette":{"base00":"#101010","base01":"#111111","base02":"#121212","base03":"#131313","base04":"#141414","base05":"#151515","base06":"#161616","base07":"#171717","base08":"#181818","base09":"#191919","base0A":"#1a1a1a","base0B":"#1b1b1b","base0C":"#1c1c1c","base0D":"#1d1d1d","base0E":"#1e1e1e","base0F":"#1f1f1f"},"polarity":"dark","schema":1,"scheme":"vogix16","semantic":{"active":"#1c1c1c","background":"#101010","background_selection":"#121212","background_surface":"#111111","danger":"#1b1b1b","foreground_border":"#141414","foreground_bright":"#171717","foreground_comment":"#131313","foreground_heading":"#161616","foreground_minus_3":"#131313","foreground_minus_5":"#121212","foreground_text":"#151515","highlight":"#1e1e1e","link":"#1d1d1d","notice":"#1a1a1a","selection":"#1c1c1c","special":"#1f1f1f","success":"#181818","warning":"#191919","warning_minus_4":"#151515"},"theme":"goldtest","variant":"night"}"##,
     "\n"
 );
 
@@ -352,6 +352,33 @@ fn theme_json_template_matches_nix_generator_bytes() {
     crate::theme::loader::add_derived_keys(&mut colors, crate::scheme::Scheme::Vogix16);
     let rendered = render_template_string(THEME_JSON_TEMPLATE, &colors, &golden_meta()).unwrap();
     assert_eq!(rendered, THEME_JSON_GOLDEN);
+}
+
+/// The build step (`vogix theme levels`) completes what Nix evaluation now
+/// emits, the golden without its levels and derived levels, into the golden
+/// itself: the shipped theme.json is the one the contract pins (MT1b3).
+#[test]
+fn the_levels_build_step_completes_the_nix_golden() {
+    use crate::theme::loader::{DERIVED_SEMANTIC_KEYS, LevelsPalette, theme_json_with_levels};
+    use serde_json::{Map, Value};
+    let mut evaluated: Map<String, Value> = serde_json::from_str(THEME_JSON_GOLDEN).unwrap();
+    evaluated.remove("levels");
+    let mut semantic = evaluated["semantic"].as_object().unwrap().clone();
+    let colors: HashMap<String, String> = semantic
+        .iter()
+        .map(|(key, hex)| (key.clone(), hex.as_str().unwrap().to_owned()))
+        .collect();
+    for key in &DERIVED_SEMANTIC_KEYS[1..] {
+        semantic.remove(*key);
+    }
+    evaluated.insert("semantic".to_owned(), Value::Object(semantic));
+    let completed = theme_json_with_levels(
+        &serde_json::to_string(&evaluated).unwrap(),
+        &colors,
+        LevelsPalette::Imported,
+    )
+    .unwrap();
+    assert_eq!(completed, THEME_JSON_GOLDEN.trim_end());
 }
 
 /// The cache layer from a vogix16 theme FILE, as it renders a real theme:

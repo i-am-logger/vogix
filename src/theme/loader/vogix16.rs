@@ -64,6 +64,18 @@ pub fn load(content: &str, path: &Path) -> Result<HashMap<String, String>> {
         )));
     };
     let mut colors = slots.clone();
+    // A v1 file also carries every scale's levels, at its declared polarity
+    // (dark when none, as the Nix import reads it; decisions/0247 A).
+    if !has_every_slot && missing_roles.is_empty() {
+        let polarity = theme
+            .polarity
+            .as_deref()
+            .and_then(super::design_system_v1::Polarity::parse)
+            .or(Some(super::design_system_v1::Polarity::Dark));
+        colors.extend(
+            super::design_system_v1::level_keys(&theme.colors, polarity).unwrap_or_default(),
+        );
+    }
 
     // Add vogix16 semantic aliases sourced from the praxis ontology — the single
     // definition of the slot↔role mapping (base08=success, base0B=danger, …) and

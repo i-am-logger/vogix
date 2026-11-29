@@ -189,6 +189,15 @@ fn run(cli: &Cli) -> Result<()> {
             command: ThemeCommands::Redo,
         } => handle_theme_redo(),
 
+        Commands::Theme {
+            command:
+                ThemeCommands::Levels {
+                    colors,
+                    palette,
+                    theme_json,
+                },
+        } => handle_theme_levels(colors, *palette, theme_json),
+
         // ── State-mutating commands — go through praxis engine ──
         _ => run_with_engine(&cli.command),
     }
@@ -312,6 +321,26 @@ fn handle_theme_undo() -> Result<()> {
 }
 
 /// Redo last undone theme change
+/// `vogix theme levels`: a theme.json completed with its levels, printed.
+fn handle_theme_levels(
+    colors: &std::path::Path,
+    palette: theme::loader::LevelsPalette,
+    theme_json: &std::path::Path,
+) -> Result<()> {
+    let colors: HashMap<String, serde_json::Value> =
+        serde_json::from_str(&std::fs::read_to_string(colors)?)?;
+    let colors: HashMap<String, String> = colors
+        .into_iter()
+        .filter_map(|(key, value)| value.as_str().map(|hex| (key, hex.to_owned())))
+        .collect();
+    let document = std::fs::read_to_string(theme_json)?;
+    println!(
+        "{}",
+        theme::loader::theme_json_with_levels(&document, &colors, palette)?
+    );
+    Ok(())
+}
+
 fn handle_theme_redo() -> Result<()> {
     let (config, state) = state::State::load_with_config()?;
     let mut hist = history::History::load()?;

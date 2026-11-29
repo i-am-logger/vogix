@@ -2407,8 +2407,14 @@ mod tests {
                 config_reloaded: true
             }
         );
+        // A child forked by a parallel test holds a copy of the descriptor
+        // until its exec closes it, so dropping ours need not end the stream.
+        // shutdown ends it whatever copies exist (FL1).
+        let forked_copy = hyprland.try_clone().unwrap();
+        hyprland.shutdown(std::net::Shutdown::Both).unwrap();
         drop(hyprland);
         assert!(read_window_events(&mut ours, &mut buf, &mut r).closed);
+        drop(forked_copy);
     }
 
     #[test]

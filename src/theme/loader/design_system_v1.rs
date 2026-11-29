@@ -409,14 +409,68 @@ fn mix(from: Lab, toward: Lab, t: f64) -> String {
 
 // ── importing other schemes (DS §8; scripts/vogix.py derive_bright,
 // ends_through, import_base16) ──
+/// The key a level is carried under beside the slots, as the Nix lib's
+/// `levelKey`: `level_<scale>_<j + steps>`.
+pub(super) fn level_key(scale: Scale, j: i8) -> String {
+    format!(
+        "level_{}_{}",
+        scale.key(),
+        i16::from(j) + i16::from(DEFAULT_STEPS)
+    )
+}
+
+/// Every scale's levels -steps..+steps of a v1 palette, keyed by `level_key`
+/// (decisions/0247 A): what theme.json's `levels` carries.
+pub(super) fn level_keys(
+    palette: &HashMap<String, String>,
+    polarity: Option<Polarity>,
+) -> Option<Vec<(String, String)>> {
+    let top = i8::try_from(DEFAULT_STEPS).ok()?;
+    let mut keys = Vec::new();
+    for scale in Scale::ALL {
+        for j in -top..=top {
+            keys.push((
+                level_key(scale, j),
+                level(palette, scale, j, DEFAULT_STEPS, polarity).ok()?,
+            ));
+        }
+    }
+    Some(keys)
+}
+
+/// theme.json's `levels` from a theme's level keys: `steps` and each scale's
+/// colours from -steps to +steps, as the Nix lib's `levelsDocument`.
+pub(super) fn levels_document(
+    keys: &HashMap<String, String>,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let top = i8::try_from(DEFAULT_STEPS).ok()?;
+    let mut document = serde_json::Map::new();
+    document.insert("steps".to_owned(), serde_json::Value::from(DEFAULT_STEPS));
+    for scale in Scale::ALL {
+        let levels = (-top..=top)
+            .map(|j| {
+                keys.get(&level_key(scale, j))
+                    .cloned()
+                    .map(serde_json::Value::String)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        document.insert(scale.key().to_owned(), serde_json::Value::Array(levels));
+    }
+    Some(document)
+}
+
+/// The derived levels (PE2k) a theme's level keys hold, keyed as theme.json's
+/// `semantic` carries them.
+pub(super) fn derived_levels(
+    keys: &HashMap<String, String>,
+) -> Option<Vec<(&'static str, String)>> {
+    DERIVED_LEVELS
+        .iter()
+        .map(|(key, scale, level)| Some((*key, keys.get(&level_key(*scale, level.steps))?.clone())))
+        .collect()
+}
+
 pub(super) mod import {
-    #![cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "MT1b3 carries the imported scales into theme.json; until then only the vector tests call the import"
-        )
-    )]
     use super::{
         JND, Polarity, Scale, delta_eok, encoded, gamut_map, hex_to_oklab, in_gamut,
         oklch_to_oklab, to_hex, to_linear,
@@ -615,7 +669,96 @@ pub(super) mod import {
     /// lowered while the normal misses 4.5:1 on the background.
     pub(in crate::theme::loader) struct Imported {
         pub(in crate::theme::loader) palette: HashMap<String, String>,
+        #[cfg_attr(
+            not(test),
+            expect(
+                dead_code,
+                reason = "theme.json carries the scales; the placed levels are read by the vector tests"
+            )
+        )]
         pub(in crate::theme::loader) levels: HashMap<String, u8>,
+    }
+
+    /// The polarity of a v1 palette by the design system's rule.
+    pub(in crate::theme::loader) fn polarity_of(
+        palette: &HashMap<String, String>,
+    ) -> Option<Polarity> {
+        Polarity::of(palette.get("background")?, palette.get("foreground")?)
+    }
+
+    /// base24's v1 palette: every slot has a source (DS §8).
+    pub(in crate::theme::loader) fn from_base24(
+        colors: &HashMap<String, String>,
+    ) -> Option<HashMap<String, String>> {
+        const SOURCES: [(&str, &str); 16] = [
+            ("background", "base00"),
+            ("danger", "base08"),
+            ("success", "base0b"),
+            ("warning", "base0a"),
+            ("link", "base0d"),
+            ("highlight", "base0e"),
+            ("active", "base0c"),
+            ("foreground", "base05"),
+            ("background-bright", "base03"),
+            ("danger-bright", "base12"),
+            ("success-bright", "base14"),
+            ("warning-bright", "base13"),
+            ("link-bright", "base16"),
+            ("highlight-bright", "base17"),
+            ("active-bright", "base15"),
+            ("foreground-bright", "base07"),
+        ];
+        let keyed: HashMap<String, &String> = colors
+            .iter()
+            .map(|(key, value)| (key.to_ascii_lowercase(), value))
+            .collect();
+        SOURCES
+            .iter()
+            .map(|(slot, key)| Some(((*slot).to_owned(), normalize(keyed.get(*key)?))))
+            .collect()
+    }
+
+    /// ANSI 16's v1 palette: the identity on ANSI numbers (DS §8).
+    pub(in crate::theme::loader) fn from_ansi16(
+        colors: &HashMap<String, String>,
+    ) -> Option<HashMap<String, String>> {
+        Scale::ALL
+            .iter()
+            .map(|scale| scale.key().to_owned())
+            .chain(Scale::ALL.iter().map(|scale| scale.bright_key()))
+            .enumerate()
+            .map(|(ansi, slot)| Some((slot, normalize(colors.get(&format!("color{ansi:02}"))?))))
+            .collect()
+    }
+
+    /// An old-format vogix16 table (semantic keys, no brights) through base16
+    /// by its roles (decisions/0247 Changes).
+    pub(in crate::theme::loader) fn from_vogix16_roles(
+        semantic: &HashMap<String, String>,
+    ) -> Option<HashMap<String, String>> {
+        const SOURCES: [(&str, &str); 16] = [
+            ("base00", "background"),
+            ("base01", "background_surface"),
+            ("base02", "background_selection"),
+            ("base03", "foreground_comment"),
+            ("base04", "foreground_border"),
+            ("base05", "foreground_text"),
+            ("base06", "foreground_heading"),
+            ("base07", "foreground_bright"),
+            ("base08", "danger"),
+            ("base09", "notice"),
+            ("base0a", "warning"),
+            ("base0b", "success"),
+            ("base0c", "active"),
+            ("base0d", "link"),
+            ("base0e", "highlight"),
+            ("base0f", "special"),
+        ];
+        let base16: HashMap<String, String> = SOURCES
+            .iter()
+            .map(|(slot, key)| Some(((*slot).to_owned(), semantic.get(*key)?.clone())))
+            .collect::<Option<_>>()?;
+        import_base16(&base16).map(|imported| imported.palette)
     }
 
     pub(in crate::theme::loader) fn import_base16(

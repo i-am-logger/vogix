@@ -38,7 +38,7 @@
     # vogix-design-system v1 themes (vogix reads its 16-role format, V2A)
     # Directory-based structure: {theme}/{variant}.toml (day/night variants)
     vogix16-themes = {
-      url = "github:i-am-logger/vogix-design-system/v1.0.0-unstable.6";
+      url = "github:i-am-logger/vogix-design-system/v1.0.0-unstable.7";
       flake = false;
     };
 
@@ -689,6 +689,12 @@
 
           # The shell sizes in Metrics units, never literal pixels (#153).
           desktop-units = import ./nix/checks/desktop-units.nix { inherit pkgs; };
+
+          # The module's default theme is aware (decision 0279, AWR2).
+          default-theme = import ./nix/checks/default-theme.nix {
+            inherit pkgs;
+            vogix16Themes = inputs.vogix16-themes;
+          };
 
           # Animation durations come from Motion.qml, never literals (decisions/0247 B; MT1b1).
           desktop-motion = import ./nix/checks/desktop-motion.nix { inherit pkgs; };

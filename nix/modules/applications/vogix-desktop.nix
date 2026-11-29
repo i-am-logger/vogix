@@ -36,26 +36,100 @@ let
     ;
 
   toSnake = lib.replaceStrings [ "-" ] [ "_" ];
+  designSystemV1 = import ../lib/design-system-v1.nix { inherit lib; };
+  # theme.json's `levels` for a v1 palette, by the design system's own
+  # polarity rule, which both render layers share (decisions/0247 A).
+  levelsOf = v1: designSystemV1.levelsDocument
+    (designSystemV1.levelKeys v1 (designSystemV1.polarityOf v1.background v1.foreground));
 
   # The contract document. `builtins.toJSON` renders attrset keys sorted, so
   # the byte layout is deterministic — the Tera templates mirror it.
-  themeJson = { meta, palette, semantic }:
-    builtins.toJSON {
+  # The pinentry Gate's three levels (PE2k) are the `levels` entries: each
+  # equals its scale's level, foreground -5 and -3 and warning -4.
+  # Shipped themes evaluate without `levels` (levels = null): the levelsStep
+  # build completes them (decisions/0247, vogix theme levels). The Nix port
+  # fills them only for the contract tests' fixtures (contractSchemes).
+  themeJson = { meta, palette, semantic, levels }:
+    builtins.toJSON ({
       schema = 1;
       inherit (meta) theme variant scheme polarity;
       inherit palette semantic;
       backgrounds = [ ];
-    };
+    } // lib.optionalAttrs (levels != null) {
+      inherit levels;
+      semantic = semantic // {
+        foreground_minus_5 = builtins.elemAt levels.foreground 5;
+        foreground_minus_3 = builtins.elemAt levels.foreground 7;
+        warning_minus_4 = builtins.elemAt levels.warning 6;
+      };
+    });
 
   # base16/base24: raw baseXX colors in, native 16-slot palette + the
   # hue-mapped semantic table out. base24's extended slots (base10..17) are
   # not part of the 16-slot contract palette.
-  fromBase16 = { colors, meta }:
+  fromBase16 = withLevels: { colors, meta }:
     themeJson {
       inherit meta;
       palette = lib.genAttrs baseSlots (slot: colors.${slot});
       semantic = semanticFromBase16 colors;
+      levels = if !withLevels then null else levelsOf (if meta.scheme == "base24" then designSystemV1.fromBase24 colors else (designSystemV1.importBase16 colors).palette);
     };
+
+  mkSchemes = withLevels: {
+    # vogix16: `colors` arrives as the SEMANTIC mapping (hyphenated keys, see
+    # generators.nix). The snake form is a rename; the palette is the same
+    # values re-keyed through the canonical slot table's inverse.
+    vogix16 = { colors, meta }:
+      let
+        snake = lib.mapAttrs' (name: lib.nameValuePair (toSnake name)) colors;
+        # a v1 theme carries its levels (vogix16-import); an old-format one
+        # goes through base16 by its roles (0247 Changes)
+        semantic = lib.filterAttrs (name: _: !lib.hasPrefix "level_" name) snake;
+      in
+      themeJson {
+        inherit meta semantic;
+        levels =
+          if !withLevels then null
+          else if snake ? level_active_0 then designSystemV1.levelsDocument snake
+          else levelsOf (designSystemV1.fromVogix16Roles snake);
+        palette = lib.mapAttrs (_slot: key: semantic.${key}) semanticFromSlot;
+      };
+
+    base16 = fromBase16 withLevels;
+    base24 = fromBase16 withLevels;
+
+    # ansi16: color00..15 + named extras in; the praxis slot mapping fills
+    # ten slots, documented fallbacks fill the other six (lib/vogix16.nix).
+    ansi16 = { colors, meta }:
+      themeJson {
+        inherit meta;
+        palette = base16FromAnsi16 colors;
+        semantic = semanticFromAnsi16 colors;
+        levels = if withLevels then levelsOf (designSystemV1.fromAnsi16 colors) else null;
+      };
+  };
+
+  # `vogix theme levels`, once per theme × variant (decisions/0247): only
+  # the colours and the vogix binary are inputs, so the levels cache in the
+  # store on their own and evaluation never computes them.
+  levelsStep = { pkgs, package, colors, meta, variant, text }:
+    let
+      designSystem = variant.designSystem or null;
+      input =
+        if designSystem != null then designSystem
+        else if meta.scheme == "vogix16" then lib.mapAttrs' (name: lib.nameValuePair (toSnake name)) colors
+        else colors;
+    in
+    pkgs.runCommand "vogix-desktop-levels-${meta.theme}-${meta.variant}"
+      {
+        nativeBuildInputs = [ package ];
+        theme = text;
+        colors = builtins.toJSON input;
+        passAsFile = [ "theme" "colors" ];
+      } ''
+      HOME=$TMPDIR vogix theme levels --colors "$colorsPath" \
+        --palette ${if designSystem != null then "design-system" else "imported"} "$themePath" > $out
+    '';
 
 in
 {
@@ -70,29 +144,8 @@ in
     command = "vogix desktop reload";
   };
 
-  schemes = {
-    # vogix16: `colors` arrives as the SEMANTIC mapping (hyphenated keys, see
-    # generators.nix). The snake form is a rename; the palette is the same
-    # values re-keyed through the canonical slot table's inverse.
-    vogix16 = { colors, meta }:
-      let
-        semantic = lib.mapAttrs' (name: lib.nameValuePair (toSnake name)) colors;
-      in
-      themeJson {
-        inherit meta semantic;
-        palette = lib.mapAttrs (_slot: key: semantic.${key}) semanticFromSlot;
-      };
-
-    base16 = fromBase16;
-    base24 = fromBase16;
-
-    # ansi16: color00..15 + named extras in; the praxis slot mapping fills
-    # ten slots, documented fallbacks fill the other six (lib/vogix16.nix).
-    ansi16 = { colors, meta }:
-      themeJson {
-        inherit meta;
-        palette = base16FromAnsi16 colors;
-        semantic = semanticFromAnsi16 colors;
-      };
-  };
+  schemes = mkSchemes false;
+  # the Nix port's levels, for the contract tests' fixtures only
+  contractSchemes = mkSchemes true;
+  inherit levelsStep;
 }

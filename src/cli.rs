@@ -725,6 +725,20 @@ pub enum ThemeCommands {
 
     /// Redo last undone theme change
     Redo,
+
+    /// Print a theme.json with its design-system levels filled in: the build
+    /// step home-manager runs once per theme, cached in the store, so Nix
+    /// evaluation never computes them (decisions/0247)
+    Levels {
+        /// The theme's colours: a JSON object of key to hex
+        #[arg(long)]
+        colors: std::path::PathBuf,
+        /// Which palette the levels come from
+        #[arg(long, value_enum)]
+        palette: crate::theme::loader::LevelsPalette,
+        /// The theme.json to complete
+        theme_json: std::path::PathBuf,
+    },
 }
 
 #[derive(Subcommand)]

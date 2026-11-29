@@ -98,6 +98,12 @@ vogix theme undo             # restore the selection before the last change
 vogix theme redo             # re-apply the change undo stepped back from
 ```
 
+The build step home-manager runs once per theme, so Nix evaluation never computes the design system's levels:
+
+```bash
+vogix theme levels --colors colors.json --palette imported theme.json   # print theme.json with its levels
+```
+
 ### Listing
 
 ```bash
