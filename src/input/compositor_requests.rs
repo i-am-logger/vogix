@@ -7,9 +7,10 @@
 
 use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use rustix::event::PollFlags;
@@ -26,6 +27,15 @@ const REPLY_DEADLINE: Duration = Duration::from_millis(200);
 /// timeout was; no answer by then reads as locked (fail closed).
 const LOCK_ANSWER_DEADLINE: Duration = Duration::from_millis(500);
 const READ_CHUNK: usize = 512;
+/// Starts a launched app as a transient unit in the user's app.slice, so it
+/// never inherits the session's or the desktop's CPU weight (LD2e, LD2y). A
+/// unit takes the user manager's current environment (the session's display
+/// and PATH), where a scope would freeze vogix-input's; its output goes to the
+/// journal.
+const SYSTEMD_RUN: &str = "systemd-run";
+const APP_SLICE_UNIT: [&str; 4] = ["--user", "--slice=app.slice", "--collect", "--quiet"];
+const SHELL: &str = "sh";
+const SHELL_COMMAND: &str = "-c";
 
 /// What the key loop asked the compositor to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,11 +58,21 @@ pub(super) enum Outcome {
     Answered(SessionLock),
     /// Not sent: the session is locked, or not known to be unlocked.
     Withheld(Request),
+    /// An app the request launched into app.slice; the loop reaps it.
+    Launched(Request, Child),
+}
+
+/// Where a request goes.
+#[derive(Debug)]
+enum Target {
+    Compositor(PathBuf),
+    /// Run here, as a transient unit in app.slice.
+    AppSlice,
 }
 
 #[derive(Debug)]
 struct Pending {
-    socket: PathBuf,
+    target: Target,
     command: String,
     request: Request,
 }
@@ -90,6 +110,16 @@ impl CompositorRequests {
     /// Queue `request`, sent to `socket` as `command`, and start it when
     /// nothing is in flight. A full queue fails it at once.
     pub(super) fn submit(&mut self, socket: PathBuf, command: String, request: Request) {
+        self.enqueue(Target::Compositor(socket), command, request);
+    }
+
+    /// Queue `command` to be launched into app.slice, behind the batch's lock
+    /// question like any compositor write (F3a).
+    pub(super) fn submit_launch(&mut self, command: String, request: Request) {
+        self.enqueue(Target::AppSlice, command, request);
+    }
+
+    fn enqueue(&mut self, target: Target, command: String, request: Request) {
         if request == Request::LockQuestion {
             self.verdict = Verdict::Pending;
         } else if !matches!(
@@ -107,7 +137,7 @@ impl CompositorRequests {
             return;
         }
         self.queue.push_back(Pending {
-            socket,
+            target,
             command,
             request,
         });
@@ -165,7 +195,19 @@ impl CompositorRequests {
             let Some(pending) = self.queue.pop_front() else {
                 return;
             };
-            let stream = super::hypr::connect_now(&pending.socket).and_then(|stream| {
+            let socket = match &pending.target {
+                Target::AppSlice => {
+                    match launch(&pending.command) {
+                        Ok(child) => self
+                            .outcomes
+                            .push(Outcome::Launched(pending.request, child)),
+                        Err(error) => self.fail(pending.request, error),
+                    }
+                    continue;
+                }
+                Target::Compositor(socket) => socket.clone(),
+            };
+            let stream = super::hypr::connect_now(&socket).and_then(|stream| {
                 stream.set_nonblocking(true)?;
                 Ok(stream)
             });
@@ -269,6 +311,50 @@ impl CompositorRequests {
     }
 }
 
+/// Start `command` through the shell, as one argument, in a unit of its own in
+/// app.slice. systemd-run returns once the unit starts; it is not waited on
+/// here, and [`LaunchedApps`] reaps it.
+fn launch(command: &str) -> std::io::Result<Child> {
+    Command::new(SYSTEMD_RUN)
+        .args(APP_SLICE_UNIT)
+        .arg("--")
+        .args([SHELL, SHELL_COMMAND, command])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+}
+
+/// The apps the key loop launched, each with a pidfd the loop polls so an exit
+/// wakes it to reap, never blocking on a wait.
+#[derive(Debug, Default)]
+pub(super) struct LaunchedApps {
+    apps: Vec<(Child, Option<OwnedFd>)>,
+}
+
+impl LaunchedApps {
+    pub(super) fn add(&mut self, child: Child) {
+        let pid = rustix::process::Pid::from_child(&child);
+        let fd = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty())
+            .inspect_err(|error| log::warn!("no pidfd for launched app {pid:?}: {error}"))
+            .ok();
+        self.apps.push((child, fd));
+    }
+
+    /// The pidfds to poll; each turns readable when its app exits.
+    pub(super) fn fds(&self) -> impl Iterator<Item = BorrowedFd<'_>> {
+        self.apps
+            .iter()
+            .filter_map(|(_, fd)| fd.as_ref().map(AsFd::as_fd))
+    }
+
+    /// Reap every launched app that has exited.
+    pub(super) fn reap(&mut self) {
+        self.apps
+            .retain_mut(|(child, _)| matches!(child.try_wait(), Ok(None)));
+    }
+}
+
 enum Step {
     Waiting,
     Ended,
@@ -290,6 +376,7 @@ mod fail_closed_tests {
     const OK_REPLY: &str = "ok";
     const BINDING: &str = "dispatch exec true";
     const BINDING_ACTION: &str = "exec true";
+    const LAUNCHED: &str = "true";
 
     /// A compositor at `socket` that answers every request "ok".
     fn compositor(socket: &Path) {
@@ -337,6 +424,20 @@ mod fail_closed_tests {
         assert!(
             binding_withheld(&outcomes),
             "LD2JS-UNASKED-WRITE: a write with no lock question ahead ended as {outcomes:?}"
+        );
+    }
+
+    #[test]
+    fn a_launch_with_no_lock_question_ahead_is_withheld() {
+        let mut requests = CompositorRequests::default();
+        requests.submit_launch(
+            LAUNCHED.to_owned(),
+            Request::Dispatch(BINDING_ACTION.to_owned()),
+        );
+        let outcomes = settle(&mut requests);
+        assert!(
+            binding_withheld(&outcomes),
+            "a launch with no lock question ahead ended as {outcomes:?}"
         );
     }
 

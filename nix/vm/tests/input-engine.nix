@@ -266,6 +266,14 @@ let
     env["HOME"] = "/root"
     env.pop("XDG_STATE_HOME", None)
     env.pop("HYPRLAND_INSTANCE_SIGNATURE", None)
+    # LD2y: the engine launches an exec binding itself through systemd-run
+    # (a transient unit in app.slice); a stub first on its PATH records each.
+    LAUNCHES = "/tmp/vogix-launches"
+    os.makedirs("/tmp/vogix-stub-bin", exist_ok=True)
+    with open("/tmp/vogix-stub-bin/systemd-run", "w") as f:
+        f.write('#!/bin/sh\nprintf "%s\\n" "$*" >> ' + LAUNCHES + '\n')
+    os.chmod("/tmp/vogix-stub-bin/systemd-run", 0o755)
+    env["PATH"] = "/tmp/vogix-stub-bin:" + env.get("PATH", "")
     proc = subprocess.Popen(
         ["vogix", "input", "run", "--config", "/etc/vogix-test-schema.json"],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
@@ -487,6 +495,18 @@ let
     def dispatched():
         return " ".join(received)
 
+    def launched(command, within=2.0):
+        """LD2y: whether the engine launched `command` into app.slice (the
+        systemd-run stub's record), waiting up to `within` seconds."""
+        deadline = time.time() + within
+        while True:
+            record = open(LAUNCHES).read() if os.path.exists(LAUNCHES) else ""
+            if any("--slice=app.slice" in line and command in line for line in record.splitlines()):
+                return True
+            if time.time() > deadline:
+                return False
+            time.sleep(0.1)
+
     # --- Test 5: Super→Ctrl remap at evdev (data-driven: c AND v), no Super leak ---
     for letter, name in [(e.KEY_C, "c"), (e.KEY_V, "v")]:
         emitted.clear()
@@ -582,8 +602,14 @@ let
     received.clear(); emitted.clear()
     tap(e.KEY_CAPSLOCK, hold=0.05); time.sleep(0.1)      # sticky desktop
     tap(e.KEY_X, hold=0.03); time.sleep(0.2)             # exec hyprlock, exitAfter
-    if "dispatch exec hyprlock" not in dispatched():
-        fail(f"x (lock) must dispatch 'exec hyprlock', got {received}")
+    launches = ""
+    for _ in range(20):
+        launches = open(LAUNCHES).read() if os.path.exists(LAUNCHES) else ""
+        if "hyprlock" in launches:
+            break
+        time.sleep(0.1)
+    if "--slice=app.slice" not in launches or "hyprlock" not in launches:
+        fail(f"x (lock) must launch hyprlock into app.slice, got {launches!r} (dispatches {received})")
     emitted.clear()
     tap(e.KEY_A, hold=0.03); time.sleep(0.2)
     if e.KEY_A not in emitted_codes():
@@ -646,8 +672,9 @@ let
     # --- Test 14: app-mode exec/media dispatch (XF86 key) ---
     received.clear()
     tap(e.KEY_VOLUMEUP, hold=0.03); time.sleep(0.2)
-    if "dispatch exec pamixer -i 5" not in dispatched():
-        fail(f"XF86AudioRaiseVolume must dispatch its exec, got {received}")
+    if not launched("pamixer -i 5"):
+        record = open(LAUNCHES).read() if os.path.exists(LAUNCHES) else "(no launches)"
+        fail(f"XF86AudioRaiseVolume must launch its exec into app.slice, got {record!r}")
     print("PASS: media key → exec dispatch")
 
     # --- Test 15: Shift+number send-to-workspace (modifier chord) ---
@@ -832,7 +859,10 @@ let
         received2.clear()
         inject()
         time.sleep(0.4)
-        if expect not in " ".join(received2):
+        if expect.startswith("exec "):
+            if not launched(expect[len("exec "):]):
+                fail("flat default — " + label + ": expected a launch of " + repr(expect) + " into app.slice")
+        elif expect not in " ".join(received2):
             fail("flat default — " + label + ": expected " + repr(expect) + ", got " + repr(received2))
         print("PASS: flat default — " + label)
 

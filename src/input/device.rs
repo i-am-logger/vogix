@@ -19,7 +19,7 @@
 //! only when a dual-role layer is configured; with no such layer (the flat
 //! default) it passes through as an ordinary CapsLock.
 
-use super::compositor_requests::{CompositorRequests, Outcome, Request};
+use super::compositor_requests::{CompositorRequests, LaunchedApps, Outcome, Request};
 use super::health;
 use super::keys::{
     Chord, Modifier, Mods, is_capslock, key_to_keycode, keycode_to_key, modifier_code, modifier_of,
@@ -1082,6 +1082,7 @@ pub fn run(
     router.arm_semantic();
     let mut undelivered = Undelivered::default();
     let mut requests = CompositorRequests::default();
+    let mut launched = LaunchedApps::default();
     // The session socket, when the daemon serves one (F1b): bound before the
     // loop, so a bind failure stops the start instead of running unreachable.
     let mut session = session_socket
@@ -1165,7 +1166,7 @@ pub fn run(
 
     loop {
         // Writes that ended at once (a full queue, no socket) before this poll.
-        let answered = apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
+        let answered = apply_outcomes(&mut requests, &mut launched, &mut hypr, &mut undelivered);
         leave_mode_at_lock(
             answered,
             &mut router,
@@ -1219,6 +1220,13 @@ pub fn run(
         if let Some((fd, flags)) = requests.interest() {
             pollfds.push(rustix::event::PollFd::from_borrowed_fd(fd, flags));
         }
+        // Each launched app's pidfd: its exit wakes the loop to reap it.
+        for fd in launched.fds() {
+            pollfds.push(rustix::event::PollFd::from_borrowed_fd(
+                fd,
+                rustix::event::PollFlags::IN,
+            ));
+        }
 
         // Wake at the EARLIEST of: the caps tap-hold deadline, the sticky-idle
         // auto-revert deadline, a 2s retry while the active-window stream is
@@ -1264,8 +1272,9 @@ pub fn run(
         let ready: Vec<rustix::event::PollFlags> =
             pollfds.iter().map(rustix::event::PollFd::revents).collect();
         drop(pollfds);
+        launched.reap();
         requests.advance(Instant::now());
-        let answered = apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
+        let answered = apply_outcomes(&mut requests, &mut launched, &mut hypr, &mut undelivered);
         leave_mode_at_lock(
             answered,
             &mut router,
@@ -1863,6 +1872,12 @@ fn execute(
             Effect::Emit { code, value } => emit_key(vdev, code, value),
             Effect::Dispatch(action) => {
                 lock_question.ask(hypr, requests);
+                // An app is launched here into app.slice, not by the compositor,
+                // so it never inherits the session's CPU weight (LD2y).
+                if let Some(command) = launched_command(&action) {
+                    requests.submit_launch(command.to_owned(), Request::Dispatch(action));
+                    continue;
+                }
                 // Best-effort + self-healing: if we have no socket yet (no
                 // compositor when we started, or it restarted) try to find one
                 // now. A dispatch error means the socket went stale, so drop it
@@ -1955,6 +1970,7 @@ fn relay_effects(
 /// so the next write re-discovers the compositor, and a keyword is owed again.
 fn apply_outcomes(
     requests: &mut CompositorRequests,
+    launched: &mut LaunchedApps,
     hypr: &mut Option<super::hypr::Hypr>,
     undelivered: &mut Undelivered,
 ) -> Option<SessionLock> {
@@ -1962,6 +1978,10 @@ fn apply_outcomes(
     for outcome in requests.take_outcomes() {
         match outcome {
             Outcome::Answered(lock) => answered = Some(lock),
+            Outcome::Launched(request, child) => {
+                log::debug!("launched into app.slice: {request:?}");
+                launched.add(child);
+            }
             Outcome::Withheld(Request::Dispatch(action)) => {
                 log::info!("dispatch '{action}' dropped: locked")
             }
@@ -1993,6 +2013,16 @@ fn apply_outcomes(
     }
     answered
 }
+
+/// The command an `exec` action runs, which vogix launches itself (LD2y).
+fn launched_command(action: &str) -> Option<&str> {
+    let (dispatcher, command) = action.split_once(',')?;
+    let command = command.trim();
+    (dispatcher.trim() == EXEC_DISPATCHER && !command.is_empty()).then_some(command)
+}
+
+/// The Hyprland dispatcher that starts a program.
+const EXEC_DISPATCHER: &str = "exec";
 
 /// Whether this batch has asked the lock question yet.
 #[derive(Clone, Copy, PartialEq, Eq)]

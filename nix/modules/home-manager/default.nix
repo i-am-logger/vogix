@@ -898,6 +898,34 @@ in
     (mkIf (lib.elem "tmux" themedApps && config.programs.tmux.enable) {
       programs.tmux.extraConfig = lib.mkBefore ''source-file -q "${config.xdg.configHome}/tmux/vogix.conf"'';
     })
+    # No file vogix links at activation may also be a Home Manager target (HX2):
+    # one of them would replace the other's link, and the next switch exits 4.
+    {
+      assertions =
+        let
+          home = "${config.home.homeDirectory}/";
+          linked = lib.concatMap
+            (app:
+              let
+                m = appGenerators.${app} or null;
+                dir = if m == null then app else m.configDir or app;
+                inConfig = file: lib.removePrefix home "${config.xdg.configHome}/${dir}/${file}";
+              in
+              if m == null || m ? dataDir then [ ]
+              else map inConfig (m.files or ([ (m.configFile or "config") ] ++ lib.optional (m ? themeFile) m.themeFile)))
+            themedApps;
+          targets = lib.mapAttrsToList (_: f: f.target) (lib.filterAttrs (_: f: f.enable) config.home.file);
+          both = builtins.filter (path: lib.elem path targets) linked;
+        in
+        [{
+          assertion = both == [ ];
+          message = "vogix links ${lib.concatStringsSep ", " both} at activation, which Home Manager also writes: one owner per file (HX2).";
+        }];
+    }
+    # Helix (HX2): Home Manager owns config.toml; it names the vogix theme.
+    (mkIf (lib.elem "helix" themedApps && config.programs.helix.enable) {
+      programs.helix.settings.theme = lib.mkDefault "vogix";
+    })
     # zathura and mpv (AP8): Home Manager owns zathurarc and mpv.conf; each
     # includes vogix's file (zathura before the user's extraConfig; mpv through
     # programs.mpv.includes, which Home Manager writes after the user's config,

@@ -1,7 +1,7 @@
 { lib, appLib, ... }:
 
-# Helix (#25): the current theme as ~/.config/helix/themes/vogix.toml, and
-# `theme = "vogix"` merged into config.toml (programs.helix.settings).
+# Helix (#25): the current theme as ~/.config/helix/themes/vogix.toml, the only
+# file vogix links; Home Manager's config.toml names it (HX2).
 # SIGUSR1 makes a running hx re-read its config and theme.
 let
   palette = import ../lib/toolkit-palette.nix { inherit lib appLib; };
@@ -60,22 +60,17 @@ let
       (lib.mapAttrsToList line scopes
       ++ [ "\"diagnostic.error\" = { underline = { color = \"${s.danger}\", style = \"curl\" } }" ]) + "\n";
 
-  scheme = name: colors: { themeFile = theme (palette.semanticOf.${name} colors); };
+  scheme = name: colors: theme (palette.semanticOf.${name} colors);
 in
 {
-  themeFile = "themes/vogix.toml";
-  configFile = "config.toml";
-  format = "toml";
-  settingsPath = "programs.helix.settings";
+  # vogix owns only the theme file (HX2): Home Manager owns config.toml, and
+  # the home-manager module sets its `theme = "vogix"` (mkDefault).
+  configFile = "themes/vogix.toml";
 
   reloadMethod = {
     method = "signal";
     signal = "SIGUSR1";
     process_name = "hx";
-  };
-
-  settings = {
-    theme = "vogix";
   };
 
   schemes = lib.genAttrs [ "vogix16" "base16" "base24" "ansi16" ] scheme;
