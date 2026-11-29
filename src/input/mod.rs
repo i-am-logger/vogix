@@ -38,6 +38,7 @@ pub mod hypr;
 pub mod hypr_lua;
 pub mod hypr_realize;
 pub mod keys;
+mod lock_push;
 pub mod locks;
 pub mod paradigm;
 pub(crate) mod relay;

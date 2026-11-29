@@ -181,6 +181,20 @@ impl CompositorRequests {
     }
 
     /// The requests that ended since the last call.
+    /// vogix-auth's lock, pushed (LD2pp): every queued write is withheld and
+    /// the batch is Locked, without waiting for the lock question's answer.
+    pub(super) fn lock_pushed(&mut self) {
+        self.verdict = Verdict::Answered(SessionLock::Locked);
+        for pending in std::mem::take(&mut self.queue) {
+            if pending.request == Request::LockQuestion {
+                self.queue.push_back(pending);
+            } else {
+                self.outcomes.push(Outcome::Withheld(pending.request));
+            }
+        }
+        self.outcomes.push(Outcome::Answered(SessionLock::Locked));
+    }
+
     /// A new batch: its writes need a lock question of their own.
     pub(super) fn begin_batch(&mut self) {
         self.verdict = Verdict::NotAsked;

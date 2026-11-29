@@ -1068,6 +1068,28 @@ pkgs.testers.nixosTest {
             d.unlock()
 
 
+    def assert_runs_in_app_slice(d: Desktop, pid: str) -> None:
+        # LD2y, LD2z: the app runs as a unit of its own in app.slice, not in
+        # Hyprland's cgroup, with the session's display and PATH.
+        cgroup = d.run(f"cat /proc/{pid}/cgroup").strip()
+        compositor = json.loads(d.run("hyprctl instances -j"))[0]["pid"]
+        compositor_cgroup = d.run(f"cat /proc/{compositor}/cgroup").strip()
+        print(f"LD2y: Hyprland {compositor} runs in {compositor_cgroup}; the app {pid} in {cgroup}")
+        assert "/app.slice/run-" in cgroup and cgroup.endswith(".service") and cgroup != compositor_cgroup, \
+            f"LD2Y-NOT-IN-APP-SLICE: the app {pid} runs in {cgroup}, Hyprland in {compositor_cgroup}"
+        # The app keeps the session's environment: the display, and the PATH an
+        # app Hyprland's own exec starts gets.
+        environ = dict(line.split("=", 1) for line in
+                       d.run(f"tr '\\0' '\\n' < /proc/{pid}/environ").splitlines() if "=" in line)
+        assert environ.get("WAYLAND_DISPLAY"), f"LD2Y-NO-DISPLAY: the app {pid} has no WAYLAND_DISPLAY"
+        d.attempt("rm -f /tmp/vogix-exec-path")
+        d.dispatch('hl.dsp.exec_cmd("printenv PATH > /tmp/vogix-exec-path")', "exec printenv PATH > /tmp/vogix-exec-path")
+        compositor_path = d.poll("cat /tmp/vogix-exec-path 2>/dev/null || true", lambda o: o.strip() != "", 10,
+                                 "Hyprland's exec reports its PATH").strip()
+        assert environ.get("PATH") == compositor_path, \
+            f"LD2Y-PATH-DIFFERS: the app has PATH={environ.get('PATH')}, Hyprland's exec gives {compositor_path}"
+
+
     def gate_exec_app_slice(d: Desktop) -> None:
         # LD2y: an app a binding launches runs in a scope or unit of its own in
         # app.slice, so it never inherits the session's CPU weight (LD2e).
@@ -1075,23 +1097,27 @@ pkgs.testers.nixosTest {
         d.m.send_key("meta_l-ret")
         pid = d.poll("pgrep -nx foot || true", lambda o: o.strip().isdigit(), 15,
                      "Super+Return starts the terminal").strip()
-        cgroup = d.run(f"cat /proc/{pid}/cgroup").strip()
-        compositor = json.loads(d.run("hyprctl instances -j"))[0]["pid"]
-        compositor_cgroup = d.run(f"cat /proc/{compositor}/cgroup").strip()
-        print(f"LD2y: Hyprland {compositor} runs in {compositor_cgroup}; the terminal {pid} in {cgroup}")
-        assert "/app.slice/run-" in cgroup and cgroup.endswith(".service") and cgroup != compositor_cgroup, \
-            f"LD2Y-NOT-IN-APP-SLICE: the terminal {pid} runs in {cgroup}, Hyprland in {compositor_cgroup}"
-        # The app keeps the session's environment: the display, and the PATH an
-        # app Hyprland's own exec starts gets.
-        environ = dict(line.split("=", 1) for line in
-                       d.run(f"tr '\\0' '\\n' < /proc/{pid}/environ").splitlines() if "=" in line)
-        assert environ.get("WAYLAND_DISPLAY"), f"LD2Y-NO-DISPLAY: the terminal {pid} has no WAYLAND_DISPLAY"
-        d.attempt("rm -f /tmp/vogix-exec-path")
-        d.dispatch('hl.dsp.exec_cmd("printenv PATH > /tmp/vogix-exec-path")', "exec printenv PATH > /tmp/vogix-exec-path")
-        compositor_path = d.poll("cat /tmp/vogix-exec-path 2>/dev/null || true", lambda o: o.strip() != "", 10,
-                                 "Hyprland's exec reports its PATH").strip()
-        assert environ.get("PATH") == compositor_path, \
-            f"LD2Y-PATH-DIFFERS: the terminal has PATH={environ.get('PATH')}, Hyprland's exec gives {compositor_path}"
+        assert_runs_in_app_slice(d, pid)
+        d.attempt(f"kill {pid}")
+
+
+    def gate_launcher_app_slice(d: Desktop) -> None:
+        # LD2z: an app the launcher starts runs in app.slice too.
+        d.attempt("pkill -x foot")
+        # As wayland's KF1/KF2 probe drives it: wait for the launcher's new
+        # layer, let it settle, type into it, then Return.
+        before = {(s["x"], s["y"], s["w"], s["h"]) for s in d.layers()}
+        d.run("vogix desktop launcher --mode apps --query foot")
+        d.await_layer(lambda s: (s["x"], s["y"], s["w"], s["h"]) not in before, 15, "launcher")
+        time.sleep(1)
+        d.m.send_chars("x")
+        time.sleep(1)
+        d.m.send_key("backspace")
+        time.sleep(1)
+        d.m.send_key("ret")
+        pid = d.poll("pgrep -nx foot || true", lambda o: o.strip().isdigit(), 15,
+                     "the launcher starts the terminal").strip()
+        assert_runs_in_app_slice(d, pid)
         d.attempt(f"kill {pid}")
 
 
@@ -1362,6 +1388,7 @@ pkgs.testers.nixosTest {
     gate("lua session-restore", lambda: gate_session_restore(lua_desktop))
     gate("lua mode-border", lambda: gate_mode_border(lua_desktop))
     gate("lua exec-app-slice", lambda: gate_exec_app_slice(lua_desktop))
+    gate("lua launcher-app-slice", lambda: gate_launcher_app_slice(lua_desktop))
     gate("lua network-backend", lambda: gate_network_backend(lua_desktop))
     gate("lua keyboard-active", lambda: gate_keyboard_active(lua_desktop))
     gate("lua keyboard-reload", lambda: gate_keyboard_reload(lua_desktop))
