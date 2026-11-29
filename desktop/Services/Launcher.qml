@@ -10,6 +10,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Services
 import qs.Vogix
+import "lib/desktopentry.js" as DesktopEntryLib
 
 Singleton {
     id: root
@@ -144,18 +145,17 @@ Singleton {
             return;
         switch (root.mode) {
         case "apps":
-            row.data.execute();
+            launchApp(row.data);
             break;
         case "files":
-            Quickshell.execDetached(["xdg-open", row.data]);
+            launchInAppSlice(["xdg-open", row.data], "");
             break;
         case "calc":
         case "emoji":
             copyText(row.data);
             break;
         case "ssh":
-            Quickshell.execDetached([
-                Quickshell.env("TERMINAL") ?? "alacritty", "-e", "ssh", row.data]);
+            launchInAppSlice([terminal(), "-e", "ssh", row.data], "");
             break;
         case "clipboard":
             runShell("cliphist decode " + row.data + " | wl-copy");
@@ -296,7 +296,25 @@ Singleton {
     }
 
     function runShell(action: string): void {
-        Quickshell.execDetached(["sh", "-c", action]);
+        launchInAppSlice(["sh", "-c", action], "");
+    }
+
+    // An app the launcher starts runs as a transient unit in the user's
+    // app.slice: it never inherits the desktop's CPU weight, and it takes the
+    // user manager's environment; its output goes to the journal (LD2z).
+    function launchInAppSlice(command: list<string>, workingDirectory: string): void {
+        Quickshell.execDetached(DesktopEntryLib.appSliceCommand(command, workingDirectory));
+    }
+
+    function terminal(): string {
+        return Quickshell.env("TERMINAL") ?? "alacritty";
+    }
+
+    // A desktop entry's command with its field codes handled (no files or
+    // URLs), through the terminal when the entry asks for one.
+    function launchApp(entry: DesktopEntry): void {
+        launchInAppSlice(DesktopEntryLib.entryCommand(entry.command, entry.name, entry.icon, entry.runInTerminal, terminal()),
+                         entry.workingDirectory);
     }
 
     function copyText(value: string): void {
