@@ -427,6 +427,19 @@
             vogix = self.packages.${system}.vogix;
           };
 
+          # The patched quickshell's own JsonAdapter test (decisions/0236, patch 0003),
+          # run offscreen; nixpkgs builds quickshell without its tests.
+          quickshell-tests = (pkgs.callPackage ./nix/packages/quickshell.nix { }).overrideAttrs (old: {
+            pname = "vogix-quickshell-tests";
+            cmakeFlags = (old.cmakeFlags or [ ]) ++ [ "-DBUILD_TESTING=ON" ];
+            doCheck = true;
+            checkPhase = ''
+              runHook preCheck
+              QT_QPA_PLATFORM=offscreen ctest --output-on-failure -R jsonadapter
+              runHook postCheck
+            '';
+          });
+
           desktop-options =
             let
               hmConf = home-manager.lib.homeManagerConfiguration {

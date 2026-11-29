@@ -1,0 +1,196 @@
+From 8a4cb9ffb2d4b975966402d1eaea9824fafe4bc9 Mon Sep 17 00:00:00 2001
+From: Ido Samuelson <i-am-logger@users.noreply.github.com>
+Date: Sat, 28 Nov 2026 21:17:45 -0700
+Subject: [PATCH] io/jsonadapter: a new list element comes from its sibling
+ <name>Type component
+
+JsonAdapter could not read a list property's element type from the QQmlListProperty (the FIXME), so a new element was always a plain JsonObject and a typed element got no fields. Where a sibling Component property <name>Type exists, the element is made from it; without one it is a plain JsonObject, as before. Tested in src/io/test/jsonadapter.cpp.
+---
+ src/io/jsonadapter.cpp      | 21 +++++++++-
+ src/io/jsonadapter.hpp      |  3 ++
+ src/io/test/CMakeLists.txt  |  1 +
+ src/io/test/jsonadapter.cpp | 82 +++++++++++++++++++++++++++++++++++++
+ src/io/test/jsonadapter.hpp | 15 +++++++
+ 5 files changed, 120 insertions(+), 2 deletions(-)
+ create mode 100644 src/io/test/jsonadapter.cpp
+ create mode 100644 src/io/test/jsonadapter.hpp
+
+diff --git a/src/io/jsonadapter.cpp b/src/io/jsonadapter.cpp
+index fbf4b1a..305ac2f 100644
+--- a/src/io/jsonadapter.cpp
++++ b/src/io/jsonadapter.cpp
+@@ -13,6 +13,9 @@
+ #include <qobject.h>
+ #include <qobjectdefs.h>
+ #include <qqml.h>
++#include <qqmlcomponent.h>
++#include <qqmlcontext.h>
++#include <qqmlengine.h>
+ #include <qqmlengine.h>
+ #include <qqmlinfo.h>
+ #include <qqmllist.h>
+@@ -225,8 +228,10 @@ void JsonAdapter::deserializeRec(const QJsonObject& json, QObject* obj, const QM
+ 						const auto& jsonValue = array.at(i);
+ 						if (jsonValue.isObject()) {
+ 							if (isNew) {
+-								// FIXME: should be the type inside the QQmlListProperty but how can we get that?
+-								currentValue = static_cast<JsonObject*>(QMetaType::fromType<JsonObject>().create());
++								// The list's element type can't be read from the QQmlListProperty, so a
++								// sibling `<name>Type` Component property names it; without one the
++								// element is a plain JsonObject.
++								currentValue = this->createListElement(obj, prop);
+ 								currentValue->setParent(this);
+ 								this->createdObjects.push_back(currentValue);
+ 							} else {
+@@ -296,4 +301,16 @@ void JsonAdapter::deserializeRec(const QJsonObject& json, QObject* obj, const QM
+ 	}
+ }
+ 
++JsonObject* JsonAdapter::createListElement(QObject* obj, const QMetaProperty& prop) {
++	auto typeName = QByteArray(prop.name()) + "Type";
++	auto* component = obj->property(typeName.constData()).value<QQmlComponent*>();
++	if (component != nullptr) {
++		auto* created = component->create(QQmlEngine::contextForObject(this));
++		if (auto* element = qobject_cast<JsonObject*>(created)) return element;
++		qmlWarning(this) << typeName << " does not make a JsonObject; using a plain one for " << prop.name();
++		delete created;
++	}
++	return static_cast<JsonObject*>(QMetaType::fromType<JsonObject>().create());
++}
++
+ } // namespace qs::io
+diff --git a/src/io/jsonadapter.hpp b/src/io/jsonadapter.hpp
+index 276d6a7..4c9cf6f 100644
+--- a/src/io/jsonadapter.hpp
++++ b/src/io/jsonadapter.hpp
+@@ -107,6 +107,9 @@ private:
+ 	void connectNotifiers();
+ 	void connectNotifiersRec(int notifySlot, QObject* obj, const QMetaObject* base);
+ 	void deserializeRec(const QJsonObject& json, QObject* obj, const QMetaObject* base);
++	// A new element for list property `prop` of `obj`: from the sibling `<name>Type`
++	// Component when `obj` has one, else a plain JsonObject.
++	JsonObject* createListElement(QObject* obj, const QMetaProperty& prop);
+ 	[[nodiscard]] QJsonObject serializeRec(const QObject* obj, const QMetaObject* base) const;
+ 
+ 	bool changesBlocked = false;
+diff --git a/src/io/test/CMakeLists.txt b/src/io/test/CMakeLists.txt
+index 8b3da6a..f78854f 100644
+--- a/src/io/test/CMakeLists.txt
++++ b/src/io/test/CMakeLists.txt
+@@ -6,3 +6,4 @@ endfunction()
+ 
+ qs_test(datastream datastream.cpp ../datastream.cpp)
+ qs_test(process process.cpp ../process.cpp ../datastream.cpp ../processcore.cpp)
++qs_test(jsonadapter jsonadapter.cpp)
+diff --git a/src/io/test/jsonadapter.cpp b/src/io/test/jsonadapter.cpp
+new file mode 100644
+index 0000000..072bcfb
+--- /dev/null
++++ b/src/io/test/jsonadapter.cpp
+@@ -0,0 +1,82 @@
++#include "jsonadapter.hpp"
++
++#include <qobject.h>
++#include <qqmlcomponent.h>
++#include <qqmlengine.h>
++#include <qqmllist.h>
++#include <qstring.h>
++#include <qtest.h>
++#include <qtestcase.h>
++#include <qurl.h>
++
++#include "../jsonadapter.hpp"
++
++using qs::io::JsonAdapter;
++using qs::io::JsonObject;
++
++namespace {
++
++// A typed list (`cells`, with its sibling `cellsType`) and an untyped one.
++const char* const ADAPTER = R"(
++import QtQuick
++import Test
++
++JsonAdapter {
++	component Cell: JsonObject {
++		property string name
++		property int size
++	}
++
++	property list<JsonObject> cells
++	property Component cellsType: Cell {}
++	property list<JsonObject> plain
++}
++)";
++
++const char* const DOCUMENT = R"({"cells": [{"name": "clock", "size": 3}], "plain": [{"name": "x"}]})";
++
++JsonAdapter* load(QQmlEngine& engine, QQmlComponent& component) {
++	component.setData(ADAPTER, QUrl("qrc:/adapter.qml"));
++	auto* adapter = qobject_cast<JsonAdapter*>(component.create());
++	if (adapter != nullptr) adapter->deserializeAdapter(DOCUMENT);
++	return adapter;
++}
++
++JsonObject* first(JsonAdapter* adapter, const char* name) {
++	auto list = adapter->property(name).value<QQmlListProperty<JsonObject>>();
++	return list.count(&list) == 1 ? list.at(&list, 0) : nullptr;
++}
++
++} // namespace
++
++void TestJsonAdapter::initTestCase() {
++	qmlRegisterType<JsonAdapter>("Test", 1, 0, "JsonAdapter");
++	qmlRegisterType<JsonObject>("Test", 1, 0, "JsonObject");
++}
++
++void TestJsonAdapter::typedListElements() {
++	QQmlEngine engine;
++	QQmlComponent component(&engine);
++	auto* adapter = load(engine, component);
++	QVERIFY2(adapter != nullptr, qPrintable(component.errorString()));
++
++	auto* cell = first(adapter, "cells");
++	QVERIFY(cell != nullptr);
++	QCOMPARE(cell->property("name").toString(), QString("clock"));
++	QCOMPARE(cell->property("size").toInt(), 3);
++	delete adapter;
++}
++
++void TestJsonAdapter::plainListElements() {
++	QQmlEngine engine;
++	QQmlComponent component(&engine);
++	auto* adapter = load(engine, component);
++	QVERIFY2(adapter != nullptr, qPrintable(component.errorString()));
++
++	auto* element = first(adapter, "plain");
++	QVERIFY(element != nullptr);
++	QCOMPARE(element->metaObject(), &JsonObject::staticMetaObject);
++	delete adapter;
++}
++
++QTEST_MAIN(TestJsonAdapter);
+diff --git a/src/io/test/jsonadapter.hpp b/src/io/test/jsonadapter.hpp
+new file mode 100644
+index 0000000..9391858
+--- /dev/null
++++ b/src/io/test/jsonadapter.hpp
+@@ -0,0 +1,15 @@
++#pragma once
++
++#include <qobject.h>
++#include <qtmetamacros.h>
++
++class TestJsonAdapter: public QObject {
++	Q_OBJECT;
++
++private slots:
++	void initTestCase();
++	// A new list element comes from the sibling `<name>Type` Component.
++	void typedListElements();
++	// Without one, a new list element is a plain JsonObject, as before.
++	void plainListElements();
++};
+-- 
+2.56.0
+
