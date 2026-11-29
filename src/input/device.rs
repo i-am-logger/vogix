@@ -794,7 +794,7 @@ fn terminal_copy_paste_target(to: &KeyCombo) -> Option<KeyCombo> {
 
 /// Convert a praxis `KeyCombo` to the evdev `Chord` the I/O shell emits. `None`
 /// if the key has no evdev keycode (e.g. a mouse button).
-fn keycombo_to_chord(combo: &KeyCombo) -> Option<Chord> {
+pub(crate) fn keycombo_to_chord(combo: &KeyCombo) -> Option<Chord> {
     Some(Chord {
         mods: modifiers_to_mods(&combo.modifiers),
         code: key_to_keycode(&combo.key)?,

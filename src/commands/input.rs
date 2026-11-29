@@ -54,6 +54,7 @@ pub fn handle_input_check(config: Option<&str>) -> Result<()> {
     // surface them here too — a mistyped key is a real, invisible config bug.
     let unparseable = schema.unparseable_bindings();
     let duplicates = schema.duplicate_chords();
+    let remapped = schema.remapped_bindings();
 
     // Remap-set axioms (praxis): the loaded paradigm's remaps must be injective,
     // and a macOS paradigm must cover the essential shortcuts (C/V/X/Z/S/A).
@@ -73,12 +74,16 @@ pub fn handle_input_check(config: Option<&str>) -> Result<()> {
     for duplicate in duplicates {
         println!("  binding DROPPED (chord bound twice): {duplicate}");
     }
+    for binding in &remapped {
+        println!("  binding NEVER FIRES (remapped chord): {binding}");
+    }
     for f in &remap_failures {
         println!("  remap axiom FAILED: {f}");
     }
     if graph_failures.is_empty()
         && unparseable.is_empty()
         && duplicates.is_empty()
+        && remapped.is_empty()
         && remap_failures.is_empty()
     {
         println!("  graph axioms: OK");

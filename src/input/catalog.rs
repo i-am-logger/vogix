@@ -244,6 +244,58 @@ mod tests {
     }
 
     #[test]
+    fn under_the_macos_remap_vogix_chords_add_alt() {
+        use crate::input::schema::Schema;
+        // MK1 (designer-myoslabs): macos's remap rewrites super + letter, so the six
+        // vogix chords there add alt; every other paradigm keeps super + letter.
+        let overlay = r#""modes": { "app": { "bindings": {
+            "dismissNotification": { "key": "super + d", "action": "exec, true" },
+            "undoSession": { "key": "super + z", "action": "exec, true" }
+        } } }"#;
+        let macos = Schema::from_json(&format!(
+            r#"{{ "keybindings": {{ "paradigm": "macos" }}, {overlay} }}"#
+        ))
+        .expect("loads");
+        let app = &macos.modes[&macos.mode_graph.root];
+        assert_eq!(app.bindings["dismissNotification"].key, "super + alt + d");
+        assert_eq!(app.bindings["undoSession"].key, "super + alt + z");
+        assert_eq!(
+            app.bindings["quit"].key, "super + alt + q",
+            "the preset's quit moves too"
+        );
+        assert!(
+            macos.remapped_bindings().is_empty(),
+            "{:?}",
+            macos.remapped_bindings()
+        );
+        let vogix = Schema::from_json(&format!(
+            r#"{{ "keybindings": {{ "paradigm": "vogix" }}, {overlay} }}"#
+        ))
+        .expect("loads");
+        assert_eq!(
+            vogix.modes["app"].bindings["dismissNotification"].key,
+            "super + d"
+        );
+    }
+
+    #[test]
+    fn a_bind_on_a_remapped_chord_is_reported() {
+        use crate::input::schema::Schema;
+        // decisions/0246: vogix's copy-paste remap turns Super+C into Ctrl+C first.
+        let json = r#"{
+            "keybindings": { "paradigm": "vogix" },
+            "modes": { "app": { "bindings": {
+                "copyBind": { "key": "super + c", "action": "exec, true" },
+                "launcher": { "key": "super + space", "action": "exec, true" }
+            } } }
+        }"#;
+        let schema = Schema::from_json(json).expect("loads");
+        let remapped = schema.remapped_bindings();
+        assert_eq!(remapped.len(), 1, "{remapped:?}");
+        assert!(remapped[0].contains("copyBind"), "{remapped:?}");
+    }
+
+    #[test]
     fn a_chord_bound_twice_loads_keeping_the_first() {
         use crate::input::schema::Schema;
         // decisions/0229: at run time a chord bound twice never fails the load: the
