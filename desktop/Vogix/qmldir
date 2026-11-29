@@ -13,6 +13,7 @@ BackgroundSettings 1.0 BackgroundSettings.qml
 BarConfig 1.0 BarConfig.qml
 BarLayout 1.0 BarLayout.qml
 Bars 1.0 Bars.qml
+CustomDefinition 1.0 CustomDefinition.qml
 LockSettings 1.0 LockSettings.qml
 Threshold 1.0 Threshold.qml
 MeterThresholds 1.0 MeterThresholds.qml

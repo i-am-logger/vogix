@@ -587,8 +587,8 @@
                 echo "if the schema change is intended, update the pin in the same commit."
                 exit 1
               fi
-              jq -e '.custom.updates == {
-                  title: "updates", command: "checkupdates | wc -l", output: "text",
+              jq -e '(.custom[] | select(.name == "updates")) == {
+                  name: "updates", title: "updates", command: "checkupdates | wc -l", output: "text",
                   interval: 3600, watch: [], stream: false, onClick: null, widest: null
                 } and .bars.right.layout.end == ["custom/updates"]' ${customRendered}
               grep -F "launcher.menu.probe.action: \`vogix desktop remind add 'Reminder' 10m\` is not a valid vogix command" \

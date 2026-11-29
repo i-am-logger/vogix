@@ -375,7 +375,7 @@ in
               (builtins.filter (id: (pluginOverride id).enable) (builtins.attrNames shippedPlugins));
 
         desktopJson = builtins.toJSON {
-          schema = 4;
+          schema = 5;
           plugins = pluginEntries;
           font = {
             inherit (cfg.desktop.font) family size;
@@ -391,8 +391,9 @@ in
               else cfg.desktop.bars.${edge}.size;
             layout = { inherit (cfg.desktop.bars.${edge}.layout) start center end; };
           });
-          custom = lib.mapAttrs
-            (_: c: { inherit (c) title command output interval watch stream onClick widest; })
+          # A name-sorted list of records, each with its name (schema 5, decisions/0236).
+          custom = lib.mapAttrsToList
+            (name: c: { inherit name; inherit (c) title command output interval watch stream onClick widest; })
             cfg.desktop.custom;
           meters = {
             spectrum = { inherit (cfg.desktop.meters.spectrum) enable bars; };

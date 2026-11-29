@@ -13,7 +13,7 @@ pkgs.runCommand "vogix-desktop-config-keys"
   vogix = ../../desktop/Vogix;
   nativeBuildInputs = [ pkgs.jq pkgs.gawk ];
 } ''
-  props() { grep -oE '^\s*property [A-Za-z<>]+ [a-zA-Z][a-zA-Z0-9]*' | awk '{print $2, $3}'; }
+  props() { grep -oE '^\s*property [A-Za-z<>]+ [a-zA-Z][a-zA-Z0-9]*' | awk '$2 != "Component" {print $2, $3}'; }
   walk() { # type file, path prefix
     props < "$1" | while read -r type name; do
       echo "$2$name" >> qml

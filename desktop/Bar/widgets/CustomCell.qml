@@ -19,7 +19,7 @@ FrameCell {
 
     readonly property bool vertical: axis?.vertical ?? false
     readonly property string cellName: widgetName.startsWith("custom/") ? widgetName.slice(7) : ""
-    readonly property var def: Config.custom[cellName] ?? ({})
+    readonly property CustomDefinition def: Config.customDefinition(cellName)
     readonly property CustomRunner runner: Custom.runner(cellName)
     readonly property bool failed: (runner?.failure ?? "") !== ""
     readonly property string level: failed ? "danger" : (runner?.level ?? "normal")
@@ -61,7 +61,7 @@ FrameCell {
     }
 
     title: {
-        const t = root.def.title ?? root.cellName;
+        const t = root.def === null || root.def.title === "" ? root.cellName : root.def.title;
         return root.vertical ? t.slice(0, 4) : t;
     }
     padH: vertical ? 6 : 8
@@ -72,7 +72,7 @@ FrameCell {
     TextMetrics {
         id: reserve
         font: valueText.font
-        text: root.def.widest ?? ""
+        text: root.def?.widest ?? ""
     }
 
     Grid {

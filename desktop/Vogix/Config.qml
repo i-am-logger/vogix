@@ -23,7 +23,8 @@ Singleton {
 
         property BackgroundSettings background: BackgroundSettings {}
         property Bars bars: Bars {}
-        property var custom: ({})
+        property list<JsonObject> custom
+        property Component customType: CustomDefinition {}
         property FontSettings font: FontSettings {}
         property var idle: ({})
         property LauncherSettings launcher: LauncherSettings {}
@@ -49,7 +50,7 @@ Singleton {
     // The desktop.json schema this shell reads. A document of any other
     // schema was written by a different vogix than the one running: it is
     // refused LOUDLY and its bars stay off until a rebuild regenerates it.
-    readonly property int schema: 4
+    readonly property int schema: 5
     readonly property bool supported: document.schema === schema
 
     // The bars as desktop.json holds them, a typed record per edge (QG2c), and
@@ -73,6 +74,11 @@ Singleton {
 
     readonly property BackgroundSettings background: document.background
     readonly property alias custom: document.custom
+
+    // The custom cell with this name, or null (an unknown custom cell).
+    function customDefinition(name: string): CustomDefinition {
+        return (document.custom.find(cell => cell.name === name) as CustomDefinition) ?? null;
+    }
     readonly property FontSettings font: document.font
     readonly property alias idle: document.idle
     readonly property LauncherSettings launcher: document.launcher
