@@ -59,7 +59,7 @@ Singleton {
     property int uptimeRefs: 0
     property int tempRefs: 0
     property int fansRefs: 0
-    property int mountsRefs: 0  // the df gauges (mountUsage, disk)
+    property int mountsRefs: 0  // the df gauges (mounts, disk)
 
     readonly property bool cpuWanted: root.cpuRefs > 0
     readonly property bool memoryWanted: root.memoryRefs > 0
@@ -150,10 +150,10 @@ Singleton {
             gpu: root.gpuWanted && root._gpuSamples.length > 0 ? root.gpuBusy : null,
             cpuTempC: root.tempWanted && root.hasTemp ? root.cpuTempC : null,
             fanRpm: root.fansWanted ? root.fans.filter(f => f.read).reduce((rpm, f) => Object.assign(rpm, { [f.key]: f.rpm }), {}) : {},
-            mounts: root.mountUsage,
+            mounts: root._usageMap(),
             rootInMemory: root.rootInMemory,
             gauges: Array.from(root.gaugesPresent),
-            gaugeDevice: root.gaugeDevice,
+            gaugeDevice: root.gauges.reduce((devices, g) => Object.assign(devices, { [g.name]: g.device }), {}),
             hasGpu: root.hasGpu,
         };
     }
@@ -191,7 +191,7 @@ Singleton {
     onDiskWantedChanged: {
         if (!diskWanted) {
             lastDiskAt = 0;
-            _lastDevSectors = {};
+            gauges.forEach(g => g.sectorsRead = false);
             diskIoHistory = [];
         }
     }
@@ -257,12 +257,9 @@ Singleton {
     property real gpuBusy: 0    // 0..1
     property real diskIoRate: 0 // bytes/s, reads+writes
     property real uptimeSec: 0
-    // gauge name → kernel device name (as /proc/diskstats names it), and
-    // gauge name → live bytes/s; a gauge with no block device is simply
-    // absent from both.
-    property var gaugeDevice: ({})
-    property var gaugeIo: ({})
-    property var _lastDevSectors: ({})
+    // The gauges a block device backs, each with its kernel device and its
+    // live I/O (Gauge.qml); a gauge with no block device has no record.
+    property list<Gauge> gauges
     // The whole physical disks the total I/O sums, and whether the
     // one-shot device probe has answered yet.
     property list<string> _physicalDisks: []
@@ -286,15 +283,15 @@ Singleton {
         return out;
     }
 
-    // Used fraction per mount point, 0..1, replaced WHOLE each df so a
-    // mount that goes away goes away. A configured path this host does
-    // not mount has NO key here: that absence is the whole point, since a
+    // The mount points df measured (Mount.qml), updated in place each df. A
+    // mount that goes away loses its record, and a configured path this
+    // host does not mount has none: that absence is the whole point, since a
     // 0% row would read as an empty filesystem instead of no filesystem.
-    property var mountUsage: ({})
+    property list<Mount> mounts
 
     // The root row, kept as its own name because the DISK cell predates
     // the configured table and still reads it.
-    readonly property real disk: root.mountUsage["/"] ?? 0  // 0..1
+    readonly property real disk: root.mount("/")?.used ?? 0  // 0..1
 
     // "/" is RAM-backed (tmpfs/ramfs): the impermanence layout, where the
     // root is per-boot scratch and the storage lives on the mounts listed
@@ -306,7 +303,8 @@ Singleton {
     // moves with every sample and a model rebuilt on every sample would
     // recreate every cell bound to it.
     readonly property list<string> gaugesPresent:
-        Mounts.present(root.gaugePoints, root.mountUsage, root.rootInMemory, root.hasSwap)
+        Mounts.present(root.gaugePoints, root.mounts.reduce((has, m) => Object.assign(has, { [m.point]: true }), {}),
+            root.rootInMemory, root.hasSwap)
 
     property list<real> cpuHistory: []
     property list<real> memoryHistory: []
@@ -330,8 +328,42 @@ Singleton {
     function gaugeUsed(point: string): real {
         if (point === "swap")
             return root.hasSwap ? root.swap : -1;
-        const used = root.mountUsage[point];
-        return used === undefined ? -1 : used;
+        const entry = root.mount(point);
+        return entry === null ? -1 : entry.used;
+    }
+
+    // The record for one gauge name or mount point, or null.
+    function gauge(name: string): Gauge {
+        return root.gauges.find(g => g.name === name) ?? null;
+    }
+    function mount(point: string): Mount {
+        return root.mounts.find(m => m.point === point) ?? null;
+    }
+
+    // Used fraction per mount point, as `vogix desktop stats` reports it.
+    function _usageMap(): var {
+        return root.mounts.reduce((usage, m) => Object.assign(usage, { [m.point]: m.used }), {});
+    }
+
+    // df's table into the records: each point is updated in place, a new
+    // point gets a record and a vanished one loses its own, so the list
+    // changes only when the set of mounts does.
+    function _syncMounts(usage: var): void {
+        const kept = root.mounts.filter(m => usage[m.point] !== undefined);
+        const gone = root.mounts.filter(m => usage[m.point] === undefined);
+        kept.forEach(m => m.used = usage[m.point]);
+        const added = Object.keys(usage).filter(point => !kept.some(m => m.point === point))
+            .map(point => mountType.createObject(root, { point: point, used: usage[point] }));
+        if (gone.length > 0 || added.length > 0)
+            root.mounts = kept.concat(added);
+        gone.forEach(m => m.destroy());
+    }
+
+    // The device probe's gauge → device table as Gauge records (one-shot).
+    function _setGauges(devices: var): void {
+        const old = Array.from(root.gauges);
+        root.gauges = Object.keys(devices).map(name => gaugeType.createObject(root, { name: name, device: devices[name] }));
+        old.forEach(g => g.destroy());
     }
 
     function _push(arr, v) {
@@ -572,7 +604,7 @@ Singleton {
                 // every mount at 0% instead of as no measurement.
                 if (Object.keys(df.usage).length > 0) {
                     root.rootInMemory = Mounts.inMemory(df.rootFsType);
-                    root.mountUsage = df.usage;
+                    root._syncMounts(df.usage);
                 }
             }
         }
@@ -609,22 +641,25 @@ Singleton {
             // own rate so a mount cell can show what ITS filesystem is
             // doing.
             const now = Date.now();
-            const read = BlockDev.sectors(text(), root._physicalDisks, Object.values(root.gaugeDevice));
+            const read = BlockDev.sectors(text(), root._physicalDisks, root.gauges.map(g => g.device));
             const dt = (now - root.lastDiskAt) / 1000;
             if (root.lastDiskAt > 0 && dt > 0 && read.total >= root.lastDiskSectors) {
                 root.diskIoRate = (read.total - root.lastDiskSectors) * 512 / dt;
                 root.diskIoHistory = root._push(root.diskIoHistory, root.diskIoRate);
 
-                const io = {};
-                for (const [name, dev] of Object.entries(root.gaugeDevice)) {
-                    const cur = read.perDev[dev];
-                    const prev = root._lastDevSectors[dev];
-                    if (cur !== undefined && prev !== undefined && cur >= prev)
-                        io[name] = (cur - prev) * 512 / dt;
+                for (const g of root.gauges) {
+                    const cur = read.perDev[g.device];
+                    g.ioRead = cur !== undefined && g.sectorsRead && cur >= g.sectors;
+                    if (g.ioRead)
+                        g.io = (cur - g.sectors) * 512 / dt;
                 }
-                root.gaugeIo = io;
             }
-            root._lastDevSectors = read.perDev;
+            for (const g of root.gauges) {
+                const cur = read.perDev[g.device];
+                g.sectorsRead = cur !== undefined;
+                if (g.sectorsRead)
+                    g.sectors = cur;
+            }
             root.lastDiskSectors = read.total;
             root.lastDiskAt = now;
         }
@@ -643,7 +678,7 @@ Singleton {
         stdout: StdioCollector {
             onStreamFinished: {
                 const found = BlockDev.parse(text);
-                root.gaugeDevice = found.devices;
+                root._setGauges(found.devices);
                 root._physicalDisks = found.disks;
                 root._blockProbed = true;
             }
@@ -781,6 +816,16 @@ Singleton {
         Fan {}
     }
 
+    Component {
+        id: gaugeType
+        Gauge {}
+    }
+
+    Component {
+        id: mountType
+        Mount {}
+    }
+
     Process {
         id: fanProbeProc
         running: true
@@ -798,7 +843,7 @@ Singleton {
         model: root.fans
 
         FileView {
-            required property var modelData
+            required property Fan modelData
 
             path: modelData.key
             watchChanges: false

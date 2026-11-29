@@ -129,7 +129,7 @@ ShellRoot {
             out.push("privacy");
         if (SysStat.fans.length === 0 || !SysStat.fans.every(f => f.read))
             out.push("fans");
-        if (!SysStat.mountPoints.every(p => SysStat.mountUsage[p] !== undefined))
+        if (!SysStat.mountPoints.every(p => SysStat.mount(p) !== null))
             out.push("mounts");
         const workspaces = Hyprland.workspaces.values;
         const windows = workspaces.reduce((n, w) => n + (w.lastIpcObject.windows ?? 0), 0);
