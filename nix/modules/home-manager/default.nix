@@ -516,7 +516,10 @@ in
             # after it and its first connection finds the daemon instead of
             # racing it. Ordering only: a PipeWire that comes later is still
             # picked up (QS_PIPEWIRE_IMMEDIATE_RECONNECT below).
-            After = [ "graphical-session.target" "pipewire.service" ];
+            After = [ "graphical-session.target" "pipewire.service" "vogix-auth.service" ];
+            # F4y: vogix-auth first, so its state file exists when the shell
+            # starts watching it.
+            Wants = [ "vogix-auth.service" ];
             PartOf = [ "graphical-session.target" ];
             # Qt exits via _exit() on a lost Wayland connection (GPU reset);
             # cap the restart loop like vogix-input does.
@@ -602,6 +605,9 @@ in
             UMask = "0077";
             RuntimeDirectory = "vogix-auth";
             RuntimeDirectoryMode = "0700";
+            # F4y (f4x finding 1): the directory outlives a restart, so the
+            # shell's watch on the state file is never dropped.
+            RuntimeDirectoryPreserve = "yes";
             Environment = [ "QS_DISABLE_FILE_WATCHER=1" "QS_NO_RELOAD_POPUP=1" ];
           };
           Install.WantedBy = [ "graphical-session.target" ];

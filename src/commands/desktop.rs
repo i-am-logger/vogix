@@ -1033,7 +1033,15 @@ fn osd(
 /// locale Qt would switch to anyway; a relayed call does not depend on it).
 fn qs_ipc(call: &IpcCall) -> Option<String> {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR");
-    let instance = instance_args(call.target, runtime.as_deref())?;
+    let config = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|value| !value.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| std::path::Path::new(&home).join(".config"))
+        });
+    let expected =
+        config.and_then(|dir| std::fs::read_to_string(dir.join("vogix-auth/expected")).ok());
+    let instance = instance_args(call.target, runtime.as_deref(), expected.as_deref())?;
     let mut child = Command::new("qs")
         .args(&instance)
         .args(["ipc", "call", call.target, call.function])
@@ -1072,7 +1080,11 @@ fn qs_ipc(call: &IpcCall) -> Option<String> {
 /// (decision 0239), reached by the store path it runs from, which it writes to
 /// its runtime directory; every other target is the `vogix` shell. With no
 /// vogix-auth running there is no path, so a lock call fails loudly (F4 P8).
-fn instance_args(target: &str, runtime: Option<&std::ffi::OsStr>) -> Option<Vec<String>> {
+fn instance_args(
+    target: &str,
+    runtime: Option<&std::ffi::OsStr>,
+    expected: Option<&str>,
+) -> Option<Vec<String>> {
     if target != "lock" {
         return Some(vec!["-c".to_owned(), "vogix".to_owned()]);
     }
@@ -1080,7 +1092,11 @@ fn instance_args(target: &str, runtime: Option<&std::ffi::OsStr>) -> Option<Vec<
         std::fs::read_to_string(std::path::Path::new(runtime?).join("vogix-auth/config-path"))
             .ok()?;
     let path = path.trim();
-    (!path.is_empty()).then(|| vec!["-p".to_owned(), path.to_owned()])
+    // F4y (f4x finding 3): only the store path the home module installed, never
+    // whatever a process of the user wrote into the runtime directory.
+    let installed = expected?.trim();
+    (path.starts_with("/nix/store/") && path == installed)
+        .then(|| vec!["-p".to_owned(), path.to_owned()])
 }
 
 /// Whether a shell instance is running, and the bar state if so.
@@ -1829,33 +1845,46 @@ mod tests {
     /// IPC surface and the verbs mirror each other.
     #[test]
     fn the_lock_is_asked_of_vogix_auth_and_nothing_answers_without_it() {
+        const INSTALLED: &str = "/nix/store/x-vogix-auth-qml";
         let runtime = std::env::temp_dir().join(format!("vogix-f4-p8-{}", std::process::id()));
         let auth = runtime.join("vogix-auth");
         std::fs::create_dir_all(&auth).unwrap();
         let _ = std::fs::remove_file(auth.join("config-path"));
         assert_eq!(
-            instance_args("bar", Some(runtime.as_os_str())),
+            instance_args("bar", Some(runtime.as_os_str()), None),
             Some(vec!["-c".to_owned(), "vogix".to_owned()]),
             "every other target is the shell"
         );
         assert_eq!(
-            instance_args("lock", None),
+            instance_args("lock", None, Some(INSTALLED)),
             None,
             "no runtime directory, no vogix-auth (P8)"
         );
         assert_eq!(
-            instance_args("lock", Some(runtime.as_os_str())),
+            instance_args("lock", Some(runtime.as_os_str()), Some(INSTALLED)),
             None,
             "vogix-auth not running: no instance, so the lock verb fails loudly (P8)"
         );
-        std::fs::write(auth.join("config-path"), "/nix/store/x-vogix-auth-qml\n").unwrap();
+        std::fs::write(auth.join("config-path"), format!("{INSTALLED}\n")).unwrap();
         assert_eq!(
-            instance_args("lock", Some(runtime.as_os_str())),
-            Some(vec![
-                "-p".to_owned(),
-                "/nix/store/x-vogix-auth-qml".to_owned()
-            ]),
+            instance_args("lock", Some(runtime.as_os_str()), Some(INSTALLED)),
+            Some(vec!["-p".to_owned(), INSTALLED.to_owned()]),
             "the lock is asked of vogix-auth by its store path"
+        );
+        assert_eq!(
+            instance_args(
+                "lock",
+                Some(runtime.as_os_str()),
+                Some("/nix/store/y-other-qml")
+            ),
+            None,
+            "a path the home module did not install is refused (f4x finding 3)"
+        );
+        std::fs::write(auth.join("config-path"), "/home/t/fake-auth\n").unwrap();
+        assert_eq!(
+            instance_args("lock", Some(runtime.as_os_str()), Some("/home/t/fake-auth")),
+            None,
+            "only a store path, even when it matches (f4x finding 3)"
         );
         std::fs::remove_dir_all(&runtime).unwrap();
     }

@@ -13,8 +13,20 @@ Singleton {
     property bool locked: false
 
     function lock(): string {
-        Quickshell.execDetached(["vogix", "desktop", "lock"]);
+        locker.running = true;
         return "locking";
+    }
+
+    // F4y (f4x finding 2): a refused lock, or no vogix-auth, is said, not
+    // silent; the suspend hook's --wait-secure check is unchanged.
+    Process {
+        id: locker
+        command: ["vogix", "desktop", "lock"]
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0)
+                console.warn("vogix: the lock was not taken (vogix desktop lock exited " + exitCode
+                    + "); is vogix-auth running?");
+        }
     }
 
     FileView {
