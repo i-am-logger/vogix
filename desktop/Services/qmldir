@@ -33,6 +33,7 @@ singleton Agents 1.0 Agents.qml
 singleton PowerProfile 1.0 PowerProfile.qml
 singleton ShellRestart 1.0 ShellRestart.qml
 NotificationPopup 1.0 NotificationPopup.qml
+Fan 1.0 Fan.qml
 CardAction 1.0 CardAction.qml
 NotificationRef 1.0 NotificationRef.qml
 CustomRef 1.0 CustomRef.qml

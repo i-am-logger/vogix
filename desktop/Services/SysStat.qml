@@ -149,7 +149,7 @@ Singleton {
             swap: root.memoryWanted && root.memoryHistory.length > 0 && root.hasSwap ? root.swap : null,
             gpu: root.gpuWanted && root._gpuSamples.length > 0 ? root.gpuBusy : null,
             cpuTempC: root.tempWanted && root.hasTemp ? root.cpuTempC : null,
-            fanRpm: root.fansWanted ? root.fanRpm : {},
+            fanRpm: root.fansWanted ? root.fans.filter(f => f.read).reduce((rpm, f) => Object.assign(rpm, { [f.key]: f.rpm }), {}) : {},
             mounts: root.mountUsage,
             rootInMemory: root.rootInMemory,
             gauges: Array.from(root.gaugesPresent),
@@ -251,10 +251,8 @@ Singleton {
     // spun this session — the cells list only those, since an empty
     // header reads 0 forever. fansPresent is reassigned only when a fan
     // first spins, so the cells are not rebuilt on every reading.
-    property var fans: []
-    property var fanRpm: ({})
+    property list<Fan> fans
     property list<string> fansPresent: []
-    property var _fanSeen: ({})
 
     property real gpuBusy: 0    // 0..1
     property real diskIoRate: 0 // bytes/s, reads+writes
@@ -342,23 +340,33 @@ Singleton {
         return out;
     }
 
-    // The probe record for one fan key, or null.
-    function fan(key: string): var {
+    // The fan with this key, or null.
+    function fan(key: string): Fan {
         return root.fans.find(f => f.key === key) ?? null;
+    }
+
+    // The keys of the fans that have spun, in table order.
+    function _spinning(): list<string> {
+        return Fans.spinning(root.fans, root.fans.filter(f => f.seen).reduce((seen, f) => Object.assign(seen, { [f.key]: true }), {}));
+    }
+
+    // The probe's table as Fan records; the old ones are destroyed.
+    function _setFans(found: var): void {
+        const old = Array.from(root.fans);
+        root.fans = found.map(f => fanType.createObject(root, f));
+        old.forEach(f => f.destroy());
     }
 
     function _fanReading(key: string, text: string): void {
         const v = Fans.rpm(text);
-        if (v === null)
+        const entry = root.fan(key);
+        if (v === null || entry === null)
             return;
-        const next = Object.assign({}, root.fanRpm);
-        next[key] = v;
-        root.fanRpm = next;
-        if (v > 0 && root._fanSeen[key] !== true) {
-            const seen = Object.assign({}, root._fanSeen);
-            seen[key] = true;
-            root._fanSeen = seen;
-            root.fansPresent = Fans.spinning(root.fans, seen);
+        entry.rpm = v;
+        entry.read = true;
+        if (v > 0 && !entry.seen) {
+            entry.seen = true;
+            root.fansPresent = root._spinning();
         }
     }
 
@@ -366,11 +374,10 @@ Singleton {
     // leaves the table instead of failing a read every tick.
     function _fanGone(key: string): void {
         console.warn("SysStat: " + key + " is no longer readable; dropping that fan");
+        const entry = root.fan(key);
         root.fans = root.fans.filter(f => f.key !== key);
-        const next = Object.assign({}, root.fanRpm);
-        delete next[key];
-        root.fanRpm = next;
-        root.fansPresent = Fans.spinning(root.fans, root._fanSeen);
+        entry?.destroy();
+        root.fansPresent = root._spinning();
     }
 
     // One raw busy sample, 0..1: folded into the window, published as its
@@ -769,13 +776,18 @@ Singleton {
         onLoadFailed: root.hasTemp = false
     }
 
+    Component {
+        id: fanType
+        Fan {}
+    }
+
     Process {
         id: fanProbeProc
         running: true
         command: ["sh", Quickshell.shellDir + "/data/fan-probe.sh"]
 
         stdout: StdioCollector {
-            onStreamFinished: root.fans = Fans.parseProbe(text)
+            onStreamFinished: root._setFans(Fans.parseProbe(text))
         }
     }
 

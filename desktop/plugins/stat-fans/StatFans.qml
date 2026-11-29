@@ -38,8 +38,8 @@ GridLayout {
 
             required property string modelData
 
-            readonly property var fan: SysStat.fan(cell.modelData)
-            readonly property int rpm: SysStat.fanRpm[cell.modelData] ?? 0
+            readonly property Fan fan: SysStat.fan(cell.modelData)
+            readonly property int rpm: cell.fan?.rpm ?? 0
             readonly property real maxRpm: cell.fan?.maxRpm ?? 0
 
             axis: root.axis
