@@ -17,8 +17,8 @@
 { pkgs }:
 
 let
-  ratchet = 65;
-  # Files typed to their last property (QG2k, QG2g, QG2j2): each must hold none.
+  ratchet = 58;
+  # Files typed to their last property (QG2k, QG2g, QG2j2, QG2l1): each must hold none.
   typed = [
     "Notifications/Popups.qml"
     "Services/Notifs.qml"
@@ -28,6 +28,11 @@ let
     "Services/Waveform.qml"
     "plugins/spectrum/SpectrumWidget.qml"
     "Services/SysStat.qml"
+    "Services/BarState.qml"
+    "Bar/Section.qml"
+    "Services/Power.qml"
+    "Power/PowerMenu.qml"
+    "plugins/batteries/BatteriesWidget.qml"
   ];
 in
 pkgs.runCommand "vogix-desktop-var-ratchet"

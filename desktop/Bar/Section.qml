@@ -59,19 +59,25 @@ GridLayout {
             id: slot
 
             required property string modelData
-            readonly property var resolved: root.resolve(slot.modelData)
+            // What resolve() answers for this slot, as JSON (its bar's axis
+            // by name, a QtObject): the slot reloads when that changes.
+            readonly property string resolution: JSON.stringify(root.resolve(slot.modelData),
+                (key, value) => key === "axis" ? "the bar's axis" : value)
+            // Why the widget cannot render ("" when it can).
+            readonly property string problem: root.resolve(slot.modelData)?.problem ?? ""
             // The bar this slot sits on, for BarState's placement listing.
             readonly property BarAxis axis: root.axis
 
             // A variant's properties are set as the widget is created, so a
             // `required property` gets its value (setSource, not `source:`).
             function load(): void {
-                if (slot.resolved === null)
+                const resolved = root.resolve(slot.modelData);
+                if (resolved === null)
                     slot.source = "";
                 else
-                    slot.setSource(slot.resolved.source, slot.resolved.properties);
+                    slot.setSource(resolved.source, resolved.properties);
             }
-            onResolvedChanged: slot.load()
+            onResolutionChanged: slot.load()
             Component.onCompleted: {
                 BarState.place(slot);
                 slot.load();
@@ -80,8 +86,8 @@ GridLayout {
 
             Layout.alignment: root.vertical ? Qt.AlignHCenter : Qt.AlignVCenter
             onLoaded: {
-                if (slot.resolved !== null && slot.resolved.problem !== "")
-                    console.warn("vogix: bar widget '" + slot.modelData + "' cannot render: " + slot.resolved.problem);
+                if (slot.problem !== "")
+                    console.warn("vogix: bar widget '" + slot.modelData + "' cannot render: " + slot.problem);
             }
         }
     }

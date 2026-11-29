@@ -1290,9 +1290,7 @@ mod tests {
     fn the_section_resolves_names_through_the_plugin_registry() {
         assert!(SECTION_QML.contains("PluginRegistry.bar[name]"));
         assert!(SECTION_QML.contains("entry.orientation"));
-        assert!(
-            SECTION_QML.contains("slot.setSource(slot.resolved.source, slot.resolved.properties)")
-        );
+        assert!(SECTION_QML.contains("slot.setSource(resolved.source, resolved.properties)"));
         assert!(
             !SECTION_QML.contains("WidgetRegistry"),
             "Section.qml reads the legacy registry again"

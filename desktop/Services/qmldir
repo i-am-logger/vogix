@@ -39,3 +39,4 @@ Mount 1.0 Mount.qml
 CardAction 1.0 CardAction.qml
 NotificationRef 1.0 NotificationRef.qml
 CustomRef 1.0 CustomRef.qml
+PowerAction 1.0 PowerAction.qml

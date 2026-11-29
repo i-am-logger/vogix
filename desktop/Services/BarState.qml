@@ -13,11 +13,24 @@ Singleton {
 
     readonly property list<string> edges: ["top", "bottom", "left", "right"]
 
-    // Whole-object reassigned on every change so bindings re-evaluate.
-    property var hiddenEdges: ({ top: false, bottom: false, left: false, right: false })
+    // Which edges are parked, one property per edge, so isHidden re-reads only its own edge.
+    property bool topHidden: false
+    property bool bottomHidden: false
+    property bool leftHidden: false
+    property bool rightHidden: false
 
     function isHidden(edge: string): bool {
-        return hiddenEdges[edge] ?? false;
+        switch (edge) {
+        case "top":
+            return root.topHidden;
+        case "bottom":
+            return root.bottomHidden;
+        case "left":
+            return root.leftHidden;
+        case "right":
+            return root.rightHidden;
+        }
+        return false;
     }
 
     // Whether anything a bar draws can be seen at all: not while the
@@ -49,10 +62,16 @@ Singleton {
         const targets = (edge === "all" || edge === "") ? edges : [edge];
         if (!targets.every(e => edges.includes(e)))
             return "unknown edge: " + edge;
-        const next = Object.assign({}, hiddenEdges);
-        for (const e of targets)
-            next[e] = value;
-        hiddenEdges = next;
+        for (const e of targets) {
+            if (e === "top")
+                root.topHidden = value;
+            else if (e === "bottom")
+                root.bottomHidden = value;
+            else if (e === "left")
+                root.leftHidden = value;
+            else
+                root.rightHidden = value;
+        }
         return statusLine();
     }
 
@@ -72,14 +91,14 @@ Singleton {
 
     // Every widget slot the bars have placed (Section adds and drops its
     // Loaders; each carries its bar's BarAxis as `axis` and its name as
-    // `modelData`). Whole-array reassigned, like hiddenEdges.
-    property var slots: []
+    // `modelData`). Whole-list reassigned, so the listing re-reads it.
+    property list<Item> slots: []
 
-    function place(slot: var): void {
+    function place(slot: Item): void {
         root.slots = root.slots.concat([slot]);
     }
 
-    function unplace(slot: var): void {
+    function unplace(slot: Item): void {
         root.slots = root.slots.filter(s => s !== slot);
     }
 

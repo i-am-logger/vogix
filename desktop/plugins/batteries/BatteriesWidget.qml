@@ -13,7 +13,7 @@ FrameCell {
 
     property BarAxis axis: null
 
-    readonly property var cells:
+    readonly property list<UPowerDevice> cells:
         [...UPower.devices.values].filter(d => d.isLaptopBattery || d.type === UPowerDeviceType.Battery)
 
     visible: cells.length > 0
@@ -30,7 +30,7 @@ FrameCell {
             BarText {
                 id: row
 
-                required property var modelData
+                required property UPowerDevice modelData
                 readonly property int pct: Math.round(row.modelData.percentage * 100)
 
                 text: (row.modelData.model || "BAT").slice(0, 3).toUpperCase() + " " + row.pct

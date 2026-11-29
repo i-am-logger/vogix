@@ -12,12 +12,12 @@ Singleton {
     property bool open: false
     property int cursor: 0
 
-    readonly property var actions: [
-        { id: "lock", icon: "󰌾", label: "Lock" },
-        { id: "logout", icon: "󰍃", label: "Log out" },
-        { id: "suspend", icon: "󰤄", label: "Suspend" },
-        { id: "reboot", icon: "󰜉", label: "Reboot" },
-        { id: "poweroff", icon: "󰐥", label: "Power off" },
+    readonly property list<PowerAction> actions: [
+        PowerAction { action: "lock"; icon: "󰌾"; label: "Lock" },
+        PowerAction { action: "logout"; icon: "󰍃"; label: "Log out" },
+        PowerAction { action: "suspend"; icon: "󰤄"; label: "Suspend" },
+        PowerAction { action: "reboot"; icon: "󰜉"; label: "Reboot" },
+        PowerAction { action: "poweroff"; icon: "󰐥"; label: "Power off" }
     ]
 
     function show(): string {

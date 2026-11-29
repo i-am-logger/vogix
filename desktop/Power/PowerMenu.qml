@@ -44,8 +44,8 @@ PanelWindow {
             Keys.onDownPressed: Power.moveCursor(1)
             Keys.onUpPressed: Power.moveCursor(-1)
             Keys.onEscapePressed: Power.close()
-            Keys.onReturnPressed: Power.run(Power.actions[Power.cursor].id)
-            Keys.onEnterPressed: Power.run(Power.actions[Power.cursor].id)
+            Keys.onReturnPressed: Power.run(Power.actions[Power.cursor].action)
+            Keys.onEnterPressed: Power.run(Power.actions[Power.cursor].action)
         }
 
         ColumnLayout {
@@ -62,7 +62,7 @@ PanelWindow {
                 delegate: Rectangle {
                     id: row
 
-                    required property var modelData
+                    required property PowerAction modelData
                     required property int index
 
                     Layout.fillWidth: true
@@ -81,7 +81,7 @@ PanelWindow {
 
                         Text {
                             text: row.modelData.icon
-                            color: row.modelData.id === "poweroff" || row.modelData.id === "reboot"
+                            color: row.modelData.action === "poweroff" || row.modelData.action === "reboot"
                                 ? Tokens.color("power", "danger")
                                 : Tokens.color("power", "accent")
                             font.family: Config.fontFamily
@@ -99,7 +99,7 @@ PanelWindow {
 
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: Power.run(row.modelData.id)
+                        onClicked: Power.run(row.modelData.action)
                     }
                 }
             }
