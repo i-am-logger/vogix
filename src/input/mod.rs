@@ -30,6 +30,7 @@
 //! legal. "Stuck" is not a bug to fix here — it is an unrepresentable state.
 
 pub mod catalog;
+mod compositor_requests;
 pub mod devfilter;
 pub mod device;
 pub mod health;

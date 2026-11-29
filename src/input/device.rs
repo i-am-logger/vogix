@@ -19,6 +19,7 @@
 //! only when a dual-role layer is configured; with no such layer (the flat
 //! default) it passes through as an ordinary CapsLock.
 
+use super::compositor_requests::{CompositorRequests, Outcome, Request};
 use super::health;
 use super::keys::{
     Chord, Modifier, Mods, is_capslock, key_to_keycode, keycode_to_key, modifier_code, modifier_of,
@@ -1080,6 +1081,7 @@ pub fn run(
     // (and re-reads it after a theme switch, mtime-guarded, off the key path).
     router.arm_semantic();
     let mut undelivered = Undelivered::default();
+    let mut requests = CompositorRequests::default();
     // The session socket, when the daemon serves one (F1b): bound before the
     // loop, so a bind failure stops the start instead of running unreachable.
     let mut session = session_socket
@@ -1089,6 +1091,7 @@ pub fn run(
     execute(
         &mut vdev,
         &mut hypr,
+        &mut requests,
         &mut undelivered,
         session.as_mut(),
         router.paint_current_mode(),
@@ -1161,6 +1164,8 @@ pub fn run(
     };
 
     loop {
+        // Writes that ended at once (a full queue, no socket) before this poll.
+        apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
         // Rebuild the poll set each iteration from the LIVE device slots plus the
         // fixed trailing aux fds. The device count changes under hotplug, so the
         // aux indices can't be constants — derive them from the live count, and
@@ -1200,6 +1205,12 @@ pub fn run(
             }
         }
 
+        // The in-flight compositor write, polled with the devices so a slow
+        // compositor never holds a key (LD2, research/LD1.md fix 3).
+        if let Some((fd, flags)) = requests.interest() {
+            pollfds.push(rustix::event::PollFd::from_borrowed_fd(fd, flags));
+        }
+
         // Wake at the EARLIEST of: the caps tap-hold deadline, the sticky-idle
         // auto-revert deadline, a 2s retry while the active-window stream is
         // down, and the retry of an owed keyword write. -1 = block indefinitely
@@ -1217,6 +1228,10 @@ pub fn run(
             timeout = if timeout < 0 { 2000 } else { timeout.min(2000) };
         }
         if let Some(t) = undelivered.wait_ms(Instant::now()) {
+            timeout = if timeout < 0 { t } else { timeout.min(t) };
+        }
+        // The in-flight compositor write's deadline (LD2, research/LD1.md fix 3).
+        if let Some(t) = requests.wait_ms(Instant::now()) {
             timeout = if timeout < 0 { t } else { timeout.min(t) };
         }
         const MILLISECONDS_PER_SECOND: i32 = 1000;
@@ -1240,6 +1255,8 @@ pub fn run(
         let ready: Vec<rustix::event::PollFlags> =
             pollfds.iter().map(rustix::event::PollFd::revents).collect();
         drop(pollfds);
+        requests.advance(Instant::now());
+        apply_outcomes(&mut requests, &mut hypr, &mut undelivered);
         if let Some(socket) = session.as_mut() {
             let signal = socket.on_ready(ready.get(session_base..).unwrap_or_default());
             if signal == super::session_socket::Signal::ReturnToRoot {
@@ -1263,6 +1280,7 @@ pub fn run(
                         let _ = execute(
                             &mut vdev,
                             &mut hypr,
+                            &mut requests,
                             &mut undelivered,
                             None,
                             router.release_held_modifiers(),
@@ -1291,6 +1309,7 @@ pub fn run(
             execute(
                 &mut vdev,
                 &mut hypr,
+                &mut requests,
                 &mut undelivered,
                 session.as_mut(),
                 owed,
@@ -1320,6 +1339,7 @@ pub fn run(
                         execute(
                             &mut vdev,
                             &mut hypr,
+                            &mut requests,
                             &mut undelivered,
                             session.as_mut(),
                             router.paint_current_mode(),
@@ -1332,18 +1352,27 @@ pub fn run(
             }
             let now = ms(&start);
             let fx = router.on_timeout(now);
-            let lock = execute(&mut vdev, &mut hypr, &mut undelivered, session.as_mut(), fx);
+            let lock = execute(
+                &mut vdev,
+                &mut hypr,
+                &mut requests,
+                &mut undelivered,
+                session.as_mut(),
+                fx,
+            );
             leave_mode_at_lock(
                 lock,
                 &mut router,
                 &mut vdev,
                 &mut hypr,
+                &mut requests,
                 &mut undelivered,
                 session.as_mut(),
             );
             execute(
                 &mut vdev,
                 &mut hypr,
+                &mut requests,
                 &mut undelivered,
                 session.as_mut(),
                 router.on_idle(now),
@@ -1358,6 +1387,7 @@ pub fn run(
             execute(
                 &mut vdev,
                 &mut hypr,
+                &mut requests,
                 &mut undelivered,
                 session.as_mut(),
                 router.release_held_modifiers(),
@@ -1390,6 +1420,7 @@ pub fn run(
                 execute(
                     &mut vdev,
                     &mut hypr,
+                    &mut requests,
                     &mut undelivered,
                     session.as_mut(),
                     router.paint_current_mode(),
@@ -1449,6 +1480,7 @@ pub fn run(
                     execute(
                         &mut vdev,
                         &mut hypr,
+                        &mut requests,
                         &mut undelivered,
                         session.as_mut(),
                         router.resync_held_keys(survivor_held),
@@ -1487,12 +1519,20 @@ pub fn run(
                 }
                 let fx = router.on_key(code, value, now);
                 g.counters.record(&fx, now);
-                let lock = execute(&mut vdev, &mut hypr, &mut undelivered, session.as_mut(), fx);
+                let lock = execute(
+                    &mut vdev,
+                    &mut hypr,
+                    &mut requests,
+                    &mut undelivered,
+                    session.as_mut(),
+                    fx,
+                );
                 leave_mode_at_lock(
                     lock,
                     &mut router,
                     &mut vdev,
                     &mut hypr,
+                    &mut requests,
                     &mut undelivered,
                     session.as_mut(),
                 );
@@ -1783,8 +1823,9 @@ fn watch<'fd>(
 }
 
 fn execute(
-    vdev: &mut evdev::uinput::VirtualDevice,
+    vdev: &mut impl KeyEmitter,
     hypr: &mut Option<super::hypr::Hypr>,
+    requests: &mut CompositorRequests,
     undelivered: &mut Undelivered,
     session: Option<&mut super::session_socket::SessionSocket>,
     fx: Vec<Effect>,
@@ -1815,8 +1856,14 @@ fn execute(
                     *hypr = super::hypr::Hypr::discover();
                 }
                 match hypr.as_ref() {
-                    Some(h) => match h.dispatch(&action) {
-                        Ok(()) => log::debug!("dispatch ok: '{action}'"),
+                    Some(h) => match h.dispatch_command(&action) {
+                        Ok(command) => {
+                            requests.submit(
+                                h.socket_path().clone(),
+                                command,
+                                Request::Dispatch(action),
+                            );
+                        }
                         Err(e) => {
                             log::warn!(
                                 "dispatch '{action}' failed: {e}; will re-discover compositor"
@@ -1840,10 +1887,10 @@ fn execute(
                     *hypr = super::hypr::Hypr::discover();
                 }
                 match hypr.as_ref() {
-                    Some(h) => match h.set_keyword(&key, &value) {
-                        Ok(()) => {
-                            log::debug!("keyword ok: '{key} {value}'");
-                            undelivered.delivered(&key);
+                    Some(h) => match h.keyword_command(&key, &value) {
+                        Ok(command) => {
+                            let socket = h.socket_path().clone();
+                            requests.submit(socket, command, Request::Keyword { key, value });
                         }
                         Err(e) => {
                             log::warn!(
@@ -1875,7 +1922,7 @@ fn execute(
 /// The system daemon's effects (F1c): keys are emitted here; dispatches and mode
 /// changes go to the session's relay, which gates them on the lock.
 fn relay_effects(
-    vdev: &mut evdev::uinput::VirtualDevice,
+    vdev: &mut impl KeyEmitter,
     socket: &mut super::session_socket::SessionSocket,
     fx: Vec<Effect>,
 ) {
@@ -1891,6 +1938,33 @@ fn relay_effects(
 }
 
 /// The batch's answer to `locked`, asked on first need (F3a).
+/// Act on the compositor writes that ended: a rejected one drops the handle
+/// so the next write re-discovers the compositor, and a keyword is owed again.
+fn apply_outcomes(
+    requests: &mut CompositorRequests,
+    hypr: &mut Option<super::hypr::Hypr>,
+    undelivered: &mut Undelivered,
+) {
+    for outcome in requests.take_outcomes() {
+        match outcome {
+            Outcome::Delivered(Request::Dispatch(action)) => log::debug!("dispatch ok: '{action}'"),
+            Outcome::Delivered(Request::Keyword { key, value }) => {
+                log::debug!("keyword ok: '{key} {value}'");
+                undelivered.delivered(&key);
+            }
+            Outcome::Failed(Request::Dispatch(action), e) => {
+                log::warn!("dispatch '{action}' failed: {e}; will re-discover compositor");
+                *hypr = None;
+            }
+            Outcome::Failed(Request::Keyword { key, value }, e) => {
+                log::warn!("keyword '{key} {value}' failed: {e}; will re-discover and retry");
+                *hypr = None;
+                undelivered.failed(key, value, Instant::now());
+            }
+        }
+    }
+}
+
 fn asked(lock: &mut Option<SessionLock>, hypr: &mut Option<super::hypr::Hypr>) -> SessionLock {
     *lock.get_or_insert_with(|| {
         if hypr.is_none() {
@@ -1907,12 +1981,13 @@ fn leave_mode_at_lock(
     router: &mut Router,
     vdev: &mut evdev::uinput::VirtualDevice,
     hypr: &mut Option<super::hypr::Hypr>,
+    requests: &mut CompositorRequests,
     undelivered: &mut Undelivered,
     session: Option<&mut super::session_socket::SessionSocket>,
 ) {
     if lock == Some(SessionLock::Locked) && !router.at_root() {
         let fx = router.exit_to_root();
-        let _ = execute(vdev, hypr, undelivered, session, fx);
+        let _ = execute(vdev, hypr, requests, undelivered, session, fx);
     }
 }
 
@@ -3018,5 +3093,131 @@ mod emit_failure_log_tests {
                 "no keycode or key value reaches the log: {text:?}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod slow_compositor_tests {
+    //! LD2 (research/LD1.md, fix 3): a key that follows a binding in one batch
+    //! reaches the device without waiting on the compositor's reply.
+    use super::*;
+    use std::io::{Read, Write};
+    use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, channel};
+    use std::time::Duration;
+
+    /// How long the stub compositor takes to answer a write.
+    const SLOW_REPLY: Duration = Duration::from_millis(300);
+    /// The most a key after a binding may wait (research/LD1.md).
+    const KEY_DEADLINE: Duration = Duration::from_millis(5);
+    /// How long the test waits for the stub to report the write it was sent.
+    const WRITE_SEEN_WITHIN: Duration = Duration::from_secs(2);
+    const REQUEST_BUFFER: usize = 4096;
+    const STATUS_REQUEST: &str = "j/status";
+    const STATUS_REPLY: &str = r#"{"configProvider": "hyprlang"}"#;
+    const LOCKED_REQUEST: &str = "locked";
+    const UNLOCKED_REPLY: &str = "false";
+    const OK_REPLY: &str = "ok";
+    const BINDING_ACTION: &str = "exec true";
+    const KEY_A: u16 = 30;
+    const KEY_DOWN: i32 = 1;
+
+    /// A device that records when each key reached it.
+    struct RecordingDevice {
+        emitted_at: Vec<Instant>,
+    }
+
+    impl KeyEmitter for RecordingDevice {
+        fn emit_keys(&mut self, _: &[evdev::InputEvent]) -> std::io::Result<()> {
+            self.emitted_at.push(Instant::now());
+            Ok(())
+        }
+    }
+
+    /// A compositor that answers its engine and lock questions at once and every
+    /// write only after `SLOW_REPLY`, and reports each write it was sent.
+    fn slow_compositor(dir: &Path) -> (PathBuf, Receiver<String>) {
+        let socket = dir.join(".socket.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bind the stub");
+        let (sent, writes) = channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let mut request = [0_u8; REQUEST_BUFFER];
+                let read = stream.read(&mut request).unwrap_or_default();
+                let request = String::from_utf8_lossy(&request[..read]).into_owned();
+                let reply = match request.as_str() {
+                    STATUS_REQUEST => STATUS_REPLY,
+                    LOCKED_REQUEST => UNLOCKED_REPLY,
+                    _ => {
+                        std::thread::sleep(SLOW_REPLY);
+                        drop(sent.send(request));
+                        OK_REPLY
+                    }
+                };
+                drop(stream.write_all(reply.as_bytes()));
+            }
+        });
+        (socket, writes)
+    }
+
+    #[test]
+    fn a_key_after_a_binding_does_not_wait_on_a_slow_compositor() {
+        let dir = tempfile::tempdir().expect("a socket folder");
+        let (socket, writes) = slow_compositor(dir.path());
+        let mut hypr = Some(super::super::hypr::Hypr::at(socket));
+        let mut device = RecordingDevice {
+            emitted_at: Vec::new(),
+        };
+        let mut undelivered = Undelivered::default();
+        let mut requests = CompositorRequests::default();
+        let fx = vec![
+            Effect::Dispatch(BINDING_ACTION.to_owned()),
+            Effect::Emit {
+                code: KEY_A,
+                value: KEY_DOWN,
+            },
+        ];
+        let start = Instant::now();
+        let _lock = execute(
+            &mut device,
+            &mut hypr,
+            &mut requests,
+            &mut undelivered,
+            None,
+            fx,
+        );
+        let waited = device
+            .emitted_at
+            .first()
+            .expect("the key was emitted")
+            .duration_since(start);
+        assert!(
+            waited < KEY_DEADLINE,
+            "LD2-KEY-HELD: the key after a binding waited {waited:?} on the compositor"
+        );
+        let settle_by = Instant::now() + WRITE_SEEN_WITHIN;
+        let outcomes = loop {
+            requests.advance(Instant::now());
+            let outcomes = requests.take_outcomes();
+            if !outcomes.is_empty() || Instant::now() > settle_by {
+                break outcomes;
+            }
+            std::thread::sleep(KEY_DEADLINE);
+        };
+        assert!(
+            matches!(
+                outcomes.as_slice(),
+                [Outcome::Delivered(Request::Dispatch(_))]
+            ),
+            "the binding's write ended as {outcomes:?}"
+        );
+        let write = writes
+            .recv_timeout(WRITE_SEEN_WITHIN)
+            .expect("the binding reached the compositor");
+        assert!(
+            write.contains(BINDING_ACTION),
+            "the compositor got {write:?}"
+        );
     }
 }
