@@ -48,7 +48,7 @@ Singleton {
         root.open = false;
         switch (id) {
         case "lock":
-            return Lock.lock();
+            return LockState.lock();
         case "logout":
             // The compositor-dialect-aware verb (Lua IPC after the flip);
             // never raw `hyprctl dispatch`.

@@ -23,7 +23,7 @@ Singleton {
     // Whether anything a bar draws can be seen at all: not while the
     // session lock covers every output, the screensaver covers them, or the
     // idle stage has switched them off.
-    readonly property bool viewable: !Lock.locked && !Idle.screensaverActive && !Idle.screensOff
+    readonly property bool viewable: !LockState.locked && !Idle.screensaverActive && !Idle.screensOff
 
     // An edge's widgets are on screen: the bar is enabled, not parked, and
     // the screen is viewable. Parked widgets stay instantiated (warm) but

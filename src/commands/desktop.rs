@@ -1032,8 +1032,11 @@ fn osd(
 /// locale warning ahead of the reply, so the client runs under C.UTF-8 (the
 /// locale Qt would switch to anyway; a relayed call does not depend on it).
 fn qs_ipc(call: &IpcCall) -> Option<String> {
+    let runtime = std::env::var_os("XDG_RUNTIME_DIR");
+    let instance = instance_args(call.target, runtime.as_deref())?;
     let mut child = Command::new("qs")
-        .args(["-c", "vogix", "ipc", "call", call.target, call.function])
+        .args(&instance)
+        .args(["ipc", "call", call.target, call.function])
         .args(&call.args)
         .env("LC_ALL", "C.UTF-8")
         .stdout(Stdio::piped())
@@ -1063,6 +1066,21 @@ fn qs_ipc(call: &IpcCall) -> Option<String> {
         || reply.starts_with("No running instances")
         || reply.starts_with("Not ready to accept queries");
     if failure { None } else { Some(reply) }
+}
+
+/// Which quickshell instance answers `target`. The lock lives in vogix-auth
+/// (decision 0239), reached by the store path it runs from, which it writes to
+/// its runtime directory; every other target is the `vogix` shell. With no
+/// vogix-auth running there is no path, so a lock call fails loudly (F4 P8).
+fn instance_args(target: &str, runtime: Option<&std::ffi::OsStr>) -> Option<Vec<String>> {
+    if target != "lock" {
+        return Some(vec!["-c".to_owned(), "vogix".to_owned()]);
+    }
+    let path =
+        std::fs::read_to_string(std::path::Path::new(runtime?).join("vogix-auth/config-path"))
+            .ok()?;
+    let path = path.trim();
+    (!path.is_empty()).then(|| vec!["-p".to_owned(), path.to_owned()])
 }
 
 /// Whether a shell instance is running, and the bar state if so.
@@ -1748,12 +1766,15 @@ mod tests {
         }
     }
 
-    /// The IPC surface desktop/shell.qml declares: target → function →
-    /// parameter count, read from its `IpcHandler { target: …; function
-    /// f(…) }` blocks.
+    /// The IPC surface desktop/shell.qml and vogix-auth's desktop/Auth/shell.qml
+    /// declare together: target → function → parameter count, read from their
+    /// `IpcHandler { target: …; function f(…) }` blocks.
     fn shell_ipc_surface()
     -> std::collections::BTreeMap<String, std::collections::BTreeMap<String, usize>> {
-        const SHELL_QML: &str = include_str!("../../desktop/shell.qml");
+        const SHELL_QML: &str = concat!(
+            include_str!("../../desktop/shell.qml"),
+            include_str!("../../desktop/Auth/shell.qml")
+        );
         let code: String = SHELL_QML
             .lines()
             .map(|l| l.split("//").next().unwrap_or(""))
@@ -1806,6 +1827,39 @@ mod tests {
     /// `ipc call <target> show` introspection, which no handler receives);
     /// and every target the shell declares is reached by some verb, so the
     /// IPC surface and the verbs mirror each other.
+    #[test]
+    fn the_lock_is_asked_of_vogix_auth_and_nothing_answers_without_it() {
+        let runtime = std::env::temp_dir().join(format!("vogix-f4-p8-{}", std::process::id()));
+        let auth = runtime.join("vogix-auth");
+        std::fs::create_dir_all(&auth).unwrap();
+        let _ = std::fs::remove_file(auth.join("config-path"));
+        assert_eq!(
+            instance_args("bar", Some(runtime.as_os_str())),
+            Some(vec!["-c".to_owned(), "vogix".to_owned()]),
+            "every other target is the shell"
+        );
+        assert_eq!(
+            instance_args("lock", None),
+            None,
+            "no runtime directory, no vogix-auth (P8)"
+        );
+        assert_eq!(
+            instance_args("lock", Some(runtime.as_os_str())),
+            None,
+            "vogix-auth not running: no instance, so the lock verb fails loudly (P8)"
+        );
+        std::fs::write(auth.join("config-path"), "/nix/store/x-vogix-auth-qml\n").unwrap();
+        assert_eq!(
+            instance_args("lock", Some(runtime.as_os_str())),
+            Some(vec![
+                "-p".to_owned(),
+                "/nix/store/x-vogix-auth-qml".to_owned()
+            ]),
+            "the lock is asked of vogix-auth by its store path"
+        );
+        std::fs::remove_dir_all(&runtime).unwrap();
+    }
+
     #[test]
     fn the_verbs_and_the_shell_ipc_surface_match() {
         let surface = shell_ipc_surface();

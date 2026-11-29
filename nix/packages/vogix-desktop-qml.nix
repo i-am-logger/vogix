@@ -13,7 +13,8 @@ runCommand "vogix-desktop-qml"
     # Greeter/ is SDDM's tree, not quickshell's: it rides its own package
     # (vogix-sddm-theme) and leans on SDDM context properties (config,
     # userModel, sddm) that only exist inside SDDM's engine.
-    filter = path: _type: builtins.baseNameOf path != "Greeter";
+    # Auth/ is vogix-auth's tree (decision 0239): its own package and process.
+    filter = path: _type: !(builtins.elem (builtins.baseNameOf path) [ "Greeter" "Auth" ]);
   };
   nativeBuildInputs = [ qt6.qtshadertools ];
   meta = {

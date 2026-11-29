@@ -39,6 +39,8 @@ rustPlatform.buildRustPackage {
       ../../desktop/Bar/Section.qml
       ../../desktop/Services/Panels.qml
       ../../desktop/shell.qml
+      # vogix-auth's root, whose lock IPC the verbs reach (decision 0239)
+      ../../desktop/Auth/shell.qml
       # The default desktop.json the home-manager module renders, pinned
       ../../nix/modules/desktop/desktop-json.pin.json
     ];

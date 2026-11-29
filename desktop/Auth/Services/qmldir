@@ -1,0 +1,2 @@
+module qs.Services
+singleton Lock 1.0 Lock.qml

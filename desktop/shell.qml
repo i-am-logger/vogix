@@ -28,7 +28,7 @@ ShellRoot {
     // the bus, the idle monitors arm, the lock preflights its PAM check), so
     // reference them eagerly here.
     readonly property list<QtObject> services: [
-        Notifs, Audio, Osd, Idle, Lock, Backgrounds, Launcher, Power,
+        Notifs, Audio, Osd, Idle, LockState, Backgrounds, Launcher, Power,
         Battery, Media, SysStat, Weather, Nightlight, StayAwake, Reminders,
         Panels, Brightness, NetworkBackend, Agents, PowerProfile,
     ]
@@ -139,13 +139,6 @@ ShellRoot {
         function count(): int { return Notifs.popups.length; }
         // Each card's buttons, default action and icon source, as JSON.
         function cards(): string { return Notifs.cards(); }
-    }
-
-    IpcHandler {
-        target: "lock"
-
-        function lock(): string { return Lock.lock(); }
-        function status(): string { return Lock.status(); }
     }
 
     IpcHandler {
