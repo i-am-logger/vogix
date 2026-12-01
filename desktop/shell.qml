@@ -11,6 +11,7 @@ import qs.Services
 import qs.Vogix
 import "Background"
 import "Bar"
+import "Liquid"
 import "DevGallery"
 import "Idle"
 import "Launcher"
@@ -33,8 +34,15 @@ ShellRoot {
         Panels, Brightness, NetworkBackend, Agents, PowerProfile,
     ]
 
-    Bar {
-        id: bar
+    // The look (VDL2): Liquid draws the frame; classic keeps the bar.
+    LazyLoader {
+        active: Config.look !== "liquid"
+        component: Bar {}
+    }
+
+    LazyLoader {
+        active: Config.look === "liquid"
+        component: LiquidFrame {}
     }
 
     LazyLoader {

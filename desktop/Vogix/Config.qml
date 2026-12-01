@@ -58,6 +58,10 @@ Singleton {
     // The bars as desktop.json holds them, a typed record per edge (QG2c), and
     // the edges in the document's order.
     readonly property Bars bars: document.bars
+    // The window chrome Hyprland draws, for the Liquid frame (VDL2).
+    readonly property ChromeSettings chrome: document.chrome
+    // classic or liquid (VDL5's key), read by the look switch in shell.qml.
+    readonly property string look: document.look
     readonly property list<string> barEdges: ["bottom", "left", "right", "top"]
 
     // An edge's record, or null before the document is supported.

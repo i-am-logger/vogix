@@ -844,6 +844,35 @@ pkgs.testers.nixosTest {
         d.focus_workspace(1)
 
 
+    # The Liquid look (VDL2): the shell restarted on a desktop.json saying look
+    # liquid draws one frame surface and four zone surfaces per screen, and two
+    # tiled windows sit inside the ring; the still is the row's first look. The
+    # home-manager link comes back after, and with it the classic look.
+    desktop_json = "$HOME/.local/state/vogix/desktop.json"
+
+    def restart_shell(d: Desktop) -> None:
+        # reset-failed first: the gates before restart the shell too, and systemd's
+        # start limit would refuse this one.
+        d.run("systemctl --user reset-failed vogix-desktop.service && systemctl --user restart vogix-desktop.service")
+
+    def gate_liquid_frame(d: Desktop) -> None:
+        linked = d.run(f"readlink -f {desktop_json}").strip()
+        d.run(f"sed -E 's/\"look\": *\"classic\"/\"look\": \"liquid\"/' {linked} > {desktop_json}.liquid && ln -sfn {desktop_json}.liquid {desktop_json}")
+        restart_shell(d)
+        for ns in ["vogix-liquid-frame", "vogix-liquid-zone-top", "vogix-liquid-zone-bottom",
+                   "vogix-liquid-zone-left", "vogix-liquid-zone-right"]:
+            d.await_layer(lambda s, ns=ns: s["namespace"] == ns, 30, f"the {ns} surface")
+        d.focus_workspace(1)
+        d.run("systemd-run --user --collect --unit=vogix-test-liquid-term foot")
+        d.poll("hyprctl -j clients", lambda o: sum(c["workspace"]["id"] == 1 for c in json.loads(o)) >= 2, 30,
+               "two windows on workspace 1")
+        time.sleep(2)
+        d.m.screenshot("liquid-frame")
+        d.run("systemctl --user stop vogix-test-liquid-term.service")
+        d.run(f"ln -sfn {linked} {desktop_json} && rm -f {desktop_json}.liquid")
+        restart_shell(d)
+        d.poll("hyprctl -j layers", lambda o: "vogix-liquid-frame" not in o, 30, "the classic look back")
+
     def gate_no_focus_brackets(d: Desktop) -> None:
         # The focus-bracket overlay is retired (SH1): focus is Hyprland's
         # border. Nothing in the accent may appear where the brackets were
@@ -1409,6 +1438,7 @@ pkgs.testers.nixosTest {
     gate("lua keyboard-active", lambda: gate_keyboard_active(lua_desktop))
     gate("lua keyboard-reload", lambda: gate_keyboard_reload(lua_desktop))
     gate("lua workspace-click", lambda: gate_workspace_click(lua_desktop))
+    gate("lua liquid-frame", lambda: gate_liquid_frame(lua_desktop))
     gate("lua no-focus-brackets", lambda: gate_no_focus_brackets(lua_desktop))
     gate("lua panel-placement", lambda: gate_panel_placement(lua_desktop))
     gate("lua control-panel", lambda: gate_control_panel(lua_desktop))

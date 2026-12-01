@@ -1,0 +1,11 @@
+module qs.Liquid
+singleton FrameGeometry 1.0 FrameGeometry.qml
+LiquidFrame 1.0 LiquidFrame.qml
+FrameWindow 1.0 FrameWindow.qml
+Zones 1.0 Zones.qml
+Glass 1.0 Glass.qml
+PluginSlot 1.0 PluginSlot.qml
+TopBar 1.0 TopBar.qml
+LeftRail 1.0 LeftRail.qml
+RightRail 1.0 RightRail.qml
+Deck 1.0 Deck.qml
