@@ -225,6 +225,14 @@ in
               else defaults.font.family;
             description = "The greeter's font family: his own, else the shipped one.";
           };
+          # Readouts (numbers) keep their own family: the words family unless
+          # set, and JetBrains Mono under liquid by mkDefault (LFX27).
+          numbersFamily = mkOption {
+            type = types.str;
+            default = submodule.config.font.family;
+            defaultText = literalExpression "config.programs.vogix.desktop.font.family";
+            description = "Font family for numeric readouts; defaults to the UI font family.";
+          };
           size = mkOption {
             type = types.ints.positive;
             default = defaults.font.size;

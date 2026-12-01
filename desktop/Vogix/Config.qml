@@ -76,6 +76,7 @@ Singleton {
         return conf ? Scale.barThickness(conf.sizing, conf.size, document.font.size || 16, document.font.reference) : 0;
     }
     readonly property string fontFamily: document.font.family || "monospace"
+    readonly property string numbersFamily: document.font.numbersFamily || fontFamily
     readonly property int fontSize: document.font.size || 16
 
     readonly property BackgroundSettings background: document.background

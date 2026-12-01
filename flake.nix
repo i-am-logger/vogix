@@ -278,6 +278,8 @@
           # setting was silently discarded and the render always used
           # defaults.nix. This evaluates a real home-manager configuration and
           # asserts a non-default gap survives into the config text.
+          # Numbers (LFX27): numbersFamily follows the words family; under liquid
+          # it is JetBrains Mono by mkDefault (gdl21 mono readouts).
           # Liquid's words font (LFX22): under look liquid the desktop font
           # family defaults to Inter (mkDefault, so a family he sets wins), and
           # classic keeps the shipped family. The greeter gets his family if he
@@ -310,12 +312,12 @@
                   }
                 ];
               }).config.programs.vogix.desktop.font;
-              seen = font: { inherit (font) family; greeterFamily = font.greeterFamily or null; };
+              seen = font: { inherit (font) family; greeterFamily = font.greeterFamily or null; numbersFamily = font.numbersFamily or null; };
               cases = [
-                { name = "liquid, unset"; got = seen (fontOf "liquid" null); want = { family = "Inter"; greeterFamily = shipped; }; }
-                { name = "classic, unset"; got = seen (fontOf "classic" null); want = { family = shipped; greeterFamily = shipped; }; }
-                { name = "liquid, his"; got = seen (fontOf "liquid" "Own Sans"); want = { family = "Own Sans"; greeterFamily = "Own Sans"; }; }
-                { name = "classic, his"; got = seen (fontOf "classic" "Own Sans"); want = { family = "Own Sans"; greeterFamily = "Own Sans"; }; }
+                { name = "liquid, unset"; got = seen (fontOf "liquid" null); want = { family = "Inter"; greeterFamily = shipped; numbersFamily = "JetBrains Mono"; }; }
+                { name = "classic, unset"; got = seen (fontOf "classic" null); want = { family = shipped; greeterFamily = shipped; numbersFamily = shipped; }; }
+                { name = "liquid, his"; got = seen (fontOf "liquid" "Own Sans"); want = { family = "Own Sans"; greeterFamily = "Own Sans"; numbersFamily = "JetBrains Mono"; }; }
+                { name = "classic, his"; got = seen (fontOf "classic" "Own Sans"); want = { family = "Own Sans"; greeterFamily = "Own Sans"; numbersFamily = "Own Sans"; }; }
               ];
               wrong = builtins.filter (c: c.got != c.want) cases;
             in

@@ -4,6 +4,8 @@ import Quickshell.Io
 
 JsonObject {
     property string family
+    // Numeric readouts (LFX27): the UI family unless set; mono under liquid.
+    property string numbersFamily
     property int size
     // The type root the tuned sizes are measured at (defaults.nix, 0241).
     property int reference

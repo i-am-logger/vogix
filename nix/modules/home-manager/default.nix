@@ -378,7 +378,7 @@ in
           schema = 5;
           plugins = pluginEntries;
           font = {
-            inherit (cfg.desktop.font) family size;
+            inherit (cfg.desktop.font) family numbersFamily size;
             reference = desktopDefaults.tunedFontSize;
           };
           # A set size is "fixed", px used exactly; unset, the shipped size is
@@ -946,6 +946,8 @@ in
       # Words in Inter (desktop/Vogix/lib/type.js's family), by mkDefault, so a
       # family he sets wins; the greeter keeps its own (desktop.font.greeterFamily).
       programs.vogix.desktop.font.family = lib.mkDefault "Inter";
+      # Numbers stay mono (gdl21 readouts, LFX27).
+      programs.vogix.desktop.font.numbersFamily = lib.mkDefault "JetBrains Mono";
     })
     # zathura and mpv (AP8): Home Manager owns zathurarc and mpv.conf; each
     # includes vogix's file (zathura before the user's extraConfig; mpv through

@@ -10,7 +10,7 @@ Text {
     // The widest value this readout can show, e.g. "100%", "-60.0", "999.9M".
     property string widestText: "100%"
 
-    font.family: Config.fontFamily
+    font.family: Config.numbersFamily
     font.pixelSize: Metrics.body
     horizontalAlignment: Text.AlignRight
     verticalAlignment: Text.AlignVCenter
