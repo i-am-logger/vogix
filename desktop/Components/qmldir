@@ -5,3 +5,6 @@ SegmentedMeter 1.0 SegmentedMeter.qml
 Sparkline 1.0 Sparkline.qml
 ScanlineOverlay 1.0 ScanlineOverlay.qml
 singleton Ballistics 1.0 Ballistics.qml
+Numeral 1.0 Numeral.qml
+Unit 1.0 Unit.qml
+Glyph 1.0 Glyph.qml

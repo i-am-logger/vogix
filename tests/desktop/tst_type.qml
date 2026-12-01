@@ -1,0 +1,56 @@
+// The Liquid type scale and the marks (VDL4): every role is sized from the
+// type root with a weight, numerals carry no zero padding, and every mark the
+// Liquid still shows is a drawn path, never a font codepoint.
+import QtQuick
+import QtTest
+import "../../desktop/Vogix/lib/type.js" as Type
+import "../../desktop/Vogix/lib/glyphs.js" as Glyphs
+
+TestCase {
+    name: "Type"
+
+    readonly property var roles: ["clock", "reading", "title", "body", "caption", "unit", "label"]
+
+    function test_every_role_has_a_size_and_a_weight() {
+        for (const r of roles) {
+            verify(Type[r] !== undefined, r + " is a role");
+            verify(Type[r].size > 0, r + " has a size");
+            verify(Type[r].weight > 0, r + " has a weight");
+        }
+        compare(Type.family, "Inter");
+        compare(Type.names, roles);
+        compare(Type.role("no-such-role"), undefined);
+    }
+
+    function test_clock_is_largest_and_light() {
+        for (const r of roles)
+            verify(Type.px(Type.clock, 21) >= Type.px(Type[r], 21), "the clock is at least " + r);
+        compare(Type.clock.weight, Font.Light);
+        verify(Type.px(Type.unit, 21) < Type.px(Type.reading, 21), "a unit is smaller than its reading");
+        verify(Type.px(Type.label, 21) < Type.px(Type.body, 21), "a label is smaller than body text");
+    }
+
+    function test_sizes_follow_the_root() {
+        compare(Type.px(Type.body, 21), 21);
+        verify(Type.px(Type.clock, 42) > Type.px(Type.clock, 21));
+    }
+
+    function test_numerals_have_no_zero_padding() {
+        compare(Type.numeral(3, 0), "3");
+        compare(Type.numeral(41.6, 0), "42");
+        compare(Type.numeral(-11.04, 1), "-11.0");
+        compare(Type.numeral(608, 0), "608");
+    }
+
+    function test_every_mark_of_the_still_is_drawn() {
+        const still = ["launcher", "menu", "power", "bell", "speaker", "speaker-muted", "microphone",
+            "microphone-muted", "wifi", "contrast", "sun", "moon", "cloud", "rain", "snow", "disk"];
+        for (const m of still)
+            verify(Glyphs.names.indexOf(m) >= 0, m + " is named");
+        for (const m of Glyphs.names) {
+            const p = Glyphs.path(m);
+            verify(/^M[-0-9. ,MmLlHhVvCcSsQqTtAaZz]+$/.test(p), m + " is an SVG path: " + p);
+        }
+        compare(Glyphs.path("no-such-mark"), "");
+    }
+}

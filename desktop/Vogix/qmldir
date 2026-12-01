@@ -30,3 +30,6 @@ ChromeSettings 1.0 ChromeSettings.qml
 LauncherMode 1.0 LauncherMode.qml
 LauncherModes 1.0 LauncherModes.qml
 LauncherSettings 1.0 LauncherSettings.qml
+singleton Type 1.0 Type.qml
+singleton Glyphs 1.0 Glyphs.qml
+TypeRole 1.0 TypeRole.qml
