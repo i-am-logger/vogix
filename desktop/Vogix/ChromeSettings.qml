@@ -8,4 +8,9 @@ JsonObject {
     property int gapInner
     property int gapOuter
     property int focusBorder
+    // The Liquid frame's bands (LFX17), read through Metrics.px.
+    property int frameTop
+    property int frameBottom
+    property int frameSide
+    property int frameSidePadding
 }

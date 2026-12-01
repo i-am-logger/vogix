@@ -1427,7 +1427,11 @@
     "radius": 8,
     "gapInner": 10,
     "gapOuter": 10,
-    "focusBorder": 3
+    "focusBorder": 3,
+    "frameTop": 60,
+    "frameBottom": 76,
+    "frameSide": 132,
+    "frameSidePadding": 16
   },
   "sensors": {
     "manifest": null

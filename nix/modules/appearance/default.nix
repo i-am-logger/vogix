@@ -22,6 +22,10 @@ let
       gapInner = pick (acfg.gaps.inner or null) tokens.gap.inner;
       gapOuter = pick (acfg.gaps.outer or null) tokens.gap.outer;
       focusBorder = pick (acfg.borderSize or null) tokens.border.focus;
+      frameTop = px tokens.frame.top;
+      frameBottom = px tokens.frame.bottom;
+      frameSide = px tokens.frame.side;
+      frameSidePadding = px tokens.frame.sidePadding;
     };
   optionsModule = import ./options.nix { inherit lib; };
   luaLib = import ../lib/hypr-lua.nix { inherit lib; };

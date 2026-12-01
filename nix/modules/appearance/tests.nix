@@ -79,7 +79,9 @@ let
   liquidLuaGeneral = (appModule.mkHyprlandLuaConfig { look = "liquid"; }).settings.config.general;
   classicGeneral = (mkHyprlandConfig { look = "classic"; }).settings.general;
 
+  # LFX17: the Liquid frame's columns, the same in every look (the architect).
   tests = [
+    (check "LFX17: the frame's columns are 60, 76, 132 and 16" (lib.all (look: let c = resolve { inherit look; }; in (c.frameTop or 0) == 60 && (c.frameBottom or 0) == 76 && (c.frameSide or 0) == 132 && (c.frameSidePadding or 0) == 16) [ "classic" "liquid" ]))
     (assertEq "LFX3: liquid gaps_in leaves 16 px between borders" 8 liquidGeneral.gaps_in)
     (assertEq "LFX3: liquid gaps_out keeps the rim on the reserved edge" 0 liquidGeneral.gaps_out)
     (assertEq "LFX3: the Lua projection agrees (gaps_in)" 8 liquidLuaGeneral.gaps_in)
@@ -92,8 +94,8 @@ let
     (check "VDL12: liquid blurs behind the notification cards (Lua)" (builtins.any (r: (r.match.namespace or "") == "^(vogix-liquid-popup-notifications)$" && (r.blur or false)) (liquidLua.layer_rule or [ ])))
     (check "VDL14: classic carries no layer rule" (!(classicHypr ? layerrule)))
     (check "VDL14: liquid's fonts include Inter" (builtins.any (p: (p.pname or "") == "inter") ((appModule.fontPackages or (_: [ ])) pkgs)))
-    (check "VDL5: classic is unchanged (8, 10, 10, 3)" (classicChrome == { radius = 8; gapInner = 10; gapOuter = 10; focusBorder = 3; }))
-    (check "VDL5: liquid meets the frame (16, 16, 0, 3)" (liquidChrome == { radius = 16; gapInner = 16; gapOuter = 0; focusBorder = 3; }))
+    (check "VDL5: classic is unchanged (8, 10, 10, 3)" (builtins.intersectAttrs { radius = 0; gapInner = 0; gapOuter = 0; focusBorder = 0; } classicChrome == { radius = 8; gapInner = 10; gapOuter = 10; focusBorder = 3; }))
+    (check "VDL5: liquid meets the frame (16, 16, 0, 3)" (builtins.intersectAttrs { radius = 0; gapInner = 0; gapOuter = 0; focusBorder = 0; } liquidChrome == { radius = 16; gapInner = 16; gapOuter = 0; focusBorder = 3; }))
     (assertEq "VDL5: an explicit gaps.outer wins under liquid" 5 (liquidOwn.gapOuter or (-1)))
     (assertEq "VDL5: look defaults to classic" "classic" (lookOption.default or ""))
     (check "VDL5: look accepts liquid" ((lookOption.type or lib.types.str).check "liquid" && lookOption ? type))

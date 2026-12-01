@@ -11,6 +11,16 @@
   # The owner's approved 3 px border; its colour is the theme's (HB1, SEL1).
   border.focus = { px = 3; };
 
+  # The Liquid frame's bands at the 1080p reference (LFX17; the architect: written
+  # for every look, classic never reads them). The shell's FrameGeometry and its
+  # zones (Hyprland's reserved area) both read these, through Metrics.px.
+  frame = {
+    top = { px = 60; }; # concept.html:367 SNUG "wtop = 60"; :198 rails top 60
+    bottom = { px = 76; }; # concept.html:367 SNUG "bot = 76"; :198 rails bottom 76
+    side = { px = 132; }; # concept.html:43 ".A .rail { … width: 132px"; :367 "lx = 132"
+    sidePadding = { px = 16; }; # concept.html:175 ".LQ .rail { … padding: 20px 16px 12px"
+  };
+
   # Liquid (VDL5) overrides the frame: windows meet the bars and the frame, with
   # the prototype's spacing and radius (.build/game-designer-myoslabs/look/
   # concept.html b4f7b4995f7e, owner-confirmed). The 3 px border stays: a look
