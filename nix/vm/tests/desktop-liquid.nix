@@ -29,8 +29,7 @@
 #   still-stack, still-control, still-quiet
 #                   three states of the accepted picture, each taken once
 #                   its pop-up is mapped
-#   still-history   the fourth; expected to fail, and not counted, until
-#                   the notifications panel lands with the pop-ups' row
+#   still-history   the fourth: the notifications panel, open
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -229,17 +228,6 @@ pkgs.testers.nixosTest {
         except Exception as e:
             print(f"FAIL {name}: {e}")
             failures.append(f"{name}: {e}")
-
-
-    def expected_to_fail(name: str, reason: str, fn: Callable[[], None]) -> None:
-        # Reported, never counted: the piece it needs has not landed. Once
-        # it prints UNEXPECTED-PASS, make it a gate again.
-        print(f"=== GATE {name} (expected to fail: {reason})")
-        try:
-            fn()
-            print(f"UNEXPECTED-PASS {name}: it holds now; make it a gate again")
-        except Exception as e:
-            print(f"EXPECTED-FAIL {name}: {e}")
 
 
     class Desktop:
@@ -614,8 +602,7 @@ pkgs.testers.nixosTest {
     gate("still-stack", lambda: still(desk, "liquid-stack", "the notification cards are mapped", lambda: show_stack(desk)))
     gate("still-control", lambda: still(desk, "liquid-control", "the control panel is mapped",
                                         lambda: desk.run("vogix desktop panel control")))
-    expected_to_fail("still-history", "the notifications panel comes with the pop-ups' row",
-                     lambda: still(desk, "liquid-history", "the notification history is mapped", lambda: desk.run(HISTORY_OPEN)))
+    gate("still-history", lambda: still(desk, "liquid-history", "the notification history is mapped", lambda: desk.run(HISTORY_OPEN)))
     gate("still-quiet", lambda: still(desk, "liquid-quiet", "the critical card is mapped under Quiet", lambda: show_quiet(desk)))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
