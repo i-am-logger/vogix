@@ -71,7 +71,20 @@ let
   classicHypr = (mkHyprlandConfig { look = "classic"; }).settings;
   liquidLua = (appModule.mkHyprlandLuaConfig { look = "liquid"; }).settings;
 
+  # LFX3: Hyprland insets each tile by gaps_in on every inner side and keeps the
+  # border inside the tile (the Liquid gate, 0a38140), so border-to-border is
+  # 2 x gaps_in: liquid's 16 px (concept.html:369) wants 8, and gaps_out 0 keeps the rim on the reserved edge; desktop.json's chrome and
+  # classic stay as they are.
+  liquidGeneral = (mkHyprlandConfig { look = "liquid"; }).settings.general;
+  liquidLuaGeneral = (appModule.mkHyprlandLuaConfig { look = "liquid"; }).settings.config.general;
+  classicGeneral = (mkHyprlandConfig { look = "classic"; }).settings.general;
+
   tests = [
+    (assertEq "LFX3: liquid gaps_in leaves 16 px between borders" 8 liquidGeneral.gaps_in)
+    (assertEq "LFX3: liquid gaps_out keeps the rim on the reserved edge" 0 liquidGeneral.gaps_out)
+    (assertEq "LFX3: the Lua projection agrees (gaps_in)" 8 liquidLuaGeneral.gaps_in)
+    (check "LFX3: classic Hyprland gaps unchanged (10, 10)" (classicGeneral.gaps_in == 10 && classicGeneral.gaps_out == 10))
+    (check "LFX3: liquid's desktop.json chrome unchanged (16, 0)" (liquidChrome.gapInner == 16 && liquidChrome.gapOuter == 0))
     (check "VDL14: liquid blurs behind the frame (hyprlang)" (lib.elem "match:namespace ^(vogix-liquid-frame)$, blur true" (liquidHypr.layerrule or [ ])))
     (check "VDL14: liquid blurs behind the frame (Lua)" (builtins.any (r: (r.match.namespace or "") == "^(vogix-liquid-frame)$" && (r.blur or false)) (liquidLua.layer_rule or [ ])))
     (check "VDL14: classic carries no layer rule" (!(classicHypr ? layerrule)))

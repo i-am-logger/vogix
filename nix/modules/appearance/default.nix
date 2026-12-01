@@ -49,6 +49,20 @@ let
   };
   # Liquid's type scale (VDL14; apps-desktop's desktop/Vogix/lib/type.js family "Inter").
   fontPackages = pkgs: [ pkgs.inter ];
+  # Hyprland's gaps for a look (LFX3). Hyprland insets every tile by gaps_in on each
+  # inner side (src/layout/target/WindowTarget.cpp:200-203) and keeps the border
+  # inside the tile (the Liquid gate), so border-to-border is 2 x gaps_in: under
+  # liquid gaps_in is half the chrome's visible gap, and gaps_out the margin as is.
+  # desktop.json's chrome (the frame) and
+  # classic keep the chrome as it is.
+  hyprGaps = acfg: resolved:
+    if isLiquid acfg then {
+      inner = resolved.gapInner / 2;
+      outer = resolved.gapOuter;
+    } else {
+      inner = resolved.gapInner;
+      outer = resolved.gapOuter;
+    };
   mkHyprlandConfig = acfg:
     let resolved = resolveChrome acfg; in {
       settings = liquidLayerRules.hyprlang acfg // {
@@ -59,8 +73,8 @@ let
         };
 
         general = {
-          gaps_in = resolved.gapInner;
-          gaps_out = resolved.gapOuter;
+          gaps_in = (hyprGaps acfg resolved).inner;
+          gaps_out = (hyprGaps acfg resolved).outer;
           border_size = resolved.focusBorder;
         };
 
@@ -107,8 +121,8 @@ let
           animations.enabled = acfg.animations.enable or defaults.animations.enable;
 
           general = {
-            gaps_in = resolved.gapInner;
-            gaps_out = resolved.gapOuter;
+            gaps_in = (hyprGaps acfg resolved).inner;
+            gaps_out = (hyprGaps acfg resolved).outer;
             border_size = resolved.focusBorder;
           };
 
