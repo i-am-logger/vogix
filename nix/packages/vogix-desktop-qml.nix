@@ -30,4 +30,6 @@ runCommand "vogix-desktop-qml"
     -o $out/data/aurora.frag.qsb $out/data/aurora.frag
   qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
     -o $out/data/scanline.frag.qsb $out/data/scanline.frag
+  qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 \
+    -o $out/Liquid/glass.frag.qsb $out/Liquid/glass.frag
 ''
