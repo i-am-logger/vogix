@@ -939,6 +939,11 @@ in
     (mkIf (lib.elem "helix" themedApps && config.programs.helix.enable) {
       programs.helix.settings.theme = lib.mkDefault "vogix";
     })
+    # Liquid's type scale (VDL14): Inter, as a package, under look liquid.
+    (mkIf (acfg.look == "liquid") {
+      home.packages = (import ../appearance { inherit lib; }).fontPackages pkgs;
+      fonts.fontconfig.enable = lib.mkDefault true;
+    })
     # zathura and mpv (AP8): Home Manager owns zathurarc and mpv.conf; each
     # includes vogix's file (zathura before the user's extraConfig; mpv through
     # programs.mpv.includes, which Home Manager writes after the user's config,

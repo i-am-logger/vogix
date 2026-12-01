@@ -65,7 +65,17 @@ let
   liquidChrome = resolve { look = "liquid"; };
   liquidOwn = resolve { look = "liquid"; gaps.outer = 5; };
 
+  # VDL14: Liquid's layer rules (blur behind the frame, zones and pop-ups) and its
+  # fonts, under look liquid only; classic carries no rule at all.
+  liquidHypr = (mkHyprlandConfig { look = "liquid"; }).settings;
+  classicHypr = (mkHyprlandConfig { look = "classic"; }).settings;
+  liquidLua = (appModule.mkHyprlandLuaConfig { look = "liquid"; }).settings;
+
   tests = [
+    (check "VDL14: liquid blurs behind the frame (hyprlang)" (lib.elem "match:namespace ^(vogix-liquid-frame)$, blur true" (liquidHypr.layerrule or [ ])))
+    (check "VDL14: liquid blurs behind the frame (Lua)" (builtins.any (r: (r.match.namespace or "") == "^(vogix-liquid-frame)$" && (r.blur or false)) (liquidLua.layer_rule or [ ])))
+    (check "VDL14: classic carries no layer rule" (!(classicHypr ? layerrule)))
+    (check "VDL14: liquid's fonts include Inter" (builtins.any (p: (p.pname or "") == "inter") ((appModule.fontPackages or (_: [ ])) pkgs)))
     (check "VDL5: classic is unchanged (8, 10, 10, 3)" (classicChrome == { radius = 8; gapInner = 10; gapOuter = 10; focusBorder = 3; }))
     (check "VDL5: liquid meets the frame (16, 16, 0, 3)" (liquidChrome == { radius = 16; gapInner = 16; gapOuter = 0; focusBorder = 3; }))
     (assertEq "VDL5: an explicit gaps.outer wins under liquid" 5 (liquidOwn.gapOuter or (-1)))

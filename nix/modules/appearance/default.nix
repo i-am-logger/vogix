@@ -29,9 +29,29 @@ let
 
   # Generate Hyprland config from appearance settings
   # Returns { settings, extraConfig } — same shape as behavior module
+  # Liquid's layer rules (VDL14, under look liquid only): blur behind the frame,
+  # its zones and the pop-ups, as Hyprland 0.57's layer rule effects (src/desktop/
+  # rule/layerRule; hl.layer_rule in Lua). ignore_alpha keeps the blur to the drawn
+  # glass, since the frame's layer covers the screen. Classic carries no rule.
+  liquidLayers = import ./liquid-layers.nix;
+  liquidNamespaces = liquidLayers.frame ++ liquidLayers.popups;
+  namespaceMatch = ns: "^(${ns})$";
+  isLiquid = acfg: (acfg.look or "classic") == "liquid";
+  liquidLayerRules = {
+    hyprlang = acfg: lib.optionalAttrs (isLiquid acfg) {
+      layerrule = lib.concatMap
+        (ns: [ "match:namespace ${namespaceMatch ns}, blur true" "match:namespace ${namespaceMatch ns}, ignore_alpha 0.01" ])
+        liquidNamespaces;
+    };
+    lua = acfg: lib.optionalAttrs (isLiquid acfg) {
+      layer_rule = map (ns: { name = ns; match.namespace = namespaceMatch ns; blur = true; ignore_alpha = 0.01; }) liquidNamespaces;
+    };
+  };
+  # Liquid's type scale (VDL14; apps-desktop's desktop/Vogix/lib/type.js family "Inter").
+  fontPackages = pkgs: [ pkgs.inter ];
   mkHyprlandConfig = acfg:
     let resolved = resolveChrome acfg; in {
-      settings = {
+      settings = liquidLayerRules.hyprlang acfg // {
         animations = {
           enabled = acfg.animations.enable or defaults.animations.enable;
           bezier = acfg.animations.bezier or defaults.animations.bezier;
@@ -79,7 +99,7 @@ let
   # before any hl.animation — hl.animation hard-fails on an unknown bezier.
   mkHyprlandLuaConfig = acfg:
     let resolved = resolveChrome acfg; in {
-      settings = {
+      settings = liquidLayerRules.lua acfg // {
         curve = [ (parseBezier (acfg.animations.bezier or defaults.animations.bezier)) ];
         animation = map parseAnimationRule (acfg.animations.rules or defaults.animations.rules);
 
@@ -119,5 +139,5 @@ let
 
 in
 {
-  inherit optionsModule defaults chrome resolveChrome mkHyprlandConfig mkHyprlandLuaConfig;
+  inherit optionsModule defaults chrome resolveChrome fontPackages mkHyprlandConfig mkHyprlandLuaConfig;
 }
