@@ -1,0 +1,590 @@
+# The Liquid look's frame on a real compositor: nixpkgs' Hyprland on the
+# VM's virtio-gpu, started by greetd the way the hosts start it, with the
+# home-manager vogix desktop and `appearance.look = "liquid"`. A second
+# node boots the same session with the look `classic`.
+#
+# The frame is one top-layer surface over the whole output, with input on
+# its ring only, and four empty edge surfaces holding the exclusive zones.
+# The gate knows them by layer namespace and copies no size from the
+# shell: the insets are the compositor's reserved area, and the zones,
+# that area and the tiled windows must agree.
+#
+# Gates, one function each (a failing gate is reported and the run goes
+# on, so one boot names every failure):
+#   frame-up        the frame covers the output on the top layer; every
+#                   edge reserves space, held by a zone of that thickness
+#   windows-inside  three tiled windows fill the reserved area's inside,
+#                   their rims touching the frame with no gap
+#   click-through   a click in the middle of the frame's surface, and one
+#                   just inside each of its four inner corners, reaches
+#                   the window's program; focus follows the click
+#   keys-through    typing reaches the focused window while the frame is up
+#   fullscreen      a fullscreen window covers the frame, the ring's place
+#                   included, and leaving fullscreen brings the frame back
+#   still-stack, still-control, still-quiet
+#                   three states of the accepted picture, each taken once
+#                   its pop-up is mapped
+#   still-history   the fourth; expected to fail, and not counted, until
+#                   the notifications panel lands with the pop-ups' row
+#   lock-above      the lock covers the frame: under it no click reaches
+#                   a window or the ring, the password reaches no window,
+#                   and unlocking brings the frame and its input back
+#   lock-sampling   a locked session samples nothing, with the rails and
+#                   the deck as readers; unlocking resumes
+#   lock-restart    the lock survives a shell restart under the look
+#   switch-gate     release's switch gate holds while locked and passes
+#                   once unlocked, under the look
+#   restart-liquid, restart-classic
+#                   a shell restart leaves the windows open, in either look
+#   look-classic    with the look `classic`, no Liquid surface exists and
+#                   the old bars are back
+#
+# Not tested: a second output. The host this look is meant for declares one
+# monitor, and the VM has one head, so a frame per output is unproven.
+{ pkgs
+, home-manager
+, self
+, ...
+}:
+
+let
+
+  display = { xres = 1920; yres = 1080; };
+
+  # A window that logs every press and every key it gets, at any pixel of
+  # its surface, to a file named after its title.
+  paneQml = pkgs.writeText "vogix-liquid-pane.qml" ''
+    import QtQuick
+
+    Window {
+        visible: true
+        title: Qt.application.arguments[Qt.application.arguments.length - 1]
+        color: "#101418"
+        Item {
+            anchors.fill: parent
+            focus: true
+            Keys.onPressed: (event) => console.log("PANE-KEY", event.text)
+            MouseArea {
+                anchors.fill: parent
+                onPressed: (mouse) => console.log("PANE-CLICK", Math.round(mouse.x), Math.round(mouse.y))
+            }
+        }
+    }
+  '';
+  pane = pkgs.writeShellScript "vogix-liquid-pane" ''
+    export QT_PLUGIN_PATH=${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtwayland}/${pkgs.qt6.qtbase.qtPluginPrefix}
+    export QML_IMPORT_PATH=${pkgs.qt6.qtdeclarative}/${pkgs.qt6.qtbase.qtQmlPrefix}
+    exec ${pkgs.qt6.qtdeclarative}/bin/qml ${paneQml} -- "$1" 2> "/tmp/vogix-liquid-pane-$1.log"
+  '';
+
+  # Thirty seconds of a 1 kHz tone, so the taps have something to sample.
+  tone = pkgs.runCommand "vogix-liquid-tone.wav" { nativeBuildInputs = [ pkgs.sox ]; } ''
+    sox -n -r 48000 -c 2 -t wav $out synth 30 sine 1000 vol -6dB
+  '';
+
+  # release's switch gate for ads-dev1, byte for byte (decisions/0245).
+  switchGate = ./switch-gate.sh;
+
+  node = look: { ... }: {
+    imports = [
+      self.nixosModules.default
+      home-manager.nixosModules.home-manager
+    ];
+
+    nixpkgs.overlays = [ self.overlays.default ];
+
+    vogix.enable = true;
+
+    users.users.vogix = {
+      isNormalUser = true;
+      uid = 1000;
+      password = "vogix";
+    };
+
+    programs.hyprland.enable = true;
+    services.greetd = {
+      enable = true;
+      settings = {
+        default_session.command = "${pkgs.greetd}/bin/agreety --cmd start-hyprland";
+        initial_session = {
+          command = "start-hyprland";
+          user = "vogix";
+        };
+      };
+    };
+
+    # No sound hardware: a null sink WirePlumber picks as the default, so
+    # the meters and the volume pill have a sink to read.
+    services.pipewire = {
+      enable = true;
+      wireplumber.enable = true;
+      extraConfig.pipewire."90-vogix-null-sink"."context.objects" = [{
+        factory = "adapter";
+        args = {
+          "factory.name" = "support.null-audio-sink";
+          "node.name" = "vogix-null-sink";
+          "node.description" = "VM null sink";
+          "media.class" = "Audio/Sink";
+          "audio.position" = [ "FL" "FR" ];
+          "monitor.channel-volumes" = true;
+        };
+      }];
+    };
+
+    environment.systemPackages = [ pkgs.jq pkgs.wlrctl pkgs.foot pkgs.libnotify ];
+
+    # The graphical session's environment for commands the test runs as
+    # the user: the user manager holds what Hyprland exported.
+    environment.etc."vogix-session.sh".text = ''
+      export XDG_RUNTIME_DIR=/run/user/$(id -u)
+      export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+      eval "$(systemctl --user show-environment \
+        | grep -E '^(WAYLAND_DISPLAY|HYPRLAND_INSTANCE_SIGNATURE|XDG_CURRENT_DESKTOP|XDG_SESSION_TYPE)=' \
+        | sed 's/^/export /')"
+    '';
+
+    home-manager = {
+      useGlobalPkgs = true;
+      useUserPackages = true;
+      sharedModules = [ self.homeManagerModules.default ];
+      users.vogix = {
+        home.stateVersion = "24.11";
+        programs.vogix = {
+          enable = true;
+          appearance = {
+            inherit look;
+            # The accepted picture's theme. Its wallpaper here is the one
+            # vogix generates for sea, not the picture's photograph.
+            theme = "sea";
+            variant = "night";
+            prebuiltThemes = [ "sea" ];
+          };
+          desktop = {
+            enable = true;
+            # Never dimmed, blanked or locked under a gate.
+            idle = {
+              dim = null;
+              lock = null;
+              screenOff = null;
+            };
+          };
+        };
+        wayland.windowManager.hyprland = {
+          enable = true;
+          package = null;
+          portalPackage = null;
+          configType = "lua";
+        };
+      };
+    };
+
+    virtualisation = {
+      memorySize = 4096;
+      cores = 4;
+      qemu.options = [ "-vga none" "-device virtio-gpu-pci,xres=${toString display.xres},yres=${toString display.yres}" ];
+    };
+    system.stateVersion = "24.11";
+  };
+in
+pkgs.testers.nixosTest {
+  name = "vogix-desktop-liquid";
+
+  nodes = {
+    liquid = node "liquid";
+    classic = node "classic";
+  };
+
+  testScript = ''
+    import json
+    import re
+    import shlex
+    import time
+    from typing import Any, Callable
+
+    # The commit the run tests, so its log proves which one it was.
+    print("vogix rev ${self.rev or self.dirtyRev or "unknown"}, desktop-liquid")
+
+    FRAME = "vogix-liquid-frame"
+    PASSWORD = "vogix"
+    EDGES = ("left", "top", "right", "bottom")
+    # Hyprland's layer levels: background 0, bottom 1, top 2, overlay 3.
+    TOP_LAYER = 2
+    # SEAM, not on master: the verb that opens the notification history
+    # pop-up. The panel's name comes with the pop-ups' row.
+    HISTORY_OPEN = "vogix desktop panel notifications"
+
+    failures: list[str] = []
+
+
+    def gate(name: str, fn: Callable[[], None]) -> None:
+        print(f"=== GATE {name}")
+        try:
+            fn()
+            print(f"PASS {name}")
+        except Exception as e:
+            print(f"FAIL {name}: {e}")
+            failures.append(f"{name}: {e}")
+
+
+    def expected_to_fail(name: str, reason: str, fn: Callable[[], None]) -> None:
+        # Reported, never counted: the piece it needs has not landed. Once
+        # it prints UNEXPECTED-PASS, make it a gate again.
+        print(f"=== GATE {name} (expected to fail: {reason})")
+        try:
+            fn()
+            print(f"UNEXPECTED-PASS {name}: it holds now; make it a gate again")
+        except Exception as e:
+            print(f"EXPECTED-FAIL {name}: {e}")
+
+
+    class Desktop:
+        def __init__(self, m: Any) -> None:
+            self.m = m
+            self.width = 0
+            self.height = 0
+            # The layer surfaces of the bare frame, no pop-up open.
+            self.bare: set[str] = set()
+
+        def user(self, cmd: str) -> str:
+            return "su - vogix -c " + shlex.quote(". /etc/vogix-session.sh; " + cmd)
+
+        def run(self, cmd: str) -> str:
+            return self.m.succeed(self.user(cmd))
+
+        def attempt(self, cmd: str) -> str:
+            return self.m.execute(self.user(cmd + " 2>&1"))[1]
+
+        def until(self, seen: Callable[[], bool], timeout: float, what: str) -> None:
+            deadline = time.monotonic() + timeout
+            while not seen():
+                if time.monotonic() > deadline:
+                    raise Exception(f"{what}: not within {timeout} s; layers {self.layers()}")
+                time.sleep(0.2)
+
+        def boot(self) -> None:
+            # Only that the compositor has an output. What the shell must
+            # show is each gate's own proof, never "the shell answers".
+            self.m.start()
+            self.m.wait_for_unit("multi-user.target")
+            self.m.wait_until_succeeds(self.user("hyprctl -j monitors | jq -e 'length > 0'"), timeout=120)
+            mon = json.loads(self.run("hyprctl -j monitors"))[0]
+            self.width, self.height = mon["width"], mon["height"]
+
+        def layers(self) -> list[dict[str, Any]]:
+            out = []
+            for mon in json.loads(self.run("hyprctl -j layers")).values():
+                for level, surfaces in mon["levels"].items():
+                    for s in surfaces:
+                        out.append(dict(s, level=int(level)))
+            return out
+
+        def liquid(self) -> dict[str, dict[str, Any]]:
+            return {s["namespace"]: s for s in self.layers() if s["namespace"].startswith("vogix-liquid-")}
+
+        def reserved(self) -> dict[str, int]:
+            # Hyprland lists it left, top, right, bottom.
+            return dict(zip(EDGES, json.loads(self.run("hyprctl -j monitors"))[0]["reserved"]))
+
+        def clients(self) -> list[dict[str, Any]]:
+            return [c for c in json.loads(self.run("hyprctl -j clients")) if c["mapped"]]
+
+        def window(self, title: str) -> dict[str, Any]:
+            return next(c for c in self.clients() if c["title"] == title)
+
+        def spawn(self, title: str) -> None:
+            count = len(self.clients())
+            self.run("hyprctl dispatch " + shlex.quote(f'hl.dsp.exec_cmd("${pane} {title}")'))
+            self.until(lambda: len(self.clients()) == count + 1, 30, f"the {title} window opens")
+
+        def click(self, x: int, y: int) -> None:
+            for _ in range(6):
+                cx, cy = (int(float(v)) for v in self.run("hyprctl cursorpos").split(","))
+                if (cx, cy) == (x, y):
+                    self.run("wlrctl pointer click left")
+                    return
+                self.run(f"wlrctl pointer move {x - cx} {y - cy}")
+            raise Exception(f"pointer did not reach {x},{y}")
+
+
+    def centre(c: dict[str, Any]) -> tuple[int, int]:
+        return c["at"][0] + c["size"][0] // 2, c["at"][1] + c["size"][1] // 2
+
+
+    def gate_frame_up(d: Desktop) -> None:
+        # The run's proof that the Liquid shell is up: a shell that failed,
+        # or fell back to the classic bars, maps no surface of this name.
+        d.until(lambda: FRAME in d.liquid(), 120, "the Liquid frame is mapped")
+        frame = d.liquid()[FRAME]
+        box = frame["x"], frame["y"], frame["w"], frame["h"]
+        assert box == (0, 0, d.width, d.height), f"the frame is {box}, the output {d.width}x{d.height}"
+        assert frame["level"] == TOP_LAYER, f"the frame is on layer level {frame['level']}, not the top layer"
+        d.until(lambda: all(v > 0 for v in d.reserved().values()), 30, "every edge reserves space")
+        reserved, surfaces = d.reserved(), d.liquid()
+        # One frame and four zones for each output (ads-dev1's flake declares one).
+        outputs = len(json.loads(d.run("hyprctl -j monitors")))
+        names = [s["namespace"] for s in d.layers() if s["namespace"].startswith("vogix-liquid-")]
+        assert all(names.count(n) == outputs for n in set(names)) and len(set(names)) == 5, \
+            f"{outputs} output(s), Liquid surfaces {sorted(names)}"
+        for edge in EDGES:
+            zone = surfaces.get(f"vogix-liquid-zone-{edge}")
+            assert zone is not None, f"no {edge} zone surface: {sorted(surfaces)}"
+            thick = zone["w"] if edge in ("left", "right") else zone["h"]
+            assert thick == reserved[edge], f"the {edge} zone is {thick} px thick, the edge reserves {reserved[edge]}"
+            hugs = {"left": zone["x"] == 0, "top": zone["y"] == 0,
+                    "right": zone["x"] + zone["w"] == d.width, "bottom": zone["y"] + zone["h"] == d.height}[edge]
+            assert hugs, f"the {edge} zone does not sit on its edge: {zone}"
+        d.bare = {s["address"] for s in d.layers()}
+
+
+    def gate_windows_inside(d: Desktop) -> None:
+        d.spawn("Terminal")
+        d.spawn("Files")
+        d.spawn("Notes")
+        windows = d.clients()
+        assert not [c["title"] for c in windows if c["floating"]], "a window floats"
+        r = d.reserved()
+        inside = {"left": r["left"], "top": r["top"], "right": d.width - r["right"], "bottom": d.height - r["bottom"]}
+        # A client's box leaves out its rim, so a window that touches the
+        # frame sits exactly its border's width inside the reserved area.
+        rim = json.loads(d.run("hyprctl -j getoption general:border_size"))["int"]
+        reach = {"left": min(c["at"][0] for c in windows) - rim,
+                 "top": min(c["at"][1] for c in windows) - rim,
+                 "right": max(c["at"][0] + c["size"][0] for c in windows) + rim,
+                 "bottom": max(c["at"][1] + c["size"][1] for c in windows) + rim}
+        assert reach == inside, f"the windows (rim {rim}) reach {reach}; the frame's inside is {inside}"
+        for a in windows:
+            for b in windows:
+                apart = (a["at"][0] + a["size"][0] <= b["at"][0] or b["at"][0] + b["size"][0] <= a["at"][0]
+                         or a["at"][1] + a["size"][1] <= b["at"][1] or b["at"][1] + b["size"][1] <= a["at"][1])
+                assert a is b or apart, f"{a['title']} and {b['title']} overlap"
+
+
+    def pane_log(d: Desktop, title: str) -> str:
+        return d.attempt(f"cat /tmp/vogix-liquid-pane-{title}.log")
+
+
+    def click_reaches(d: Desktop, x: int, y: int, what: str) -> None:
+        """A click at x,y is received by the program of the window whose box holds it."""
+        owner = next(c["title"] for c in d.clients()
+                     if c["at"][0] <= x < c["at"][0] + c["size"][0] and c["at"][1] <= y < c["at"][1] + c["size"][1])
+        seen = pane_log(d, owner).count("PANE-CLICK")
+        d.click(x, y)
+        d.until(lambda: pane_log(d, owner).count("PANE-CLICK") > seen, 5, f"{what}: the click at {x},{y} reaches {owner}")
+
+
+    def gate_click_through(d: Desktop) -> None:
+        # The frame's surface covers these points (frame-up); its input is
+        # the ring's only, so each click must arrive at the window beneath.
+        click_reaches(d, *centre(d.window("Terminal")), "the middle of a window")
+        # Where the frame's inner curve lies over the windows: two pixels
+        # inside each corner of the frame's inside, past the window's rim.
+        r = d.reserved()
+        rim = json.loads(d.run("hyprctl -j getoption general:border_size"))["int"] + 2
+        for cx, cy, corner in ((r["left"] + rim, r["top"] + rim, "top left"),
+                               (d.width - r["right"] - rim - 1, r["top"] + rim, "top right"),
+                               (r["left"] + rim, d.height - r["bottom"] - rim - 1, "bottom left"),
+                               (d.width - r["right"] - rim - 1, d.height - r["bottom"] - rim - 1, "bottom right")):
+            click_reaches(d, cx, cy, f"the {corner} inner corner")
+        files = d.window("Files")
+        d.click(*centre(files))
+        d.until(lambda: json.loads(d.run("hyprctl -j activewindow"))["address"] == files["address"], 5,
+                "a click on Files, under the frame, focuses it")
+
+
+    def gate_keys_through(d: Desktop) -> None:
+        # hyprctl does not show a layer's keyboard mode; typed text arriving
+        # in the focused window is the proof the frame takes no keys.
+        d.click(*centre(d.window("Terminal")))
+        d.m.send_chars("liquid")
+        d.until(lambda: "liquid" in "".join(re.findall(r"PANE-KEY (\S)", pane_log(d, "Terminal"))), 10,
+                "typed keys reach the focused window")
+
+
+    def gate_fullscreen(d: Desktop) -> None:
+        box = d.window("Terminal")["at"], d.window("Terminal")["size"]
+        d.click(*centre(d.window("Terminal")))
+        toggle = "hyprctl dispatch " + shlex.quote("hl.dsp.window.fullscreen()")
+        d.run(toggle)
+        d.until(lambda: (d.window("Terminal")["at"], d.window("Terminal")["size"]) == ([0, 0], [d.width, d.height]), 10,
+                "the fullscreen window fills the output")
+        # The ring's own place, top edge: the frame took input here before.
+        click_reaches(d, d.width // 3, 2, "over the frame's ring, under fullscreen")
+        d.run(toggle)
+        d.until(lambda: (d.window("Terminal")["at"], d.window("Terminal")["size"]) == box, 10,
+                "leaving fullscreen puts the window back")
+        assert FRAME in d.liquid() and all(v > 0 for v in d.reserved().values()), "the frame is not back after fullscreen"
+
+
+    def lock_status(d: Desktop) -> str:
+        return d.attempt("vogix desktop lock status").strip()
+
+
+    def gate_lock_above(d: Desktop) -> None:
+        x, y = centre(d.window("Terminal"))
+        d.run("vogix desktop lock")
+        # secure: the compositor reports every output covered by the lock.
+        d.until(lambda: lock_status(d) == "secure", 20, "the session is locked")
+        seen = pane_log(d, "Terminal")
+        d.click(x, y)
+        d.click(d.width // 3, 2)
+        d.m.send_chars(PASSWORD + "\n")
+        d.until(lambda: lock_status(d) == "unlocked", 30, "the password unlocks over the frame")
+        assert pane_log(d, "Terminal") == seen, "a click or a key passed the lock to a window"
+        assert FRAME in d.liquid() and all(v > 0 for v in d.reserved().values()), "the frame is not back after the unlock"
+        click_reaches(d, x, y, "after the unlock")
+
+
+    def meters(d: Desktop) -> dict[str, str]:
+        return dict(part.split(":", 1) for part in d.attempt("vogix desktop meters").split() if ":" in part)
+
+
+    def gate_lock_sampling(d: Desktop) -> None:
+        # As desktop-hyprland's gate of this name, on this look's readers:
+        # the deck's scope and the left rail's OUT and MIC. A tap is off,
+        # idle (nothing playing) or sampling, so a tone plays throughout.
+        # The right rail's samplers (stats) join both sets when it lands.
+        # A tap that is waiting, retrying, parked or stopping is not sampling.
+        live = {"scope": "running", "vu-out": "on", "vu-mic": "on"}
+        all_off = "spectrum:off scope:off vu-out:off vu-mic:off stats:none"
+        pid = d.run("systemctl --user show vogix-desktop -p MainPID --value").strip()
+        d.run("systemd-run --user --collect --unit=vogix-liquid-tone sh -c "
+              + shlex.quote("while :; do pw-play ${tone}; done"))
+        try:
+            try:
+                d.until(lambda: all(meters(d).get(r) == state for r, state in live.items()), 30,
+                        "the scope, OUT and MIC sample before the lock")
+            finally:
+                print("lock-sampling: meters before the lock:", d.attempt("vogix desktop meters").strip())
+            before = meters(d)
+            d.run("vogix desktop lock")
+            d.until(lambda: lock_status(d) == "secure", 20, "the session is locked")
+            try:
+                d.until(lambda: d.attempt("vogix desktop meters").strip().endswith(all_off), 5, "a locked session samples nothing")
+                print("lock-sampling: meters while locked:", d.attempt("vogix desktop meters").strip())
+                # A tap reads off only once quickshell has reaped it.
+                left = d.run("echo $(pgrep -u vogix -x cava) $(pgrep -u vogix -x pw-record)").strip()
+                assert left == "", f"the meters read off while these taps run: {left}"
+            finally:
+                d.m.send_chars(PASSWORD + "\n")
+                d.until(lambda: lock_status(d) == "unlocked", 30, "the password unlocks")
+            d.until(lambda: meters(d) == before, 10, f"the same readers sample after the unlock ({before})")
+            print("lock-sampling: meters after the unlock:", d.attempt("vogix desktop meters").strip())
+            assert d.run("systemctl --user show vogix-desktop -p MainPID --value").strip() == pid, "the shell restarted across the lock"
+        finally:
+            d.attempt("systemctl --user stop vogix-liquid-tone")
+
+
+    def gate_lock_restart(d: Desktop) -> None:
+        d.run("vogix desktop lock")
+        d.until(lambda: lock_status(d) == "secure", 20, "the session is locked")
+        d.run("systemctl --user restart vogix-desktop")
+        d.until(lambda: lock_status(d) in ("secure", "locked"), 60, "the lock holds over the shell restart")
+        d.m.send_chars(PASSWORD + "\n")
+        d.until(lambda: lock_status(d) == "unlocked", 30, "the password unlocks after the shell restart")
+        d.until(lambda: FRAME in d.liquid(), 120, "the Liquid frame is back")
+
+
+    def gate_switch_gate(d: Desktop) -> None:
+        # The gate refuses without its proof file, a host path; a
+        # placeholder lets it reach the lock read. Run last: it ends with
+        # the session locked and the shell stopped.
+        d.m.succeed("mkdir -p /home/logger/Code/logger/.build/myoslabs-release"
+                    " && echo vm > /home/logger/Code/logger/.build/myoslabs-release/switch-gate.proof"
+                    " && chmod -R a+rX /home/logger")
+
+        def switch_gate(what: str) -> tuple[int, str]:
+            rc, out = d.m.execute(d.user("bash ${switchGate} 2>&1"))
+            print(f"switch-gate [{what}] rc={rc}: {out.strip()}")
+            return rc, out
+
+        rc, out = switch_gate("unlocked")
+        assert rc == 0 and "GATE: PASS (unlocked)" in out, f"the gate must pass while unlocked: rc={rc} {out!r}"
+        d.run("vogix desktop lock")
+        d.until(lambda: lock_status(d) == "secure", 20, "the session is locked")
+        rc, out = switch_gate("locked")
+        assert rc == 1 and "output='secure'" in out and "GATE: FAIL (hold)" in out, f"the gate must hold while locked: rc={rc} {out!r}"
+        d.run("systemctl --user stop vogix-desktop")
+        rc, out = switch_gate("locked, shell stopped")
+        assert rc == 1 and "GATE: FAIL (hold)" in out, f"the gate must hold while locked with the shell stopped: rc={rc} {out!r}"
+
+
+    def gate_restart(d: Desktop, alive: Callable[[], bool], what: str) -> None:
+        if not d.clients():
+            d.spawn("Terminal")
+        before = sorted(c["address"] for c in d.clients())
+        pid = d.run("systemctl --user show vogix-desktop -p MainPID --value").strip()
+        d.run("systemctl --user restart vogix-desktop")
+        d.until(lambda: d.attempt("systemctl --user show vogix-desktop -p MainPID --value").strip() not in ("", "0", pid),
+                30, "the shell restarted")
+        d.until(alive, 120, what)
+        after = sorted(c["address"] for c in d.clients())
+        assert after == before, f"the windows changed over a shell restart: {before} -> {after}"
+
+
+    def still(d: Desktop, name: str, what: str, show: Callable[[], Any]) -> None:
+        # Back to the bare frame, then the state, taken once its pop-up is mapped.
+        d.attempt("vogix desktop panel --close; vogix desktop notify dnd off; vogix desktop notify dismiss --all")
+        assert d.bare, "the bare frame was never seen (frame-up), so a still would show a broken shell"
+        d.until(lambda: {s["address"] for s in d.layers()} <= d.bare, 10, "no pop-up is left open")
+        show()
+        d.until(lambda: not {s["address"] for s in d.layers()} <= d.bare, 10, what)
+        # The volume pill shows on a change.
+        d.run("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.60 && wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.62")
+        time.sleep(1)
+        d.m.screenshot(name)
+
+
+    def notify(d: Desktop, app: str, title: str, body: str, urgency: str = "normal") -> None:
+        d.run(f"notify-send -a {app} -u {urgency} -t 60000 {shlex.quote(title)} {shlex.quote(body)}")
+
+
+    def show_stack(d: Desktop) -> None:
+        notify(d, "vogix", "Theme switched", "Follow the sun: day at 07:12.")
+        notify(d, "Calendar", "Standup in 10 minutes", "Join from here or open the room.")
+        notify(d, "Battery", "Battery at 5 %", "Plug in now: the session will suspend at 3 %.", "critical")
+
+
+    def show_quiet(d: Desktop) -> None:
+        # Quiet holds an ordinary card back for the history; a critical one still shows.
+        d.run("vogix desktop notify dnd on")
+        notify(d, "Calendar", "Lunch with Dana", "12:30")
+        notify(d, "Battery", "Battery at 5 %", "Plug in now: the session will suspend at 3 %.", "critical")
+
+
+    def gate_look_classic(d: Desktop) -> None:
+        # The classic shell's own sign of life first, so "no Liquid surface"
+        # is not passed by a shell that never started.
+        d.until(lambda: " top workspaces " in d.attempt("vogix desktop bar geometry"), 180, "the classic bars are placed")
+        assert not d.liquid(), f"the look is classic, yet Liquid surfaces exist: {sorted(d.liquid())}"
+
+
+    desk = Desktop(liquid)
+    desk.boot()
+    gate("frame-up", lambda: gate_frame_up(desk))
+    gate("windows-inside", lambda: gate_windows_inside(desk))
+    gate("click-through", lambda: gate_click_through(desk))
+    gate("keys-through", lambda: gate_keys_through(desk))
+    gate("fullscreen", lambda: gate_fullscreen(desk))
+    gate("still-stack", lambda: still(desk, "liquid-stack", "the notification cards are mapped", lambda: show_stack(desk)))
+    gate("still-control", lambda: still(desk, "liquid-control", "the control panel is mapped",
+                                        lambda: desk.run("vogix desktop panel control")))
+    expected_to_fail("still-history", "the notifications panel comes with the pop-ups' row",
+                     lambda: still(desk, "liquid-history", "the notification history is mapped", lambda: desk.run(HISTORY_OPEN)))
+    gate("still-quiet", lambda: still(desk, "liquid-quiet", "the critical card is mapped under Quiet", lambda: show_quiet(desk)))
+    gate("lock-above", lambda: gate_lock_above(desk))
+    gate("lock-sampling", lambda: gate_lock_sampling(desk))
+    gate("lock-restart", lambda: gate_lock_restart(desk))
+    gate("restart-liquid", lambda: gate_restart(desk, lambda: FRAME in desk.liquid(), "the Liquid frame is back"))
+    gate("switch-gate", lambda: gate_switch_gate(desk))
+    liquid.shutdown()
+
+    old = Desktop(classic)
+    old.boot()
+    gate("look-classic", lambda: gate_look_classic(old))
+    gate("restart-classic", lambda: gate_restart(old, lambda: " top workspaces " in old.attempt("vogix desktop bar geometry"),
+                                                 "the classic bars are back"))
+
+    if failures:
+        raise Exception(f"{len(failures)} gate(s) failed:\n  " + "\n  ".join(failures))
+  '';
+}

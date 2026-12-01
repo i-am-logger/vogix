@@ -990,6 +990,9 @@
           # LANG cell, taps across a PipeWire restart, lock-time sampling
           # and the late-NetworkManager restart.
           desktop-hyprland = import ./nix/vm/tests/desktop-hyprland.nix testArgs;
+          # The Liquid look's frame on the same session: its zones, the windows
+          # inside it, clicks through its middle, and the four accepted stills.
+          desktop-liquid = import ./nix/vm/tests/desktop-liquid.nix testArgs;
           # F4 (decision 0239): the lock lives in vogix-auth, not the shell.
           # P1: the shell's tree holds no PAM context, session lock or Lock
           # singleton. The polkit agent moves in F4b, which adds it here.
