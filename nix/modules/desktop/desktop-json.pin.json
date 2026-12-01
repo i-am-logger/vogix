@@ -1431,5 +1431,6 @@
   },
   "sensors": {
     "manifest": null
-  }
+  },
+  "look": "classic"
 }

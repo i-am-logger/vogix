@@ -40,6 +40,8 @@ Singleton {
         property var surfaces: ({})
         property WeatherSettings weather: WeatherSettings {}
         property ChromeSettings chrome: ChromeSettings {}
+        // The look (VDL5): "classic" or "liquid", programs.vogix.appearance.look.
+        property string look: "classic"
 
         // Last on purpose: JsonAdapter fills properties in declaration order,
         // so `supported` turns true only once every other key has its value
