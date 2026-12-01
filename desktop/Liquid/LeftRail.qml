@@ -11,8 +11,7 @@ Item {
 
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: FrameGeometry.padding
+        anchors.verticalCenter: parent.verticalCenter
         spacing: 2 * FrameGeometry.padding
 
         RoomMeter {

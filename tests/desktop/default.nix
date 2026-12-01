@@ -66,6 +66,14 @@ pkgs.runCommand "vogix-desktop-logic"
   grep -q 'anchors.baseline: number.baseline' "$qml/Liquid/left/RoomMeter.qml" \
     || { echo "RoomMeter: the dB number takes the unit's baseline and rises into the meter"; exit 1; }
 
+  # The left rail's OUT and MIC sit at the rail's vertical centre (LRC1),
+  # not pinned to its top.
+  grep -q 'anchors.verticalCenter: parent.verticalCenter' "$qml/Liquid/LeftRail.qml" \
+    || { echo "LeftRail: OUT and MIC are not vertically centred in the rail"; exit 1; }
+  if grep -q 'anchors.top: parent.top' "$qml/Liquid/LeftRail.qml"; then
+    echo "LeftRail: OUT and MIC are pinned to the rail's top"; exit 1
+  fi
+
   # Every mark is drawn by Glyph (LFX1): a font codepoint from the private-use
   # areas draws as an empty box wherever that font is missing, and a mark name
   # the set lacks draws nothing.
