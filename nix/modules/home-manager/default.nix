@@ -414,7 +414,7 @@ in
           # A store path, so the sandboxed `vogix desktop check` reads it (SENS1v).
           sensors.manifest = if cfg.desktop.sensors.manifest == null then null else "${cfg.desktop.sensors.manifest}";
           # The window chrome Hyprland draws (CH1 tokens, the owner's override applied), for the shell (CH1b).
-          chrome = { radius = acfg.decoration.rounding; gapInner = acfg.gaps.inner; gapOuter = acfg.gaps.outer; focusBorder = acfg.borderSize; };
+          chrome = (import ../appearance { inherit lib; }).resolveChrome acfg;
           # The desktop's look (VDL5), read by the shell as Config.look.
           inherit (acfg) look;
           idle = { inherit (cfg.desktop.idle) screensaver dim lock screenOff suspend; };

@@ -59,7 +59,16 @@ let
   # VDL5: the look is a closed set, classic or liquid, classic by default.
   lookOption = (import ./options.nix { inherit lib; }).look or { };
 
+  # VDL5: each look's window chrome, from one resolver (an explicit option wins).
+  resolve = appModule.resolveChrome or (_: { });
+  classicChrome = resolve { look = "classic"; };
+  liquidChrome = resolve { look = "liquid"; };
+  liquidOwn = resolve { look = "liquid"; gaps.outer = 5; };
+
   tests = [
+    (check "VDL5: classic is unchanged (8, 10, 10, 3)" (classicChrome == { radius = 8; gapInner = 10; gapOuter = 10; focusBorder = 3; }))
+    (check "VDL5: liquid meets the frame (16, 16, 0, 3)" (liquidChrome == { radius = 16; gapInner = 16; gapOuter = 0; focusBorder = 3; }))
+    (assertEq "VDL5: an explicit gaps.outer wins under liquid" 5 (liquidOwn.gapOuter or (-1)))
     (assertEq "VDL5: look defaults to classic" "classic" (lookOption.default or ""))
     (check "VDL5: look accepts liquid" ((lookOption.type or lib.types.str).check "liquid" && lookOption ? type))
     (check "VDL5: look refuses anything else" (lookOption ? type && !(lookOption.type.check "glass")))
