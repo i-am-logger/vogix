@@ -1,6 +1,7 @@
 // The deck's power button (VDL11): a round glass button that opens the
 // session menu (lock, log out, restart, power off).
 import QtQuick
+import qs.Components
 import qs.Services
 import qs.Vogix
 
@@ -19,13 +20,11 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.name: "Power"
 
-    Text {
+    Glyph {
         anchors.centerIn: parent
-        text: "󰐥"
-        textFormat: Text.PlainText
-        color: area.containsMouse ? Tokens.level("foreground", Theme.levels.steps) : Tokens.level("foreground", 0)
-        font.family: Config.fontFamily
-        font.pixelSize: Metrics.subtitle
+        name: "power"
+        foreground: area.containsMouse ? Tokens.level("foreground", Theme.levels.steps) : Tokens.level("foreground", 0)
+        size: Metrics.subtitle
     }
 
     MouseArea {

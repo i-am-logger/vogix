@@ -14,11 +14,12 @@ function percent(value) {
     return gauged(value) ? String(Math.round(fill(value) * 100)) : "";
 }
 
-// A kind without a glyph shows its message alone.
+// The Glyphs mark that names a kind (a drawn path, never a font codepoint);
+// a kind without one shows its message alone.
 function glyph(kind, muted) {
     if (kind === "volume")
-        return muted ? "󰖁" : "󰕾";
+        return muted ? "speaker-muted" : "speaker";
     if (kind === "brightness")
-        return "󰃠";
+        return "brightness";
     return "";
 }

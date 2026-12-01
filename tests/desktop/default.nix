@@ -39,5 +39,16 @@ pkgs.runCommand "vogix-desktop-logic"
       echo "$f carries its own ballistics constants"; exit 1
     fi
   done
+
+  # Every mark is drawn by Glyph (LFX1): a font codepoint from the private-use
+  # areas draws as an empty box wherever that font is missing, and a mark name
+  # the set lacks draws nothing.
+  if grep -rnIP --include='*.qml' --include='*.js' '[\x{E000}-\x{F8FF}\x{F0000}-\x{FFFFD}]' "$qml/Liquid" "$qml/Osd"; then
+    echo "a mark drawn as a font codepoint: draw it with Glyph"; exit 1
+  fi
+  for name in $(grep -rhoE '(mark|name): "[a-z-]+"' "$qml/Liquid" | sed -E 's/.*"([a-z-]+)"/\1/' | sort -u); do
+    grep -q "^    \"$name\": " "$qml/Vogix/lib/glyphs.js" \
+      || { echo "the shell uses the mark \"$name\" and Vogix/lib/glyphs.js lacks it"; exit 1; }
+  done
   touch $out
 ''

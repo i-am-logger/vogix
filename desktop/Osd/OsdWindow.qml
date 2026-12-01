@@ -5,6 +5,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import qs.Components
 import qs.Services
 import qs.Vogix
 import "pill.js" as Pill
@@ -43,16 +44,15 @@ PanelWindow {
             spacing: Metrics.px(14)
             visible: Osd.message === ""
 
-            Text {
+            Glyph {
                 id: glyph
 
                 anchors.verticalCenter: parent.verticalCenter
-                visible: text !== ""
-                text: Pill.glyph(Osd.kind, Osd.muted) || Osd.kind
-                textFormat: Text.PlainText
-                color: Osd.muted ? root.resting : root.bright
-                font.family: Config.fontFamily
-                font.pixelSize: Metrics.subtitle
+                visible: name !== ""
+                width: visible ? implicitWidth : 0
+                name: Pill.glyph(Osd.kind, Osd.muted)
+                foreground: Osd.muted ? root.resting : root.bright
+                size: Metrics.subtitle
             }
 
             Rectangle {

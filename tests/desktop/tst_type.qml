@@ -5,6 +5,7 @@ import QtQuick
 import QtTest
 import "../../desktop/Vogix/lib/type.js" as Type
 import "../../desktop/Vogix/lib/glyphs.js" as Glyphs
+import "../../desktop/Osd/pill.js" as Pill
 
 TestCase {
     name: "Type"
@@ -42,6 +43,12 @@ TestCase {
         compare(Type.numeral(608, 0), "608");
     }
 
+
+    function test_the_pill_names_a_drawn_mark() {
+        for (const [kind, muted] of [["volume", false], ["volume", true], ["brightness", false]])
+            verify(Glyphs.names.indexOf(Pill.glyph(kind, muted)) >= 0, kind + (muted ? " muted" : "") + " is a drawn mark");
+        compare(Pill.glyph("unknown", false), "");
+    }
     function test_every_mark_of_the_still_is_drawn() {
         const still = ["launcher", "menu", "power", "bell", "speaker", "speaker-muted", "microphone",
             "microphone-muted", "wifi", "contrast", "sun", "moon", "cloud", "rain", "snow", "disk"];
