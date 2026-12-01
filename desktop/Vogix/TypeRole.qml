@@ -5,4 +5,6 @@ import QtQuick
 QtObject {
     required property real size
     required property int weight
+    // "words" or "numbers" (lib/type.js Families).
+    required property string family
 }

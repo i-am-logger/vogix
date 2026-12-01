@@ -18,7 +18,13 @@ TestCase {
             verify(Type[r].size > 0, r + " has a size");
             verify(Type[r].weight > 0, r + " has a weight");
         }
-        compare(Type.family, "Inter");
+        // LFX30: each role names its family from a closed pair.
+        for (const r of roles)
+            verify([Type.Families.Words, Type.Families.Numbers].indexOf(Type[r].family) >= 0, r + " names words or numbers");
+        compare(Type.reading.family, Type.Families.Numbers);
+        compare(Type.reading.weight, 600);
+        compare(Type.clock.family, Type.Families.Words);
+        compare(Type.body.family, Type.Families.Words);
         compare(Type.names, roles);
         compare(Type.role("no-such-role"), undefined);
     }

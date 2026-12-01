@@ -15,7 +15,7 @@ Text {
 
     text: Type.numeral(value, decimals)
     color: foreground
-    font.family: Type.resolvedFamily
+    font.family: Type.face(typeRole)
     font.pixelSize: Type.px(typeRole, Metrics.body)
     font.weight: typeRole.weight
     font.features: ({ "tnum": 1 })
