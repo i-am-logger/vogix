@@ -19,6 +19,7 @@ import qs.Services
 import qs.Vogix
 import "../Services/lib/notifs.js" as NotifsLib
 import "lib/history.js" as History
+import "../Panels/lib/area.js" as Area
 
 PanelWindow {
     id: root
@@ -33,10 +34,15 @@ PanelWindow {
     // exclusionMode Ignore places the column from the raw screen edge, so
     // every bar's live thickness (0 when off or parked) is an inset: the
     // column takes the top-right corner of what the bars leave free.
+    // Under look liquid, inside the frame's inner area; otherwise beside the
+    // bars (LFX18).
+    readonly property bool liquid: Config.look === "liquid"
     readonly property rect area: Placement.freeArea(
         Qt.size(root.screen?.width ?? 0, root.screen?.height ?? 0),
-        BarState.thickness("top"), BarState.thickness("bottom"),
-        BarState.thickness("left"), BarState.thickness("right"))
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.top, BarState.thickness("top")),
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.bottom, BarState.thickness("bottom")),
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.left, BarState.thickness("left")),
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.right, BarState.thickness("right")))
     readonly property point origin: Placement.popupOrigin(
         "", Qt.rect(0, 0, 0, 0), Qt.size(root.implicitWidth, root.implicitHeight), root.area)
 

@@ -6,6 +6,8 @@ import QtTest
 import qs.Panels
 import "../../desktop/Notifications/lib/history.js" as History
 import "../../desktop/Panels/lib/control.js" as Control
+import "../../desktop/Panels/lib/area.js" as Area
+import qs.Geometry
 
 TestCase {
     name: "Popups"
@@ -53,5 +55,25 @@ TestCase {
     function test_the_control_grid_holds_four_equal_tiles() {
         compare(Control.Columns, 4);
         compare(Control.gridWidth(100, 8), 424);
+    }
+
+    // LFX18: under look liquid a pop-up stays inside the frame's inner area
+    // (the chrome's outer margin plus each band), at the shipped bands and at
+    // twice them; the classic look keeps the bars' thicknesses.
+    function test_a_liquid_popup_stays_inside_the_frame() {
+        for (const k of [1, 2]) {
+            const screen = Qt.size(1920 * k, 1080 * k);
+            const outer = 0, top = 60 * k, bottom = 76 * k, side = 132 * k;
+            const area = Placement.freeArea(screen,
+                Area.inset(true, outer, top, 24), Area.inset(true, outer, bottom, 24),
+                Area.inset(true, outer, side, 24), Area.inset(true, outer, side, 24));
+            for (const popup of [Qt.size(440 * k, 300 * k), Qt.size(4000, 3000)]) {
+                const o = Placement.popupOrigin("", Qt.rect(0, 0, 0, 0), popup, area);
+                verify(o.x >= outer + side && o.y >= outer + top, "scale " + k + ": the origin is inside");
+                verify(Math.min(o.x + popup.width, area.x + area.width) <= screen.width - outer - side,
+                    "scale " + k + ": the right edge is inside the frame");
+            }
+        }
+        compare(Area.inset(false, 0, 60, 24), 24);
     }
 }

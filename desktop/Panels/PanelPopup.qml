@@ -11,6 +11,7 @@ import qs.Geometry
 import qs.Liquid
 import qs.Services
 import qs.Vogix
+import "lib/area.js" as Area
 
 PanelWindow {
     id: root
@@ -18,10 +19,15 @@ PanelWindow {
     // exclusionMode Ignore places this from the raw screen edge, so the
     // live bar thicknesses are insets — a parked bar reclaims its space
     // immediately.
+    // Under look liquid, inside the frame's inner area; otherwise beside the
+    // bars (LFX18).
+    readonly property bool liquid: Config.look === "liquid"
     readonly property rect area: Placement.freeArea(
         Qt.size(root.screen?.width ?? 0, root.screen?.height ?? 0),
-        BarState.thickness("top"), BarState.thickness("bottom"),
-        BarState.thickness("left"), BarState.thickness("right"))
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.top, BarState.thickness("top")),
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.bottom, BarState.thickness("bottom")),
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.left, BarState.thickness("left")),
+        Area.inset(root.liquid, FrameGeometry.outerMargin, FrameGeometry.right, BarState.thickness("right")))
     readonly property point origin: Placement.popupOrigin(
         Panels.anchorEdge, Panels.anchorRect,
         Qt.size(root.implicitWidth, root.implicitHeight), root.area)
