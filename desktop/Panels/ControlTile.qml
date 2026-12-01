@@ -6,8 +6,6 @@ import QtQuick
 QtObject {
     required property string name
     required property string label
-    // The tile's own mark; "" means the on/off mark (◉ or ○).
-    property string glyph
     property bool on
     property string detail
     property bool present: true

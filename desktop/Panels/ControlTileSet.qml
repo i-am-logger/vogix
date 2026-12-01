@@ -8,10 +8,10 @@ QtObject {
     readonly property ControlTile wifi: ControlTile { name: "wifi"; label: "Wi-Fi" }
     readonly property ControlTile bluetooth: ControlTile { name: "bluetooth"; label: "Bluetooth" }
     readonly property ControlTile quiet: ControlTile { name: "quiet"; label: "Quiet" }
-    readonly property ControlTile night: ControlTile { name: "night"; label: "Night" }
-    readonly property ControlTile awake: ControlTile { name: "awake"; label: "Awake" }
-    readonly property ControlTile power: ControlTile { name: "power"; label: "Power"; glyph: "◑" }
-    readonly property ControlTile theme: ControlTile { name: "theme"; label: "Theme"; glyph: "◐" }
-    readonly property ControlTile display: ControlTile { name: "display"; label: "Display"; glyph: "▣" }
+    readonly property ControlTile night: ControlTile { name: "night"; label: "Night light" }
+    readonly property ControlTile awake: ControlTile { name: "awake"; label: "Stay awake" }
+    readonly property ControlTile power: ControlTile { name: "power"; label: "Power profile" }
+    readonly property ControlTile theme: ControlTile { name: "theme"; label: "Theme" }
+    readonly property ControlTile display: ControlTile { name: "display"; label: "Display" }
     readonly property list<ControlTile> order: [wifi, bluetooth, quiet, night, awake, power, theme, display]
 }

@@ -150,8 +150,7 @@ ColumnLayout {
                     spacing: 0
 
                     PanelLabel {
-                        text: (cell.modelData.glyph !== "" ? cell.modelData.glyph : cell.modelData.on ? "◉" : "○")
-                            + " " + cell.modelData.label
+                        text: cell.modelData.label
                         color: Tokens.color("popup", "foreground")
                     }
 
@@ -170,5 +169,82 @@ ColumnLayout {
                 }
             }
         }
+    }
+
+    // OUT, MIC and LIGHT (the Liquid still): the default sink's and
+    // source's volume and the backlight, each drawn at the level it has and
+    // set by a drag. A level of -1 (no device) draws no row.
+    component LevelSlider: RowLayout {
+        id: slider
+
+        required property string label
+        required property real level
+        signal moved(real level)
+
+        visible: slider.level >= 0
+        Layout.fillWidth: true
+        spacing: Metrics.u
+
+        PanelLabel {
+            text: slider.label
+            color: Tokens.color("popup", "muted")
+            Layout.preferredWidth: Metrics.u * 12
+        }
+
+        Item {
+            Layout.fillWidth: true
+            implicitHeight: Metrics.u * 3
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width
+                height: Metrics.u
+                radius: height / 2
+                color: Tokens.color("popup", "muted")
+            }
+
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width * Math.max(0, Math.min(1, slider.level))
+                height: Metrics.u
+                radius: height / 2
+                color: Tokens.color("popup", "foreground")
+            }
+
+            MouseArea {
+                anchors.fill: parent
+                onPressed: mouse => slider.moved(Math.max(0, Math.min(1, mouse.x / width)))
+                onPositionChanged: mouse => slider.moved(Math.max(0, Math.min(1, mouse.x / width)))
+            }
+        }
+
+        PanelLabel {
+            text: Type.numeral(slider.level * 100, 0) + " %"
+            color: Tokens.color("popup", "muted")
+        }
+    }
+
+    LevelSlider {
+        label: "OUT"
+        level: Audio.sink?.audio?.volume ?? -1
+        onMoved: level => {
+            if (Audio.sink?.audio)
+                Audio.sink.audio.volume = level;
+        }
+    }
+
+    LevelSlider {
+        label: "MIC"
+        level: Audio.source?.audio?.volume ?? -1
+        onMoved: level => {
+            if (Audio.source?.audio)
+                Audio.source.audio.volume = level;
+        }
+    }
+
+    LevelSlider {
+        label: "LIGHT"
+        level: Brightness.level
+        onMoved: level => Brightness.set(level)
     }
 }

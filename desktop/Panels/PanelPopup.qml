@@ -8,6 +8,7 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import qs.Geometry
+import qs.Liquid
 import qs.Services
 import qs.Vogix
 
@@ -44,15 +45,36 @@ PanelWindow {
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: WlrLayer.Overlay
+    // The compositor blurs behind this namespace under look liquid
+    // (nix/modules/appearance/liquid-layers.nix).
+    WlrLayershell.namespace: "vogix-liquid-popup-panel"
     WlrLayershell.keyboardFocus: visible
         ? WlrKeyboardFocus.OnDemand
         : WlrKeyboardFocus.None
 
     Rectangle {
+        id: ground
+
+        readonly property bool liquid: Config.look === "liquid"
+
         anchors.fill: parent
-        color: Tokens.color("popup", "background")
-        border.width: Metrics.hairline(Screen.devicePixelRatio)
+        color: ground.liquid ? "transparent" : Tokens.color("popup", "background")
+        border.width: ground.liquid ? 0 : Metrics.hairline(Screen.devicePixelRatio)
         border.color: Tokens.color("popup", "border")
+
+        // Under look liquid, glass like the windows (the owner: "the popup
+        // window is solid and not glass as the windows, should be same"): the
+        // tint and a one-pixel rim over the compositor's blur, not the frame's
+        // lens. The classic look keeps its solid ground and creates no Glass.
+        Loader {
+            anchors.fill: parent
+            active: ground.liquid
+            sourceComponent: Glass {
+                mode: Glass.Blur
+                radius: Metrics.radiusControl
+                rimWidth: Metrics.hairline(Screen.devicePixelRatio)
+            }
+        }
 
         Loader {
             id: content
@@ -74,6 +96,7 @@ PanelWindow {
                 case "weather": return "WeatherPanel.qml";
                 case "agents": return "AgentsPanel.qml";
                 case "control": return "ControlPanel.qml";
+                case "notifications": return "NotificationsPanel.qml";
                 default: return "";
                 }
             }

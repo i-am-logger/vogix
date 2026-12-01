@@ -87,6 +87,9 @@ let
     (check "LFX3: liquid's desktop.json chrome unchanged (16, 0)" (liquidChrome.gapInner == 16 && liquidChrome.gapOuter == 0))
     (check "VDL14: liquid blurs behind the frame (hyprlang)" (lib.elem "match:namespace ^(vogix-liquid-frame)$, blur true" (liquidHypr.layerrule or [ ])))
     (check "VDL14: liquid blurs behind the frame (Lua)" (builtins.any (r: (r.match.namespace or "") == "^(vogix-liquid-frame)$" && (r.blur or false)) (liquidLua.layer_rule or [ ])))
+    # VDL12: the pop-ups are glass over the same blur.
+    (check "VDL12: liquid blurs behind the panel pop-up (hyprlang)" (lib.elem "match:namespace ^(vogix-liquid-popup-panel)$, blur true" (liquidHypr.layerrule or [ ])))
+    (check "VDL12: liquid blurs behind the notification cards (Lua)" (builtins.any (r: (r.match.namespace or "") == "^(vogix-liquid-popup-notifications)$" && (r.blur or false)) (liquidLua.layer_rule or [ ])))
     (check "VDL14: classic carries no layer rule" (!(classicHypr ? layerrule)))
     (check "VDL14: liquid's fonts include Inter" (builtins.any (p: (p.pname or "") == "inter") ((appModule.fontPackages or (_: [ ])) pkgs)))
     (check "VDL5: classic is unchanged (8, 10, 10, 3)" (classicChrome == { radius = 8; gapInner = 10; gapOuter = 10; focusBorder = 3; }))

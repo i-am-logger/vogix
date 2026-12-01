@@ -1,20 +1,20 @@
 pragma ComponentBehavior: Bound
-// Notification popups, Flight Deck form: a top-right column of framed
-// cards on the focused monitor whose title BREAKS the top border —
-// "APPNAME" on a faint hairline frame, "ALERT :: APPNAME" on a solid
-// danger frame when critical (critical never auto-expires). The 3px
-// drain bar along the bottom runs on a track and shows the card's real
-// remaining lifetime (it resets exactly when the expiry timer does).
-// With background.scanlines the card's ground carries the same scanline
-// texture as the bars. Overflow past maxVisible queues, announced by the
+// Notification popups: a top-right column of glass cards on the focused
+// monitor (VDL12: the tint and a one-pixel rim over the compositor's blur),
+// each titled by its app; a critical card reads "ALERT :: APPNAME" on a
+// danger frame and never auto-expires. The 3px drain bar along the bottom
+// shows the card's real remaining lifetime (it resets exactly when the
+// expiry timer does). Overflow past maxVisible queues, announced by the
 // +N QUEUED line.
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
+import Quickshell.Wayland
 import qs.Bar.widgets
 import qs.Components
 import qs.Geometry
+import qs.Liquid
 import qs.Services
 import qs.Vogix
 import "../Services/lib/notifs.js" as NotifsLib
@@ -58,6 +58,9 @@ PanelWindow {
     // newest card and the queue line stay on screen.
     implicitHeight: Math.min(column.implicitHeight, area.height)
     color: "transparent"
+    // The compositor blurs behind this namespace under look liquid
+    // (nix/modules/appearance/liquid-layers.nix).
+    WlrLayershell.namespace: "vogix-liquid-popup-notifications"
     exclusionMode: ExclusionMode.Ignore
 
     ColumnLayout {
@@ -98,12 +101,26 @@ PanelWindow {
                 Layout.fillWidth: true
                 implicitHeight: frame.implicitHeight + 3
 
+                // Under look liquid, glass like the windows (the owner's "should
+                // be same"): the tint over the compositor's blur. The classic
+                // look keeps its solid ground and creates no Glass.
                 Rectangle {
                     anchors.fill: frame
                     anchors.topMargin: frame.frameTop
+                    visible: Config.look !== "liquid"
                     color: Tokens.color("notification", "background")
 
                     ScanlineOverlay {}
+                }
+
+                Loader {
+                    anchors.fill: frame
+                    anchors.topMargin: frame.frameTop
+                    active: Config.look === "liquid"
+                    sourceComponent: Glass {
+                        mode: Glass.Blur
+                        radius: Metrics.radiusControl
+                    }
                 }
 
                 // The card body's click, beneath the frame so the buttons
@@ -125,7 +142,7 @@ PanelWindow {
                         : Tokens.color("notification", "muted")
                     frameColor: card.critical
                         ? Tokens.color("notification", "urgent")
-                        : Tokens.color("notification", "border")
+                        : Config.look === "liquid" ? "transparent" : Tokens.color("notification", "border")
                     padH: 16
                     padV: 12
 

@@ -9,5 +9,8 @@
     "vogix-liquid-zone-right"
     "vogix-liquid-zone-bottom"
   ];
-  popups = [ ];
+  popups = [
+    "vogix-liquid-popup-panel"
+    "vogix-liquid-popup-notifications"
+  ];
 }
