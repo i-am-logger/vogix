@@ -36,3 +36,10 @@ function nextProfile(profiles, current) {
 function gridWidth(tile, gap) {
     return Columns * tile + (Columns - 1) * gap;
 }
+
+// How strongly an "on" tile tints the glass with the foreground under look
+// liquid: greys only, since "on" is neither selection nor an error (the
+// designer, LFX24); an "off" tile is the plain glass.
+function tileTint(on) {
+    return on ? 0.1 : 0;
+}

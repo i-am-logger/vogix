@@ -142,9 +142,18 @@ ColumnLayout {
                 Layout.preferredHeight: root.tileHeight
                 radius: Metrics.radiusControl
                 // Shape first: filled when on, an outline when off.
-                color: cell.modelData.on ? Tokens.color("popup", "accent") : "transparent"
-                border.width: Math.max(1, Metrics.u / 4)
-                border.color: root.focused === cell.index ? Tokens.color("popup", "foreground") : Tokens.color("popup", "muted")
+                readonly property bool liquid: Config.look === "liquid"
+                readonly property color bright: Tokens.level("foreground", Theme.levels.steps)
+
+                // Under look liquid an "on" tile is greys only (LFX24): a light
+                // foreground tint, a bright one-pixel rim and bright words. The
+                // classic look keeps its accent fill.
+                color: cell.liquid
+                    ? Qt.alpha(Tokens.level("foreground", 0), ControlLib.tileTint(cell.modelData.on))
+                    : cell.modelData.on ? Tokens.color("popup", "accent") : "transparent"
+                border.width: cell.liquid ? 1 : Math.max(1, Metrics.u / 4)
+                border.color: cell.liquid && cell.modelData.on ? cell.bright
+                    : root.focused === cell.index ? Tokens.color("popup", "foreground") : Tokens.color("popup", "muted")
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -154,14 +163,14 @@ ColumnLayout {
                     PanelLabel {
                         text: cell.modelData.label
                         Layout.fillWidth: true
-                        color: Tokens.color("popup", "foreground")
+                        color: cell.liquid && cell.modelData.on ? cell.bright : Tokens.color("popup", "foreground")
                     }
 
                     PanelLabel {
                         text: cell.modelData.detail
                         Layout.fillWidth: true
                         font.pixelSize: Type.px(Type.caption, Metrics.body)
-                        color: Tokens.color("popup", "muted")
+                        color: cell.liquid && cell.modelData.on ? cell.bright : Tokens.color("popup", "muted")
                     }
                 }
 

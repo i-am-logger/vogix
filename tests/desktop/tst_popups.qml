@@ -76,4 +76,11 @@ TestCase {
         }
         compare(Area.inset(false, 0, 60, 24), 24);
     }
+
+    // LFX24: an "on" tile is greys only, a light foreground tint over the
+    // glass; an "off" tile is the plain glass.
+    function test_an_on_tile_is_a_light_tint() {
+        compare(Control.tileTint(true), 0.1);
+        compare(Control.tileTint(false), 0);
+    }
 }
