@@ -10,10 +10,10 @@ import qs.Vogix
 QtObject {
     readonly property int outerMargin: Config.chrome.gapOuter
     readonly property int radius: Config.chrome.radius
-    readonly property int top: Metrics.px(40)
-    readonly property int bottom: Metrics.px(48)
-    readonly property int left: Metrics.px(64)
-    readonly property int right: Metrics.px(64)
+    readonly property int top: Metrics.frameTop
+    readonly property int bottom: Metrics.frameBottom
+    readonly property int left: Metrics.frameSide
+    readonly property int right: Metrics.frameSide
     // The space a cell inside a side may use: the side less its padding.
     readonly property int padding: Metrics.px(6)
     readonly property int railInnerWidth: right - 2 * padding

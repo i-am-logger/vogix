@@ -23,9 +23,4 @@ TestCase {
         compare(Frame.zone(8, sides, "right"), 72);
     }
 
-    function test_the_ring_path_has_an_outer_and_an_inner_loop(): void {
-        const svg = Frame.ringPath(1920, 1080, 8, sides, 12);
-        compare((svg.match(/M/g) ?? []).length, 2);
-        verify(svg.indexOf("A 12 12") >= 0);
-    }
 }

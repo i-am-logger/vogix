@@ -5,7 +5,6 @@ pragma ComponentBehavior: Bound
 // through. The four surfaces load into their places on the ring.
 import QtQuick
 import QtQuick.Effects
-import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
 import qs.Vogix
@@ -55,25 +54,21 @@ PanelWindow {
         height: root.area.height
     }
 
-    // No rim on the frame, a shadow only (new-desktop-gap.md, the designer's
-    // answer): the ring lifts off the wallpaper without a drawn edge.
-    Shape {
+    // The ring is one Glass with the window area cut out: no rim on the frame,
+    // a shadow only (new-desktop-gap.md, the designer's answer). Its outer
+    // corner is Metrics.radiusFrame.
+    Glass {
         anchors.fill: parent
-        preferredRendererType: Shape.CurveRenderer
+        anchors.margins: FrameGeometry.outerMargin
+        radius: Metrics.radiusFrame
+        cutout: Qt.rect(root.area.x - FrameGeometry.outerMargin, root.area.y - FrameGeometry.outerMargin, root.area.width, root.area.height)
+        cutoutRadius: FrameGeometry.radius
+        rimWidth: 0
         layer.enabled: true
         layer.effect: MultiEffect {
             shadowEnabled: true
             shadowBlur: 0.8
             shadowColor: Qt.alpha(Tokens.level("background", -2), 0.7)
-        }
-
-        ShapePath {
-            fillRule: ShapePath.OddEvenFill
-            fillColor: Qt.alpha(Tokens.level("background", 0), 0.55)
-            strokeWidth: 0
-            PathSvg {
-                path: Frame.ringPath(root.width, root.height, FrameGeometry.outerMargin, root.sides(), FrameGeometry.radius)
-            }
         }
     }
 
