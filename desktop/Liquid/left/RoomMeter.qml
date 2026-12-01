@@ -61,17 +61,17 @@ Column {
         anchors.horizontalCenter: parent.horizontalCenter
 
         NumericText {
+            id: number
+
             text: Rail.number(root.db, root.floorDb)
             widestText: Rail.number(root.floorDb, root.floorDb)
             font.pixelSize: root.numberSize
             font.weight: Font.DemiBold
             color: Tokens.color("bar", "foreground")
-            anchors.baseline: unit.baseline
         }
 
         Text {
-            id: unit
-
+            anchors.baseline: number.baseline
             text: Rail.Unit
             textFormat: Text.PlainText
             font.pixelSize: root.unitSize

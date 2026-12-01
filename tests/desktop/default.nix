@@ -60,6 +60,12 @@ pkgs.runCommand "vogix-desktop-logic"
     echo "Metrics types a frame band: it belongs in desktop.json's chrome"; exit 1
   fi
 
+  # The left rail's dB number sits on its own line beneath the meter
+  # (LFX32): the small unit takes the number's baseline, never the number the
+  # unit's, which lifts the number's top into the meter.
+  grep -q 'anchors.baseline: number.baseline' "$qml/Liquid/left/RoomMeter.qml" \
+    || { echo "RoomMeter: the dB number takes the unit's baseline and rises into the meter"; exit 1; }
+
   # Every mark is drawn by Glyph (LFX1): a font codepoint from the private-use
   # areas draws as an empty box wherever that font is missing, and a mark name
   # the set lacks draws nothing.
