@@ -14,13 +14,18 @@
 #   frame-up        the frame covers the output on the top layer; every
 #                   edge reserves space, held by a zone of that thickness
 #   windows-inside  three tiled windows fill the reserved area's inside,
-#                   their rims touching the frame with no gap
+#                   their rims touching the frame with no gap; none
+#                   leaves it, and neighbours sit the shell's inner gap
+#                   apart, rim to rim; the boxes are printed
 #   click-through   a click in the middle of the frame's surface, and one
 #                   just inside each of its four inner corners, reaches
 #                   the window's program; focus follows the click
 #   keys-through    typing reaches the focused window while the frame is up
 #   fullscreen      a fullscreen window covers the frame, the ring's place
 #                   included, and leaving fullscreen brings the frame back
+#   pointer-marks   the pointer shot at two known spots, to tell its
+#                   picture from the desktop's; the stills park it in the
+#                   corner
 #   still-stack, still-control, still-quiet
 #                   three states of the accepted picture, each taken once
 #                   its pop-up is mapped
@@ -296,14 +301,17 @@ pkgs.testers.nixosTest {
             self.run("hyprctl dispatch " + shlex.quote(f'hl.dsp.exec_cmd("${pane} {title}")'))
             self.until(lambda: len(self.clients()) == count + 1, 30, f"the {title} window opens")
 
-        def click(self, x: int, y: int) -> None:
+        def pointer_to(self, x: int, y: int) -> None:
             for _ in range(6):
                 cx, cy = (int(float(v)) for v in self.run("hyprctl cursorpos").split(","))
                 if (cx, cy) == (x, y):
-                    self.run("wlrctl pointer click left")
                     return
                 self.run(f"wlrctl pointer move {x - cx} {y - cy}")
             raise Exception(f"pointer did not reach {x},{y}")
+
+        def click(self, x: int, y: int) -> None:
+            self.pointer_to(x, y)
+            self.run("wlrctl pointer click left")
 
 
     def centre(c: dict[str, Any]) -> tuple[int, int]:
@@ -351,7 +359,33 @@ pkgs.testers.nixosTest {
                  "top": min(c["at"][1] for c in windows) - rim,
                  "right": max(c["at"][0] + c["size"][0] for c in windows) + rim,
                  "bottom": max(c["at"][1] + c["size"][1] for c in windows) + rim}
+        gaps = json.loads(d.run("jq -c '[.. | .gapInner? | numbers] | unique' ~/.local/state/vogix/desktop.json"))
+        print(f"windows-inside: reserved {r}; the frame's inside {inside}; rim {rim}; the shell's inner gap {gaps}")
+        for c in windows:
+            print(f"windows-inside: {c['title']} at {c['at']} size {c['size']}")
+
+        def rimmed(c: dict[str, Any], axis: int) -> tuple[int, int]:
+            return c["at"][axis] - rim, c["at"][axis] + c["size"][axis] + rim
+
+        # No window, rim included, leaves the frame's inside.
+        low, high = (inside["left"], inside["top"]), (inside["right"], inside["bottom"])
+        out = [c["title"] for c in windows for axis in (0, 1)
+               if rimmed(c, axis)[0] < low[axis] or rimmed(c, axis)[1] > high[axis]]
+        assert not out, f"windows leave the frame's inside {inside} (rim {rim}): {sorted(set(out))}"
         assert reach == inside, f"the windows (rim {rim}) reach {reach}; the frame's inside is {inside}"
+        # Each window's nearest neighbour on either axis sits the shell's inner
+        # gap away, rim to rim.
+        assert len(gaps) == 1, f"desktop.json holds no single inner gap: {gaps}"
+        between = {}
+        for a in windows:
+            for axis in (0, 1):
+                beside = [rimmed(b, axis)[0] - rimmed(a, axis)[1] for b in windows
+                          if rimmed(b, axis)[0] >= rimmed(a, axis)[1]
+                          and rimmed(a, 1 - axis)[0] < rimmed(b, 1 - axis)[1] and rimmed(b, 1 - axis)[0] < rimmed(a, 1 - axis)[1]]
+                if beside:
+                    between[f"{a['title']} {'xy'[axis]}"] = min(beside)
+        print(f"windows-inside: rim to rim {between}")
+        assert between and set(between.values()) == {gaps[0]}, f"rims are {between} px apart; the shell's inner gap is {gaps[0]}"
         for a in windows:
             for b in windows:
                 apart = (a["at"][0] + a["size"][0] <= b["at"][0] or b["at"][0] + b["size"][0] <= a["at"][0]
@@ -521,6 +555,15 @@ pkgs.testers.nixosTest {
         assert after == before, f"the windows changed over a shell restart: {before} -> {after}"
 
 
+    def gate_pointer_marks(d: Desktop) -> None:
+        # The pointer at two known spots, so a reader of the stills can tell
+        # the pointer's picture from the desktop's.
+        for name, (x, y) in {"pointer-a": (480, 300), "pointer-b": (1440, 780)}.items():
+            d.pointer_to(x, y)
+            time.sleep(1)
+            d.m.screenshot(name)
+
+
     def still(d: Desktop, name: str, what: str, show: Callable[[], Any]) -> None:
         # Back to the bare frame, then the state, taken once its pop-up is mapped.
         d.attempt("vogix desktop panel --close; vogix desktop notify dnd off; vogix desktop notify dismiss --all")
@@ -530,6 +573,8 @@ pkgs.testers.nixosTest {
         d.until(lambda: not {s["address"] for s in d.layers()} <= d.bare, 10, what)
         # The volume pill shows on a change.
         d.run("wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.60 && wpctl set-volume @DEFAULT_AUDIO_SINK@ 0.62")
+        # The pointer waits in the corner, so the still shows the desktop only.
+        d.pointer_to(d.width - 1, d.height - 1)
         time.sleep(1)
         d.m.screenshot(name)
 
@@ -565,6 +610,7 @@ pkgs.testers.nixosTest {
     gate("click-through", lambda: gate_click_through(desk))
     gate("keys-through", lambda: gate_keys_through(desk))
     gate("fullscreen", lambda: gate_fullscreen(desk))
+    gate("pointer-marks", lambda: gate_pointer_marks(desk))
     gate("still-stack", lambda: still(desk, "liquid-stack", "the notification cards are mapped", lambda: show_stack(desk)))
     gate("still-control", lambda: still(desk, "liquid-control", "the control panel is mapped",
                                         lambda: desk.run("vogix desktop panel control")))
