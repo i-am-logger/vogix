@@ -21,6 +21,7 @@ Item {
             peaks: [Peaks.outCapL, Peaks.outCapR]
             db: Peaks.outActive ? Peaks.dbOf(Peaks.outLevel) : NaN
             floorDb: Peaks.floorDb
+            cell: FrameGeometry.railInnerWidth
             anchors.horizontalCenter: parent.horizontalCenter
         }
 
@@ -30,6 +31,7 @@ Item {
             peaks: [Peaks.micCap]
             db: Peaks.micActive ? Peaks.dbOf(Peaks.micLevel) : NaN
             floorDb: Peaks.floorDb
+            cell: FrameGeometry.railInnerWidth
             anchors.horizontalCenter: parent.horizontalCenter
         }
     }

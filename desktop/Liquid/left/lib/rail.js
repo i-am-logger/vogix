@@ -14,3 +14,21 @@ function readout(db, floorDb) {
 function widest(floorDb) {
     return readout(floorDb, floorDb);
 }
+
+// The readout as two parts, drawn apart: the number and its unit.
+const Unit = "dB";
+
+function number(db, floorDb) {
+    return readout(db, floorDb).replace(" " + Unit, "");
+}
+
+// The prototype's meters in its rail cell (concept.html:316, :344, :31-32):
+// each part as its share of the cell's width, so a wider or narrower cell
+// (desktop.json's chrome) carries them along.
+const Prototype = { cell: 100, bar: 16, pairGap: 8, number: 22, unit: 12, label: 11 };
+
+function sizes(cell) {
+    const share = n => Math.round(n * cell / Prototype.cell);
+    return { bar: share(Prototype.bar), pairGap: share(Prototype.pairGap), number: share(Prototype.number),
+        unit: share(Prototype.unit), label: share(Prototype.label) };
+}

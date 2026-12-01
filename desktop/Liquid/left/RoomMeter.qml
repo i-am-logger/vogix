@@ -18,19 +18,27 @@ Column {
     // The level beneath, in dB: NaN while the monitor isn't capturing.
     required property real db
     required property real floorDb
+    // The rail cell's width (FrameGeometry.railInnerWidth): every size follows it.
+    required property real cell
+
+    readonly property int barWidth: Rail.sizes(cell).bar
+    readonly property int pairGap: Rail.sizes(cell).pairGap
+    readonly property int numberSize: Rail.sizes(cell).number
+    readonly property int unitSize: Rail.sizes(cell).unit
+    readonly property int labelSize: Rail.sizes(cell).label
 
     spacing: Metrics.unit
 
     Text {
         text: root.label
         textFormat: Text.PlainText
-        font.pixelSize: Metrics.micro
+        font.pixelSize: root.labelSize
         color: Tokens.color("meter", "label")
         anchors.horizontalCenter: parent.horizontalCenter
     }
 
     Row {
-        spacing: Metrics.unit
+        spacing: root.pairGap
         anchors.horizontalCenter: parent.horizontalCenter
 
         Repeater {
@@ -41,17 +49,33 @@ Column {
 
                 required property int index
 
+                width: root.barWidth
                 value: root.levels[meter.index]
                 peak: root.peaks[meter.index]
             }
         }
     }
 
-    NumericText {
-        text: Rail.readout(root.db, root.floorDb)
-        widestText: Rail.widest(root.floorDb)
-        font.pixelSize: Metrics.micro
-        color: Tokens.color("meter", "label")
+    Row {
+        spacing: Metrics.unit / 2
         anchors.horizontalCenter: parent.horizontalCenter
+
+        NumericText {
+            text: Rail.number(root.db, root.floorDb)
+            widestText: Rail.number(root.floorDb, root.floorDb)
+            font.pixelSize: root.numberSize
+            font.weight: Font.DemiBold
+            color: Tokens.color("bar", "foreground")
+            anchors.baseline: unit.baseline
+        }
+
+        Text {
+            id: unit
+
+            text: Rail.Unit
+            textFormat: Text.PlainText
+            font.pixelSize: root.unitSize
+            color: Tokens.color("meter", "label")
+        }
     }
 }
