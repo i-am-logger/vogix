@@ -18,6 +18,16 @@ TestCase {
         compare(r.height, 1080 - 48 - 56);
     }
 
+    // Nothing the frame draws enters the reserved area (LFX8): its shadow is
+    // masked to a hole exactly the window area, side by side.
+    function test_the_shadow_hole_is_the_reserved_area(): void {
+        const hole = Frame.shadowHole(1920, 1080, 8, sides);
+        compare(hole.x, Frame.zone(8, sides, "left"));
+        compare(hole.y, Frame.zone(8, sides, "top"));
+        compare(1920 - hole.x - hole.width, Frame.zone(8, sides, "right"));
+        compare(1080 - hole.y - hole.height, Frame.zone(8, sides, "bottom"));
+    }
+
     function test_each_zone_reserves_margin_and_side(): void {
         compare(Frame.zone(8, sides, "top"), 48);
         compare(Frame.zone(8, sides, "right"), 72);

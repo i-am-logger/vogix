@@ -57,8 +57,19 @@ PanelWindow {
     // The ring is one Glass with the window area cut out: no rim on the frame,
     // a shadow only (new-desktop-gap.md, the designer's answer). Its outer
     // corner is Metrics.radiusFrame.
-    Glass {
+    // Everything the frame draws is masked to outside the window area (LFX8;
+    // gdl21: no frame shadow falls inside the ring), so its shadow lifts the
+    // outer edge only and the windows sit level with the frame.
+    Item {
         anchors.fill: parent
+        layer.enabled: true
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: holeMask
+        }
+
+        Glass {
+            anchors.fill: parent
         anchors.margins: FrameGeometry.outerMargin
         radius: Metrics.radiusFrame
         cutout: Qt.rect(root.area.x - FrameGeometry.outerMargin, root.area.y - FrameGeometry.outerMargin, root.area.width, root.area.height)
@@ -69,6 +80,32 @@ PanelWindow {
             shadowEnabled: true
             shadowBlur: 0.8
             shadowColor: Qt.alpha(Tokens.level("background", -2), 0.7)
+        }
+    }
+    }
+
+    Canvas {
+        id: holeMask
+
+        readonly property rect holeRect: {
+            const r = Frame.shadowHole(root.width, root.height, FrameGeometry.outerMargin, root.sides());
+            return Qt.rect(r.x, r.y, r.width, r.height);
+        }
+
+        anchors.fill: parent
+        visible: false
+        layer.enabled: true
+        onHoleRectChanged: requestPaint()
+        onPaint: {
+            const ctx = getContext("2d");
+            ctx.reset();
+            // The mask reads alpha only; any theme role paints it.
+            ctx.fillStyle = Tokens.level("foreground", 0);
+            ctx.fillRect(0, 0, width, height);
+            ctx.globalCompositeOperation = "destination-out";
+            ctx.beginPath();
+            ctx.roundedRect(holeRect.x, holeRect.y, holeRect.width, holeRect.height, FrameGeometry.radius, FrameGeometry.radius);
+            ctx.fill();
         }
     }
 

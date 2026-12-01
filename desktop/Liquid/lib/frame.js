@@ -12,3 +12,10 @@ function inner(width, height, margin, sides) {
     return { x: x, y: y, width: width - x - zone(margin, sides, "right"), height: height - y - zone(margin, sides, "bottom") };
 }
 
+
+// The hole the frame's drawing is masked to (LFX8): exactly the window
+// area, so nothing the frame draws, its shadow included, enters the space
+// the zones reserve.
+function shadowHole(width, height, margin, sides) {
+    return inner(width, height, margin, sides);
+}
