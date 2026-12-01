@@ -39,13 +39,11 @@ Singleton {
     // never a number at the use site. A control tile's world material, 2 u
     // (06-control.md, Tiles).
     readonly property real radiusControl: 2 * u
-    // The Liquid frame (VDL2): its sides, tuned at the shipped type root, and
-    // its outer corner, the window chrome's radius grown by the thinnest side
-    // so the band keeps an even curve. FrameGeometry reads them.
-    readonly property real frameTop: px(40)
-    readonly property real frameBottom: px(48)
-    readonly property real frameSide: px(64)
-    readonly property real radiusFrame: Config.chrome.radius + Math.min(frameTop, frameBottom, frameSide)
+    // The Liquid frame's outer corner (VDL2): the window chrome's radius
+    // grown by the thinnest band, so the band keeps an even curve. The bands
+    // are desktop.json's chrome (LFX16), the one source the zones read too.
+    readonly property real radiusFrame: Config.chrome.radius
+        + px(Math.min(Config.chrome.frameTop, Config.chrome.frameBottom, Config.chrome.frameSide))
 
     // A size tuned in pixels at the shipped type root (21), following the
     // actual root: Metrics.px(440) is 440 at the default and scales with

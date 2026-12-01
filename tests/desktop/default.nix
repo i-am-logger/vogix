@@ -40,6 +40,16 @@ pkgs.runCommand "vogix-desktop-logic"
     fi
   done
 
+  # The Liquid frame's bands have one home, desktop.json's chrome (LFX16):
+  # FrameGeometry reads each from Config, and Metrics types none.
+  for key in frameTop frameBottom frameSide frameSidePadding; do
+    grep -q "Config\.chrome\.$key" "$qml/Liquid/FrameGeometry.qml" \
+      || { echo "FrameGeometry does not read chrome.$key"; exit 1; }
+  done
+  if grep -nE 'frame(Top|Bottom|Side)[^:]*: *px\(' "$qml/Vogix/Metrics.qml"; then
+    echo "Metrics types a frame band: it belongs in desktop.json's chrome"; exit 1
+  fi
+
   # Every mark is drawn by Glyph (LFX1): a font codepoint from the private-use
   # areas draws as an empty box wherever that font is missing, and a mark name
   # the set lacks draws nothing.

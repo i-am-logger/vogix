@@ -6,17 +6,21 @@ pragma Singleton
 // root through Metrics.
 import QtQuick
 import qs.Vogix
+import "lib/frame.js" as Frame
 
 QtObject {
     readonly property int outerMargin: Config.chrome.gapOuter
     readonly property int radius: Config.chrome.radius
-    readonly property int top: Metrics.frameTop
-    readonly property int bottom: Metrics.frameBottom
-    readonly property int left: Metrics.frameSide
-    readonly property int right: Metrics.frameSide
+    // Each band is desktop.json's chrome (LFX16), in px at the shipped type
+    // root: the one source Nix writes, so no band is typed here.
+    readonly property int top: Metrics.px(Config.chrome.frameTop)
+    readonly property int bottom: Metrics.px(Config.chrome.frameBottom)
+    readonly property int left: Metrics.px(Config.chrome.frameSide)
+    readonly property int right: Metrics.px(Config.chrome.frameSide)
     // The space a cell inside a side may use: the side less its padding.
+    readonly property int sidePadding: Metrics.px(Config.chrome.frameSidePadding)
     readonly property int padding: Metrics.px(6)
-    readonly property int railInnerWidth: right - 2 * padding
+    readonly property int railInnerWidth: Frame.sideInner(right, sidePadding)
     readonly property int barInnerHeight: top - 2 * padding
     readonly property int deckInnerHeight: bottom - 2 * padding
 }

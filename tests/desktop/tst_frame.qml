@@ -8,14 +8,17 @@ import "../../desktop/Liquid/lib/frame.js" as Frame
 TestCase {
     name: "Frame"
 
-    readonly property var sides: ({ top: 40, bottom: 48, left: 64, right: 64 })
+    // The Liquid bands at the 1080p reference (LFX15, concept.html:43, :168,
+    // :171, flush per :196-197), with the side column's padding (:175).
+    readonly property var sides: ({ top: 60, bottom: 76, left: 132, right: 132 })
+    readonly property int sidePadding: 16
 
     function test_inner_area_is_the_screen_less_margin_and_sides(): void {
         const r = Frame.inner(1920, 1080, 8, sides);
-        compare(r.x, 72);
-        compare(r.y, 48);
-        compare(r.width, 1920 - 72 - 72);
-        compare(r.height, 1080 - 48 - 56);
+        compare(r.x, 140);
+        compare(r.y, 68);
+        compare(r.width, 1920 - 140 - 140);
+        compare(r.height, 1080 - 68 - 84);
     }
 
     // Nothing the frame draws enters the reserved area (LFX8): its shadow is
@@ -29,8 +32,15 @@ TestCase {
     }
 
     function test_each_zone_reserves_margin_and_side(): void {
-        compare(Frame.zone(8, sides, "top"), 48);
-        compare(Frame.zone(8, sides, "right"), 72);
+        compare(Frame.zone(8, sides, "top"), 68);
+        compare(Frame.zone(8, sides, "bottom"), 84);
+        compare(Frame.zone(8, sides, "left"), 140);
+        compare(Frame.zone(8, sides, "right"), 140);
+    }
+
+    // The rail's cells get the side column less its padding: 100 at 1080p.
+    function test_a_side_cell_is_the_column_less_its_padding(): void {
+        compare(Frame.sideInner(sides.right, sidePadding), 100);
     }
 
 }

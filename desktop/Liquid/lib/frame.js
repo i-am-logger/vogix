@@ -19,3 +19,9 @@ function inner(width, height, margin, sides) {
 function shadowHole(width, height, margin, sides) {
     return inner(width, height, margin, sides);
 }
+
+// The width a cell inside a side column may use (LFX16): the side less its
+// padding on both edges.
+function sideInner(side, padding) {
+    return side - 2 * padding;
+}
