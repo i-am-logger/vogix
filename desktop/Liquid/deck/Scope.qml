@@ -1,6 +1,6 @@
 // The deck's live scope (VDL11): the sink monitor's waveform
 // (qs.Services.Waveform), unboxed, its trace in foreground-bright while
-// something plays and the flat line at rest in the foreground colour. It
+// something plays and the flat line at rest dimmed to foreground -4. It
 // redraws on each new waveform; it holds the sample tap only while it is on
 // screen and viewable, and the tap captures only while something plays.
 import QtQuick
@@ -21,7 +21,7 @@ Shape {
 
     ShapePath {
         strokeWidth: 1.5
-        strokeColor: root.live ? Tokens.level("foreground", Theme.levels.steps) : Tokens.level("foreground", 0)
+        strokeColor: Tokens.level("foreground", DeckLogic.scopeLevel(root.live, Theme.levels.steps))
         fillColor: "transparent"
         joinStyle: ShapePath.RoundJoin
         capStyle: ShapePath.RoundCap

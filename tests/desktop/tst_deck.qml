@@ -71,6 +71,12 @@ TestCase {
         compare(Pill.glyph("keyboard", false), "");
     }
 
+    function test_the_scope_at_rest_is_dimmed_and_bright_with_signal(): void {
+        // silence is true state: the flat line stays, at foreground -4
+        compare(Deck.scopeLevel(false, 10), -4);
+        compare(Deck.scopeLevel(true, 10), 10);
+    }
+
     function test_the_scope_samples_only_while_on_screen_and_viewable(): void {
         // a locked session is not viewable, so the deck holds no tap then
         verify(Deck.samples(true, true));

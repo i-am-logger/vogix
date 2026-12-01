@@ -45,3 +45,12 @@ function trace(samples, width, height) {
 function powerX(railWidth, buttonWidth) {
     return -railWidth / 2 - buttonWidth / 2;
 }
+
+// The level of the scope's trace on the foreground scale (DS §4): bright
+// while there is signal; at rest the flat line stays, since silence is true
+// state, dimmed toward the background.
+const restingLevel = -4;
+
+function scopeLevel(live, steps) {
+    return live ? steps : restingLevel;
+}
