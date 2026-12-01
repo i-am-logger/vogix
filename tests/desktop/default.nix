@@ -8,7 +8,7 @@
 
 pkgs.runCommand "vogix-desktop-logic"
 {
-  nativeBuildInputs = [ pkgs.qt6.qtdeclarative ];
+  nativeBuildInputs = [ pkgs.qt6.qtdeclarative pkgs.jq ];
   inherit qml;
   tests = ./.;
 } ''
@@ -21,10 +21,20 @@ pkgs.runCommand "vogix-desktop-logic"
   ln -s "$qml" stage/desktop
   ln -s "$qml" stage/qs
   cp -r "$tests" stage/tests/desktop
+  chmod -R u+w stage/tests/desktop
+
+  # The chrome values the shell reads, from the default desktop.json the
+  # flake pins (desktop-json.pin.json): a width test takes the frame's side
+  # from its one home, never a copy.
+  jq -r '".pragma library\nvar frameSide = \(.chrome.frameSide);\nvar frameSidePadding = \(.chrome.frameSidePadding);"' \
+    ${../../nix/modules/desktop/desktop-json.pin.json} > stage/tests/desktop/chrome.js
 
   export HOME=$TMPDIR
   export LC_ALL=C.UTF-8
   export QT_QPA_PLATFORM=offscreen
+  # A real font, the one the gate's VM draws with, so a width test measures
+  # text (tst_right_rail_fit); with none every width is 0.
+  export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}
   export QT_PLUGIN_PATH=${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}
   qmltestrunner -input stage/tests/desktop \
     -import "$PWD/stage" \
