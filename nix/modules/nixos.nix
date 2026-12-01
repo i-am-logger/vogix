@@ -327,7 +327,7 @@ in
           else
             { };
         fontFamily =
-          if hmVogixCfg != null then hmVogixCfg.desktop.font.family else "monospace";
+          if hmVogixCfg != null then hmVogixCfg.desktop.font.greeterFamily else "monospace";
         sddmTheme = pkgs.callPackage ../packages/vogix-sddm-theme.nix {
           conf = semantic // { font = fontFamily; };
         };

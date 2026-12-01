@@ -943,6 +943,9 @@ in
     (mkIf (acfg.look == "liquid") {
       home.packages = (import ../appearance { inherit lib; }).fontPackages pkgs;
       fonts.fontconfig.enable = lib.mkDefault true;
+      # Words in Inter (desktop/Vogix/lib/type.js's family), by mkDefault, so a
+      # family he sets wins; the greeter keeps its own (desktop.font.greeterFamily).
+      programs.vogix.desktop.font.family = lib.mkDefault "Inter";
     })
     # zathura and mpv (AP8): Home Manager owns zathurarc and mpv.conf; each
     # includes vogix's file (zathura before the user's extraConfig; mpv through

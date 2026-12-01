@@ -52,7 +52,7 @@ let
     };
   };
   # Liquid's type scale (VDL14; apps-desktop's desktop/Vogix/lib/type.js family "Inter").
-  fontPackages = pkgs: [ pkgs.inter ];
+  fontPackages = pkgs: [ pkgs.inter pkgs.jetbrains-mono ];
   # Hyprland's gaps for a look (LFX3). Hyprland insets every tile by gaps_in on each
   # inner side (src/layout/target/WindowTarget.cpp:200-203) and keeps the border
   # inside the tile (the Liquid gate), so border-to-border is 2 x gaps_in: under

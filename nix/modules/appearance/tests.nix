@@ -94,6 +94,7 @@ let
     (check "VDL12: liquid blurs behind the notification cards (Lua)" (builtins.any (r: (r.match.namespace or "") == "^(vogix-liquid-popup-notifications)$" && (r.blur or false)) (liquidLua.layer_rule or [ ])))
     (check "VDL14: classic carries no layer rule" (!(classicHypr ? layerrule)))
     (check "VDL14: liquid's fonts include Inter" (builtins.any (p: (p.pname or "") == "inter") ((appModule.fontPackages or (_: [ ])) pkgs)))
+    (check "LFX22: liquid's fonts include JetBrains Mono" (builtins.any (p: (p.pname or "") == "jetbrains-mono") ((appModule.fontPackages or (_: [ ])) pkgs)))
     (check "VDL5: classic is unchanged (8, 10, 10, 3)" (builtins.intersectAttrs { radius = 0; gapInner = 0; gapOuter = 0; focusBorder = 0; } classicChrome == { radius = 8; gapInner = 10; gapOuter = 10; focusBorder = 3; }))
     (check "VDL5: liquid meets the frame (16, 16, 0, 3)" (builtins.intersectAttrs { radius = 0; gapInner = 0; gapOuter = 0; focusBorder = 0; } liquidChrome == { radius = 16; gapInner = 16; gapOuter = 0; focusBorder = 3; }))
     (assertEq "VDL5: an explicit gaps.outer wins under liquid" 5 (liquidOwn.gapOuter or (-1)))

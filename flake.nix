@@ -278,6 +278,53 @@
           # setting was silently discarded and the render always used
           # defaults.nix. This evaluates a real home-manager configuration and
           # asserts a non-default gap survives into the config text.
+          # Liquid's words font (LFX22): under look liquid the desktop font
+          # family defaults to Inter (mkDefault, so a family he sets wins), and
+          # classic keeps the shipped family. The greeter gets his family if he
+          # set one, else the shipped family, under either look (Inter is a
+          # home package; the greeter runs outside his home).
+          desktop-font-family =
+            let
+              shipped = (import ./nix/modules/desktop/defaults.nix { }).font.family;
+              fontOf = look: own: (home-manager.lib.homeManagerConfiguration {
+                inherit pkgs;
+                modules = [
+                  self.homeManagerModules.default
+                  {
+                    home = {
+                      username = "t";
+                      homeDirectory = "/home/t";
+                      stateVersion = "24.11";
+                    };
+                    programs.vogix = {
+                      enable = true;
+                      appearance = {
+                        inherit look;
+                        theme = "yoga";
+                        variant = "night";
+                        prebuiltThemes = [ "yoga" ];
+                      };
+                      enableDaemon = false;
+                      desktop.font = pkgs.lib.optionalAttrs (own != null) { family = own; };
+                    };
+                  }
+                ];
+              }).config.programs.vogix.desktop.font;
+              seen = font: { inherit (font) family; greeterFamily = font.greeterFamily or null; };
+              cases = [
+                { name = "liquid, unset"; got = seen (fontOf "liquid" null); want = { family = "Inter"; greeterFamily = shipped; }; }
+                { name = "classic, unset"; got = seen (fontOf "classic" null); want = { family = shipped; greeterFamily = shipped; }; }
+                { name = "liquid, his"; got = seen (fontOf "liquid" "Own Sans"); want = { family = "Own Sans"; greeterFamily = "Own Sans"; }; }
+                { name = "classic, his"; got = seen (fontOf "classic" "Own Sans"); want = { family = "Own Sans"; greeterFamily = "Own Sans"; }; }
+              ];
+              wrong = builtins.filter (c: c.got != c.want) cases;
+            in
+            assert wrong == [ ] || throw "desktop font family: ${builtins.toJSON wrong}";
+            pkgs.runCommand "vogix-desktop-font-family" { } ''
+              echo "liquid's words font and the greeter's family hold"
+              touch $out
+            '';
+
           appearance-options =
             let
               hmConf = home-manager.lib.homeManagerConfiguration {

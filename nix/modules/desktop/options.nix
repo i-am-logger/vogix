@@ -182,7 +182,8 @@ in
   desktop = mkOption {
     description = "The vogix desktop shell.";
     default = { };
-    type = types.submodule {
+    # `submodule` reads the font family's own priority (greeterFamily, LFX22).
+    type = types.submodule (submodule: {
       options = {
         enable = mkEnableOption "the vogix desktop shell (bar, notifications, lock, launcher)";
 
@@ -209,6 +210,20 @@ in
             type = types.str;
             default = defaults.font.family;
             description = "Shell UI font family.";
+          };
+          # The greeter runs outside his home, where liquid's Inter (a home
+          # package) is not installed: it gets his family if he set one (a
+          # definition above mkDefault's priority), else the shipped family,
+          # under either look (LFX22, the architect's call).
+          greeterFamily = mkOption {
+            type = types.str;
+            internal = true;
+            readOnly = true;
+            default =
+              if submodule.options.font.family.highestPrio < 1000
+              then submodule.config.font.family
+              else defaults.font.family;
+            description = "The greeter's font family: his own, else the shipped one.";
           };
           size = mkOption {
             type = types.ints.positive;
@@ -602,6 +617,6 @@ in
           '';
         };
       };
-    };
+    });
   };
 }
