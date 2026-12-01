@@ -115,6 +115,15 @@ in
     description = "Window border size in pixels.";
   };
 
+  # The desktop's look (VDL5; the architect's plan, row 2): classic is today's
+  # desktop, liquid the new vogix desktop's window frame. A closed set; the
+  # shell reads it from desktop.json as Config.look.
+  look = mkOption {
+    type = types.enum [ "classic" "liquid" ];
+    default = "classic";
+    description = "The desktop look: classic (today's) or liquid (the new vogix desktop).";
+  };
+
   # Curated backgrounds merged onto each variant's always-present generated
   # one, keyed <theme>.<variant>. This is the drop-in point for the
   # vogix-backgrounds data repo (and for host-local additions); every entry

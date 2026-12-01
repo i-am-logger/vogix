@@ -56,7 +56,13 @@ let
   fromTokens = (planted.mkHyprlandConfig { }).settings;
   overridden = (planted.mkHyprlandConfig { gaps.inner = 1; borderSize = 5; }).settings;
 
+  # VDL5: the look is a closed set, classic or liquid, classic by default.
+  lookOption = (import ./options.nix { inherit lib; }).look or { };
+
   tests = [
+    (assertEq "VDL5: look defaults to classic" "classic" (lookOption.default or ""))
+    (check "VDL5: look accepts liquid" ((lookOption.type or lib.types.str).check "liquid" && lookOption ? type))
+    (check "VDL5: look refuses anything else" (lookOption ? type && !(lookOption.type.check "glass")))
     (assertEq "CH1: rounding is the window.radius token" 13 fromTokens.decoration.rounding)
     (assertEq "CH1: gaps_in is the gap.inner token" 4 fromTokens.general.gaps_in)
     (assertEq "CH1: gaps_out is the gap.outer token" 6 fromTokens.general.gaps_out)
