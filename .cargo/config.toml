@@ -1,0 +1,6 @@
+# cargo-gc (decisions/0274): after each `cargo gc …` run, drop target-dir
+# units no run in the last 8 generations used, and past 16G per profile
+# directory the oldest generations too (never the newest).
+[gc]
+keep = 8
+max-size = "16G"

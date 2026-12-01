@@ -79,7 +79,7 @@ command = "treefmt --fail-on-change"
 [[watch.check]]
 name = "clippy"
 on = "workspace"
-command = "cargo clippy -p vogix --quiet -- -D warnings"
+command = "cargo gc clippy -p vogix --quiet -- -D warnings"
 
 # vogix's own licence list and dependency sources (deny.toml; decision 0205
 # item 6): a licence or git source outside it is refused.
@@ -91,13 +91,13 @@ command = "cargo deny --offline --workspace check licenses sources"
 [[watch.check]]
 name = "check"
 on = "workspace"
-command = "cargo check -p vogix --quiet"
+command = "cargo gc check -p vogix --quiet"
 
 # The test runner: its log is the one the tests badge and a pre-release read.
 [[watch.check]]
 name = "unit"
 on = "tests"
-command = "cargo test -p vogix --quiet"
+command = "cargo gc test -p vogix --quiet"
 
 # Every flake output as `nix flake check` checks it: the modules, the package,
 # and the NixOS checks (flake.nix checks), built in nix-daemon's slice.

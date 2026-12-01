@@ -28,22 +28,26 @@ in
     pkgs.nix
     # releasable.toml's "licences" check (deny.toml, LIC1).
     pkgs.cargo-deny
+    # Every cargo build runs as `cargo gc …` (decisions/0274), from the
+    # reviewed rev pinned in this recipe; .cargo/config.toml [gc] sets keep
+    # and max-size.
+    (pkgs.callPackage ./nix/packages/cargo-gc.nix { })
   ];
 
   # Development scripts
   scripts.dev-test.exec = ''
     echo "🧪 Running tests..."
-    cargo test --all-features
+    cargo gc test --all-features
   '';
 
   scripts.dev-run.exec = ''
     echo "🚀 Running vogix..."
-    cargo run --release
+    cargo gc run --release
   '';
 
   scripts.dev-build.exec = ''
     echo "🔨 Building vogix..."
-    cargo build --release
+    cargo gc build --release
   '';
 
   # Nix development scripts (disable eval cache to avoid stale results)
