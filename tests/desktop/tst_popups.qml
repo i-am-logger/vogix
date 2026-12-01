@@ -5,6 +5,7 @@ import QtQuick
 import QtTest
 import qs.Panels
 import "../../desktop/Notifications/lib/history.js" as History
+import "../../desktop/Panels/lib/control.js" as Control
 
 TestCase {
     name: "Popups"
@@ -41,5 +42,16 @@ TestCase {
     function test_tiles_draw_no_font_mark() {
         for (const t of tiles.order)
             compare(t.glyph, undefined, t.name + " carries no font mark");
+    }
+
+    function test_a_card_stamps_hours_and_minutes() {
+        compare(History.stamp(new Date(2026, 11, 1, 21, 4, 33).getTime()), "21:04");
+        compare(History.stamp(new Date(2026, 11, 1, 7, 9, 0).getTime()), "07:09");
+        compare(History.stamp(undefined), "--:--");
+    }
+
+    function test_the_control_grid_holds_four_equal_tiles() {
+        compare(Control.Columns, 4);
+        compare(Control.gridWidth(100, 8), 424);
     }
 }

@@ -40,7 +40,10 @@ PanelWindow {
     }
     margins.top: origin.y
     margins.left: origin.x
-    implicitWidth: Metrics.fit(Metrics.px(380), root.screen?.width ?? 0, 0.9)
+    // At least the panels' common width; wider when a panel needs it (the
+    // control grid, LFX13).
+    implicitWidth: Metrics.fit(Math.max(Metrics.px(380), content.implicitWidth + 2 * Metrics.px(12)),
+        root.screen?.width ?? 0, 0.9)
     implicitHeight: Math.min(560, content.implicitHeight + 26)
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore

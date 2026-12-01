@@ -30,3 +30,9 @@ function nextProfile(profiles, current) {
     const all = Array.from(profiles || []);
     return all[(all.indexOf(current) + 1) % all.length];
 }
+
+// The width of the control panel's grid: Columns equal tiles and the gaps
+// between them, so the panel is wide enough for a full row (LFX13).
+function gridWidth(tile, gap) {
+    return Columns * tile + (Columns - 1) * gap;
+}

@@ -18,6 +18,7 @@ import qs.Liquid
 import qs.Services
 import qs.Vogix
 import "../Services/lib/notifs.js" as NotifsLib
+import "lib/history.js" as History
 
 PanelWindow {
     id: root
@@ -131,18 +132,32 @@ PanelWindow {
                     onClicked: Notifs.click(card.modelData.key)
                 }
 
+                // An alert under look liquid: a danger edge on the card's left, no
+                // red box (LFX13).
+                Rectangle {
+                    anchors.left: frame.left
+                    anchors.top: frame.top
+                    anchors.bottom: frame.bottom
+                    anchors.topMargin: frame.frameTop
+                    width: Metrics.u
+                    radius: width / 2
+                    visible: Config.look === "liquid" && card.critical
+                    color: Tokens.color("notification", "urgent")
+                }
+
                 FrameCell {
                     id: frame
 
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    title: (card.critical ? "ALERT :: " : "") + card.modelData.appName
+                    // Under look liquid the card has no frame or legend: its app and
+                    // time are the first line inside it (LFX13).
+                    title: Config.look === "liquid" ? "" : (card.critical ? "ALERT :: " : "") + card.modelData.appName
                     titleColor: card.critical
                         ? Tokens.color("notification", "urgent")
                         : Tokens.color("notification", "muted")
-                    frameColor: card.critical
-                        ? Tokens.color("notification", "urgent")
-                        : Config.look === "liquid" ? "transparent" : Tokens.color("notification", "border")
+                    frameColor: Config.look === "liquid" ? "transparent"
+                        : card.critical ? Tokens.color("notification", "urgent") : Tokens.color("notification", "border")
                     padH: 16
                     padV: 12
 
@@ -151,6 +166,17 @@ PanelWindow {
                     ColumnLayout {
                         width: card.width - frame.padH * 2
                         spacing: 5
+
+                        Text {
+                            Layout.fillWidth: true
+                            visible: Config.look === "liquid"
+                            text: card.modelData.appName + " · " + History.stamp(card.modelData.at)
+                            textFormat: Text.PlainText
+                            color: Tokens.color("notification", "muted")
+                            font.family: Type.resolvedFamily
+                            font.pixelSize: Type.px(Type.caption, Metrics.body)
+                            elide: Text.ElideRight
+                        }
 
                         RowLayout {
                             Layout.fillWidth: true
@@ -181,6 +207,7 @@ PanelWindow {
                             // file that never recorded one says so rather
                             // than stamping the restore.
                             Text {
+                                visible: Config.look !== "liquid"
                                 text: typeof card.modelData.at === "number"
                                     ? Qt.formatTime(new Date(card.modelData.at), "HH:mm:ss")
                                     : "--:--:--"

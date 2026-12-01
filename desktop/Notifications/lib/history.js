@@ -18,3 +18,13 @@ function grouped(cards) {
     groups.sort((a, b) => b.items[0].at - a.items[0].at);
     return { pinned: pinned, groups: groups };
 }
+
+// A card's arrival time as hh:mm, without seconds; "--:--" for a card
+// restored from a state file that never recorded one.
+function stamp(at) {
+    if (typeof at !== "number" || !(at > 0))
+        return "--:--";
+    const d = new Date(at);
+    const two = n => (n < 10 ? "0" : "") + n;
+    return two(d.getHours()) + ":" + two(d.getMinutes());
+}

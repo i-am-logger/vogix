@@ -23,8 +23,10 @@ ColumnLayout {
 
     property int focused: 0
     // 06-control.md, Tiles: 18 u by 9 u, rounded at Metrics.radiusControl.
-    readonly property real tileWidth: 18 * Metrics.u
-    readonly property real tileHeight: 9 * Metrics.u
+    readonly property real tileWidth: 26 * Metrics.u
+    readonly property real tileHeight: 12 * Metrics.u
+    // Wide enough for a full row of equal tiles (LFX13).
+    implicitWidth: ControlLib.gridWidth(root.tileWidth, Metrics.u)
     readonly property list<ControlTile> drawn: ControlLib.drawn(tiles.order)
 
     ControlTileSet {
@@ -151,11 +153,14 @@ ColumnLayout {
 
                     PanelLabel {
                         text: cell.modelData.label
+                        Layout.fillWidth: true
                         color: Tokens.color("popup", "foreground")
                     }
 
                     PanelLabel {
                         text: cell.modelData.detail
+                        Layout.fillWidth: true
+                        font.pixelSize: Type.px(Type.caption, Metrics.body)
                         color: Tokens.color("popup", "muted")
                     }
                 }
