@@ -16,7 +16,7 @@ TestCase {
     }
 
     function test_places_read_and_write_back_data() {
-        return [{ tag: "window.json" }, { tag: "docked-side-left.json" }, { tag: "docked-side-right.json" }, { tag: "docked-bar-bottom.json" }, { tag: "popup-bottom.json" }];
+        return [{ tag: "window.json" }, { tag: "docked-side-left.json" }, { tag: "docked-side-right.json" }, { tag: "docked-bar-bottom.json" }, { tag: "popup-bottom.json" }, { tag: "popup-left.json" }, { tag: "popup-right.json" }];
     }
 
     function test_places_read_and_write_back(data) {

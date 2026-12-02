@@ -1,0 +1,1 @@
+{ "schema": 1, "app": "vogix.hello", "serial": 3, "placement": "popup", "screen": "Virtual-1", "edge": "right", "rect": { "x": 1354, "y": 620, "w": 420, "h": 286 }, "anchor": { "x": 1788, "y": 736, "w": 92, "h": 170 } }

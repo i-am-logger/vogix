@@ -39,4 +39,23 @@ TestCase {
         const p = Frame.popupRect(1920, 1080, 8, sides, "bottom", { x: 1600, y: 1000, width: 400, height: 68 }, popup);
         compare(p.x + p.width, 140 + 1640);
     }
+
+    // Left and right (FV23, the designer's figures at 1080p): beside the
+    // rail, `gap` in from the inner area's edge, bottom edges level with the
+    // bar form's, clamped inside the inner area.
+    function test_side_popups_sit_beside_the_rail(): void {
+        for (const edge of ["left", "right"]) {
+            const b = Frame.barRect(1920, 1080, 0, sides, edge, bar);
+            const p = Frame.popupRect(1920, 1080, 0, sides, edge, b, popup);
+            compare(p.x, edge === "left" ? 146 : 1354, "POPUP-SIDE " + edge + " x");
+            compare(p.width, 420);
+            compare(p.height, 286);
+            compare(p.y + p.height, b.y + b.height, "POPUP-SIDE " + edge + " bottom edges level");
+        }
+    }
+
+    function test_side_popup_stays_inside_the_window_area(): void {
+        const p = Frame.popupRect(1920, 1080, 0, sides, "left", { x: 40, y: 70, width: 92, height: 170 }, popup);
+        compare(p.y, 60, "POPUP-SIDE clamped to the inner area's top");
+    }
 }

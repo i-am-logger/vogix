@@ -45,6 +45,14 @@ function barRect(width, height, margin, sides, edge, bar) {
 // the deck's top edge, and kept inside the window area.
 function popupRect(width, height, margin, sides, edge, anchor, popup) {
     const area = inner(width, height, margin, sides);
+    // Left and right (FV23): beside the rail, `gap` in from the inner area's
+    // edge, bottom edges level with the bar form's, clamped inside the area.
+    if (edge === "left" || edge === "right") {
+        const x = edge === "left" ? area.x + popup.gap : area.x + area.width - popup.gap - popup.width;
+        const level = anchor.y + anchor.height - popup.height;
+        const y = Math.max(area.y, Math.min(area.y + area.height - popup.height, level));
+        return { x: x, y: y, width: popup.width, height: popup.height };
+    }
     const centred = Math.round(anchor.x + anchor.width / 2 - popup.width / 2);
     const x = Math.max(area.x, Math.min(area.x + area.width - popup.width, centred));
     return { x: x, y: area.y + area.height - popup.gap - popup.height, width: popup.width, height: popup.height };

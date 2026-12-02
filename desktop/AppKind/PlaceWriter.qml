@@ -81,12 +81,10 @@ Singleton {
 
     // A pop-up opens over the bar form its app holds on that edge of that
     // screen, and only there (FV19): the bar entry stays, so the slot and the
-    // frame's hole stay; the place carries both rects. Bottom edge only for now.
+    // frame's hole stay; the place carries both rects. Bottom, left or right (FV23).
     function openPopup(app: string, edge: string, screen: ShellScreen): string {
         if (!root.bars.some(b => b.app === app && b.screen === screen.name && b.edge === edge))
             return app + " holds no bar slot on the " + edge + " edge of " + screen.name;
-        if (edge !== "bottom")
-            return "a pop-up opens on the bottom edge only, for now";
         const sides = { top: FrameGeometry.top, bottom: FrameGeometry.bottom, left: FrameGeometry.left, right: FrameGeometry.right };
         const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, deckHeight: FrameGeometry.barDeckHeight, railWidth: FrameGeometry.barRailWidth };
         const a = Frame.barRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, bar);
