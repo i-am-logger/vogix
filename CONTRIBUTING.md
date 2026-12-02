@@ -296,7 +296,7 @@ nix run .#vogix-vm
 - [ ] No clippy warnings (`cargo clippy -- -D warnings`)
 - [ ] Documentation is updated
 - [ ] Commit messages follow conventional format
-- [ ] CHANGELOG.md is NOT manually edited (automated by release-please)
+- [ ] CHANGELOG.md is NOT manually edited (releasable writes it when a release is prepared)
 
 ### Submission Steps
 

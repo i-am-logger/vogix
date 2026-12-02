@@ -291,8 +291,6 @@ vogix/
 │   └── demo.sh                 # Demo script
 │
 ├── .github/
-│   ├── workflows/              # CI/CD pipeline
-│   │   └── ci-and-release.yml  # CI and release automation
 │   └── ISSUE_TEMPLATE/         # Issue templates
 │
 ├── Cargo.toml                  # Rust dependencies (version source of truth)
@@ -579,7 +577,7 @@ nix flake check --show-trace
 All components derive from here:
 - CLI: Uses `env!("CARGO_PKG_VERSION")` at compile time
 - Nix package: Reads Cargo.toml via `builtins.fromTOML`
-- release-please: Updates Cargo.toml automatically
+- releasable: `releasable prepare` sets it when a release is cut
 
 Users pin versions via Git tags (release tags are `vogix-` prefixed):
 ```nix
@@ -608,23 +606,18 @@ BREAKING CHANGE: vogix switch no longer takes arguments
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for complete guidelines.
 
-## CI/CD Pipeline
+## Checks and releases
 
-### Workflow (`.github/workflows/ci-and-release.yml`)
+There is no hosted CI: checks and releases are local, through releasable
+(`releasable.toml`).
 
-One workflow runs on pull requests and pushes to `master`, in three jobs:
-
-1. **Lint/UT** (`devenv-checks`): `devenv test`, the same checks as local
-   development — treefmt, clippy, `cargo check`, `cargo test`.
-2. **Integration** (`nix-checks`, after Lint/UT): `nix flake check
-   --print-build-logs` on a runner with KVM, so every flake check runs: the
-   pure-Nix tests, the desktop shell's sandbox checks, and the VM suites.
-3. **Release** (`release-please`, pushes to `master` only, after both pass):
-   creates or updates the release PR from conventional commits, and tags the
-   release when that PR merges.
-
-CI is skipped for release-please's own PRs and release merges, which only
-bump versions.
+1. **Watch**: `devenv up` runs a stream of every check in `releasable.toml`'s
+   `[watch]` list, and runs each again when what it reads changes.
+2. **Land**: `releasable land <commit>` moves `master` only once the commit and
+   each commit it brings in passed every check, the full `nix flake check` with
+   the VM suites among them.
+3. **Release**: `releasable prepare` writes the version, the changelog and the
+   badges; `releasable publish` tags the landed release commit.
 
 ## Resources
 

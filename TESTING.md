@@ -368,9 +368,9 @@ cat ~/.local/state/vogix/config.toml
 
 ## Continuous Integration
 
-`.github/workflows/ci-and-release.yml` runs on every pull request and push to
-`master`: `devenv test` first, then `nix flake check --print-build-logs` on a
-runner with KVM enabled for the VM suites.
+There is no hosted CI. `releasable land` runs every check, the full `nix flake
+check` with the VM suites among them, before a commit reaches `master`; `devenv
+up` keeps the same checks running locally as the tree changes.
 
 ## Test Development
 
