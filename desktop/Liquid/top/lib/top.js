@@ -56,3 +56,19 @@ function weatherMark(condition) {
 function volumeMark(muted) {
     return muted ? "speaker-muted" : "speaker";
 }
+
+// The day/night control (TBC1): its mark shows the polarity now, and a
+// press steps the variant toward the other one, as the control panel's
+// Theme tile does.
+function polarityMark(polarity) {
+    return polarity === "dark" ? "moon" : "sun";
+}
+
+function polarityStep(polarity) {
+    return polarity === "dark" ? "lighter" : "darker";
+}
+
+// The panels the theme control and the bell open (Services/Panels names):
+// the theme lives in the control panel, the bell's history in its own.
+var themePanel = "control";
+var bellPanel = "notifications";

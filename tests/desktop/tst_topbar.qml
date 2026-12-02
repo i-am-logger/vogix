@@ -60,4 +60,19 @@ TestCase {
         compare(Top.volumeMark(false), "speaker");
         compare(Top.volumeMark(true), "speaker-muted");
     }
+
+    // The top bar's controls (TBC1): one day/night control steps the variant
+    // toward the other polarity and shows the polarity now; the theme control
+    // and the bell open their panels through the panel command.
+    function test_day_night() {
+        compare(Top.polarityMark("dark"), "moon");
+        compare(Top.polarityMark("light"), "sun");
+        compare(Top.polarityStep("dark"), "lighter");
+        compare(Top.polarityStep("light"), "darker");
+    }
+
+    function test_panels() {
+        compare(Top.themePanel, "control");
+        compare(Top.bellPanel, "notifications");
+    }
 }

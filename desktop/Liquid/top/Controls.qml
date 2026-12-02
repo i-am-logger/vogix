@@ -1,5 +1,5 @@
-// The top bar's right (VDL6): the round controls (night and day, the theme
-// commands the bar already ran), then volume, network, the plugin slot, the
+// The top bar's right (VDL6, TBC1): the round controls (day/night, which
+// steps the variant, and the theme, which opens the control panel), then volume, network, the plugin slot, the
 // bell and the menu. Each mark reflects a reading Services and Quickshell
 // already hold: volume its sink's mute, network whether a device is
 // connected (no mark while the network backend isn't attached, so an
@@ -24,17 +24,17 @@ Row {
     ControlButton {
         anchors.verticalCenter: parent.verticalCenter
         round: true
-        mark: "moon"
+        mark: Top.polarityMark(Theme.polarity)
         foreground: root.mark
-        onActivated: Quickshell.execDetached(["vogix", "theme", "set", "-v", "darker"])
+        onActivated: Quickshell.execDetached(["vogix", "theme", "set", "-v", Top.polarityStep(Theme.polarity)])
     }
 
     ControlButton {
         anchors.verticalCenter: parent.verticalCenter
         round: true
-        mark: "sun"
+        mark: "contrast"
         foreground: root.mark
-        onActivated: Quickshell.execDetached(["vogix", "theme", "set", "-v", "lighter"])
+        onActivated: Panels.toggle(Top.themePanel)
     }
 
     ControlButton {
@@ -58,11 +58,10 @@ Row {
         height: FrameGeometry.barInnerHeight
     }
 
-    // The notification history opens from here once its pop-up exists; until
-    // then the bell is a mark only.
+    // The bell opens the notification history; dim while quiet.
     ControlButton {
         anchors.verticalCenter: parent.verticalCenter
-        interactive: false
+        onActivated: Panels.toggle(Top.bellPanel)
         mark: "bell"
         foreground: Notifs.dnd ? root.dim : root.mark
     }
