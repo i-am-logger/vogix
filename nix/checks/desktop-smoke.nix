@@ -541,6 +541,7 @@ pkgs.runCommand "vogix-desktop-smoke"
   v panel-out panel audio-out
   v panel-in panel audio-in
   v panel-tailscale panel tailscale
+  v panel-network panel network
   v panel-close panel --close
   v stayawake stay-awake toggle
   v stayawake-status stay-awake status
@@ -884,6 +885,7 @@ pkgs.runCommand "vogix-desktop-smoke"
   r 'panel-out audio-out'
   r 'panel-in audio-in'
   r 'panel-tailscale tailscale'
+  r 'panel-network network'
   r 'stayawake on'
   r 'stayawake-status on'
   r 'nightlight off'

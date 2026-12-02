@@ -113,5 +113,13 @@ pkgs.runCommand "vogix-desktop-logic"
   if grep -nE 'property [A-Za-z]+ [A-Za-z_]*(passphrase|psk)|console\.[a-z]+\(.*(passphrase|psk)' "$qml/Services/NetworkBackend.qml"; then
     echo "the network backend keeps or logs the passphrase"; exit 1
   fi
+  # The network panel and the bar's widget reach the network only through
+  # NetworkBackend (NET2).
+  for f in Panels/NetworkPanel.qml plugins/network/NetworkWidget.qml; do
+    [ -f "$qml/$f" ] || { echo "$f is not in the package"; exit 1; }
+    if grep -n 'import Quickshell.Networking' "$qml/$f"; then
+      echo "$f reaches the toolkit's networking directly: go through NetworkBackend"; exit 1
+    fi
+  done
   touch $out
 ''

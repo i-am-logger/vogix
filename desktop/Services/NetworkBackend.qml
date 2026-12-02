@@ -40,6 +40,11 @@ Singleton {
     readonly property string wifiAbsent: Network.wifiAbsent(root.attached, root.wifiDevice !== null)
     readonly property string wiredAbsent: Network.wiredAbsent(root.attached, root.wiredDevice !== null)
     readonly property bool scanning: root.wifiDevice?.scannerEnabled ?? false
+    readonly property bool wifiEnabled: Networking.wifiEnabled ?? false
+    readonly property bool wifiConnected: root.wifiDevice?.connected ?? false
+    readonly property list<NetworkDevice> wiredDevices: Networking.devices.values.filter(device => device.type === DeviceType.Wired)
+    readonly property bool wiredConnected: root.wiredDevices.some(device => device.connected)
+    readonly property string failureWords: root.failure === null ? "" : Network.failureWords(root.failure)
     readonly property Failure failure: root._failed ? failureValue : null
     property bool _failed: false
     property WifiNetwork _pending: null
@@ -71,6 +76,11 @@ Singleton {
         failureValue.target = f.target;
         failureValue.reason = f.reason;
         root._failed = true;
+    }
+
+    // A network NetworkManager does not know needs one unless it is open.
+    function needsPassphrase(network: WifiNetwork): bool {
+        return !network.known && network.security !== WifiSecurityType.Open;
     }
 
     // An empty passphrase connects with what NetworkManager already knows.

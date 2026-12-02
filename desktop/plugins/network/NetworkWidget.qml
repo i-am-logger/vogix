@@ -3,7 +3,6 @@
 // backend (so an unknown state never reads as "disconnected"); click
 // opens the network panel.
 import QtQuick
-import Quickshell.Networking
 import qs.Bar.widgets
 import qs.Services
 import qs.Vogix
@@ -11,18 +10,15 @@ import qs.Vogix
 BarText {
     id: root
 
-    readonly property var devices: Networking.devices.values
-    readonly property var connectedDev: devices.find(d => d.connected) ?? null
-
     text: {
         if (!NetworkBackend.attached)
             return "󰲛";
-        if (!connectedDev)
-            return "󰤮";
-        return connectedDev.type === DeviceType.Wifi ? "󰤨" : "󰈀";
+        if (NetworkBackend.wifiConnected)
+            return "󰤨";
+        return NetworkBackend.wiredConnected ? "󰈀" : "󰤮";
     }
     color: !NetworkBackend.attached ? Tokens.color("meter", "mid")
-        : connectedDev ? Tokens.color("bar", "foreground")
+        : NetworkBackend.wifiConnected || NetworkBackend.wiredConnected ? Tokens.color("bar", "foreground")
         : Tokens.color("bar", "muted")
 
     MouseArea {

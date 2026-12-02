@@ -1,11 +1,10 @@
 pragma ComponentBehavior: Bound
-// Wi-Fi scan/connect + wired state, on Quickshell.Networking
+// Wi-Fi scan/connect + wired state, through NetworkBackend
 // (NetworkManager). A known network connects on click; a new secured one
 // opens an inline passphrase field.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
-import Quickshell.Networking
 import qs.Panels
 import qs.Services
 import qs.Vogix
@@ -13,18 +12,16 @@ import qs.Vogix
 ColumnLayout {
     id: root
 
-    readonly property var devices: Networking.devices.values
-    readonly property var wifiDev: devices.find(d => d.type === DeviceType.Wifi) ?? null
     property var pskTarget: null
 
     // Scan while the panel is open.
     Component.onCompleted: {
-        if (root.wifiDev)
-            root.wifiDev.scannerEnabled = true;
+        if (NetworkBackend.wifiDevice !== null)
+            NetworkBackend.setScanning(true);
     }
     Component.onDestruction: {
-        if (root.wifiDev)
-            root.wifiDev.scannerEnabled = false;
+        if (NetworkBackend.wifiDevice !== null)
+            NetworkBackend.setScanning(false);
     }
 
     spacing: Metrics.px(10)
@@ -41,12 +38,12 @@ ColumnLayout {
 
         PanelLabel {
             visible: NetworkBackend.attached
-            text: (Networking.wifiEnabled ?? false) ? "wifi on" : "wifi off"
+            text: NetworkBackend.wifiEnabled ? "wifi on" : "wifi off"
             color: Tokens.color("popup", "accent")
 
             MouseArea {
                 anchors.fill: parent
-                onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
+                onClicked: NetworkBackend.setWifi(!NetworkBackend.wifiEnabled)
             }
         }
     }
@@ -63,8 +60,17 @@ ColumnLayout {
         color: Tokens.color("popup", "muted")
     }
 
+    // The last action's failure, until the next action.
+    PanelLabel {
+        visible: NetworkBackend.failureWords !== ""
+        Layout.fillWidth: true
+        wrapMode: Text.WordWrap
+        text: NetworkBackend.failureWords
+        color: Tokens.color("meter", "mid")
+    }
+
     Repeater {
-        model: root.devices.filter(d => d.type !== DeviceType.Wifi)
+        model: NetworkBackend.wiredDevices
 
         RowLayout {
             id: wiredRow
@@ -91,7 +97,7 @@ ColumnLayout {
         Layout.minimumHeight: Metrics.px(220)
         clip: true
         spacing: 2
-        model: root.wifiDev ? root.wifiDev.networks : null
+        model: NetworkBackend.wifiDevice?.networks ?? null
 
         delegate: ColumnLayout {
             id: row
@@ -118,9 +124,9 @@ ColumnLayout {
                     onTapped: {
                         const net = row.modelData;
                         if (net.connected) {
-                            net.disconnect();
-                        } else if (net.known || net.security === WifiSecurityType.Open) {
-                            net.connect();
+                            NetworkBackend.disconnect(net);
+                        } else if (!NetworkBackend.needsPassphrase(net)) {
+                            NetworkBackend.connect(net, "");
                             root.pskTarget = null;
                         } else {
                             root.pskTarget = net;
@@ -142,7 +148,8 @@ ColumnLayout {
                     opacity: 0.2
                 }
                 onAccepted: {
-                    row.modelData.connectWithPsk(text);
+                    NetworkBackend.connect(row.modelData, text);
+                    text = "";
                     root.pskTarget = null;
                 }
             }
