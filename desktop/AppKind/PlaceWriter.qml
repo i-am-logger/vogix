@@ -52,7 +52,7 @@ Singleton {
 
     function write(app: string, text: string): void {
         const dir = Paths.runtimeRoot + "/place";
-        Quickshell.execDetached(["sh", "-c", "mkdir -p \"$1\" && printf %s \"$3\" > \"$1/.$2.tmp\" && mv \"$1/.$2.tmp\" \"$1/$2.json\"", "sh", dir, app, text]);
+        Quickshell.execDetached(["sh", "-c", "printf %s \"$3\" > \"$1/.$2.tmp\" && mv \"$1/.$2.tmp\" \"$1/$2.json\"", "sh", dir, app, text]);
     }
 
     function set(app: string, view: string, edge: string): string {

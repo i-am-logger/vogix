@@ -512,6 +512,13 @@ in
           systemd.enable = false;
         };
 
+        # The place seam's directories (FV4): the shell writes place/<app>.json
+        # and the app host answers placed/<app>.json, both under the runtime dir.
+        systemd.user.tmpfiles.rules = [
+          "d %t/vogix/place 0700 - - -"
+          "d %t/vogix/placed 0700 - - -"
+        ];
+
         systemd.user.services.vogix-desktop = {
           Unit = {
             Description = "Vogix Desktop Shell (bar, notifications, lock surfaces)";
