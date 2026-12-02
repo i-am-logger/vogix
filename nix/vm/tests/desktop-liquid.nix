@@ -15,6 +15,9 @@
 #                   edge reserves space, held by a zone of that thickness
 #   rail-readings   the right rail's power supply, graphics and memory
 #                   readings resolve from the node's fixture sensors
+#   glass           over a striped window the cards and the control panel
+#                   blur the stripes through their tint, as shipped; with
+#                   its blur ruled off the panel shows them sharp
 #   windows-inside  three tiled windows fill the reserved area's inside,
 #                   their rims touching the frame with no gap; none
 #                   leaves it, and neighbours sit the shell's inner gap
@@ -66,6 +69,16 @@ let
         visible: true
         title: Qt.application.arguments[Qt.application.arguments.length - 1]
         color: "#101418"
+        // "Stripes" is the backdrop of the glass gate: 120 px bands, yellow
+        // then blue, from the window's left edge.
+        Row {
+            anchors.fill: parent
+            visible: title === "Stripes"
+            Repeater {
+                model: 20
+                Rectangle { width: 120; height: parent.height; color: index % 2 ? "#0050ff" : "#ffd400" }
+            }
+        }
         Item {
             anchors.fill: parent
             focus: true
@@ -235,6 +248,7 @@ let
 in
 pkgs.testers.nixosTest {
   name = "vogix-desktop-liquid";
+  extraPythonPackages = p: [ p.pillow ];
 
   nodes = {
     liquid = node "liquid";
@@ -248,6 +262,8 @@ pkgs.testers.nixosTest {
     import time
     from typing import Any, Callable
 
+    import PIL.Image
+
     # The commit the run tests, so its log proves which one it was.
     print("vogix rev ${self.rev or self.dirtyRev or "unknown"}, desktop-liquid")
 
@@ -259,6 +275,16 @@ pkgs.testers.nixosTest {
     # SEAM, not on master: the verb that opens the notification history
     # pop-up. The panel's name comes with the pop-ups' row.
     HISTORY_OPEN = "vogix desktop panel notifications"
+    PANEL, CARDS = "vogix-liquid-popup-panel", "vogix-liquid-popup-notifications"
+    BAND = 120
+    # A row's step at a band edge, as a part of the swing seen through the
+    # surface, measured in this VM (2026-12-01): the compositor's blur, a
+    # see-through window it does not blur, and a tint with its blur ruled
+    # off. The cut sits midway between the first two.
+    BLURRED_STEP: float = 0.51
+    WINDOW_STEP: float = 0.80
+    CLEAR_STEP: float = 1.0
+    GLASS_CUT: float = 0.65
 
     failures: list[str] = []
 
@@ -439,6 +465,68 @@ pkgs.testers.nixosTest {
             assert part, f"the {kind} part resolves to no input"
 
 
+    def behind(d: Desktop, shot: str, what: str, box: dict[str, int], left: int) -> bool:
+        # Whether a see-through surface blurs the stripes behind it. The swing
+        # is the brightness between a yellow and a blue band's middle, seen
+        # through the surface; a row's step is its largest change over 4 px
+        # across a band's edge. A clear tint steps by its whole swing; the
+        # compositor's blur here steps by half of it. The median over the
+        # box's rows leaves out the rows that cross text and rims.
+        d.m.screenshot(shot)
+        grey = PIL.Image.open(d.m.out_dir / f"{shot}.png").convert("L")
+        x0, x1, y0, y1 = box["x"] + 12, box["x"] + box["w"] - 12, box["y"] + 12, box["y"] + box["h"] - 12
+        raw, width = grey.tobytes(), grey.width
+        edges = [x for x in range(x0 + 4, x1 - 4) if (x - left) % BAND == 0]
+        middles: dict[int, list[int]] = {0: [], 1: []}
+        for x in range(x0, x1):
+            if 50 <= (x - left) % BAND < 70:
+                middles[((x - left) // BAND) % 2].append(x)
+        assert edges and middles[0] and middles[1], f"{what} at {box['x']},{box['y']} {box['w']}x{box['h']} spans no two bands"
+
+        def middle(y: int, band: int) -> float:
+            return sum(raw[y * width + x] for x in middles[band]) / len(middles[band])
+
+        steps = sorted(max(abs(raw[y * width + x + 2] - raw[y * width + x - 2]) for x in edges) for y in range(y0, y1))
+        swings = sorted(abs(middle(y, 0) - middle(y, 1)) for y in range(y0, y1))
+        step, swing = steps[len(steps) // 2], swings[len(swings) // 2]
+        ratio = step / swing if swing >= 8 else CLEAR_STEP
+        blurred = ratio <= GLASS_CUT
+        print(f"glass: {what}: {'blurred' if blurred else 'not blurred'}; ratio {ratio:.2f} (cut {GLASS_CUT}; blur {BLURRED_STEP}, window {WINDOW_STEP}, clear {CLEAR_STEP}); median row step {step} of swing {swing:.1f}; box {box['x']},{box['y']} {box['w']}x{box['h']} ({shot})")
+        return blurred
+
+
+    def gate_glass(d: Desktop) -> None:
+        # The pop-ups are glass as shipped: over a striped window the cards
+        # and the control panel show the stripes blurred through their tint.
+        # The control: with its blur ruled off the same panel shows them sharp.
+        d.spawn("Stripes")
+        left = d.window("Stripes")["at"][0]
+        rule = 'hl.layer_rule({ name = "glass-gate", match = { namespace = "^(' + PANEL + ')$" }, blur = %s, ignore_alpha = 0.01 })'
+        try:
+            notify(d, "Calendar", "Standup in 10 minutes", "Join from here or open the room.")
+            d.until(lambda: CARDS in d.liquid(), 10, "the notification cards' layer is mapped")
+            time.sleep(1)
+            cards = behind(d, "glass-cards", "the cards", d.liquid()[CARDS], left)
+            d.run("vogix desktop notify dismiss --all; vogix desktop panel control")
+            d.until(lambda: PANEL in d.liquid(), 10, "the control panel's layer is mapped")
+            time.sleep(1)
+            panel = behind(d, "glass-panel", "the control panel", d.liquid()[PANEL], left)
+            d.run("vogix desktop panel --close")
+            d.until(lambda: PANEL not in d.liquid(), 10, "the control panel closes")
+            d.run("hyprctl eval " + shlex.quote(rule % "false"))
+            d.run("vogix desktop panel control")
+            d.until(lambda: PANEL in d.liquid(), 10, "the control panel's layer is mapped again")
+            time.sleep(1)
+            clear = behind(d, "glass-panel-clear", "the control panel, blur ruled off", d.liquid()[PANEL], left)
+            assert cards, "the cards do not blur what is behind them"
+            assert panel, "the control panel does not blur what is behind it"
+            assert not clear, "the measure reads a blur with the panel's blur ruled off"
+        finally:
+            d.attempt("hyprctl eval " + shlex.quote(rule % "true"))
+            d.attempt("vogix desktop panel --close; vogix desktop notify dismiss --all; pkill -f 'vogix-liquid-pane.qml -- Stripes'")
+            d.until(lambda: not d.clients(), 10, "the striped window closes")
+
+
     def pane_log(d: Desktop, title: str) -> str:
         return d.attempt(f"cat /tmp/vogix-liquid-pane-{title}.log")
 
@@ -525,14 +613,17 @@ pkgs.testers.nixosTest {
         # The right rail's samplers (stats) join both sets when it lands.
         # A tap that is waiting, retrying, parked or stopping is not sampling.
         live = {"scope": "running", "vu-out": "on", "vu-mic": "on"}
+        # The right rail's readings from the fixture sensors.
+        rail = {"power", "gpuTemperature", "memoryTemperature"}
         all_off = "spectrum:off scope:off vu-out:off vu-mic:off stats:none"
         pid = d.run("systemctl --user show vogix-desktop -p MainPID --value").strip()
         d.run("systemd-run --user --collect --unit=vogix-liquid-tone sh -c "
               + shlex.quote("while :; do pw-play ${tone}; done"))
         try:
             try:
-                d.until(lambda: all(meters(d).get(r) == state for r, state in live.items()), 30,
-                        "the scope, OUT and MIC sample before the lock")
+                d.until(lambda: all(meters(d).get(r) == state for r, state in live.items())
+                        and rail <= set(meters(d).get("stats", "").split(",")), 30,
+                        "the scope, OUT, MIC and the rail's power and temperatures sample before the lock")
             finally:
                 print("lock-sampling: meters before the lock:", d.attempt("vogix desktop meters").strip())
             before = meters(d)
@@ -653,6 +744,7 @@ pkgs.testers.nixosTest {
     desk.boot()
     gate("frame-up", lambda: gate_frame_up(desk))
     gate("rail-readings", lambda: gate_rail_readings(desk))
+    gate("glass", lambda: gate_glass(desk))
     gate("windows-inside", lambda: gate_windows_inside(desk))
     gate("click-through", lambda: gate_click_through(desk))
     gate("keys-through", lambda: gate_keys_through(desk))
