@@ -45,6 +45,10 @@
 #   app-bar         the fixture app docked in the bar, bottom edge: its
 #                   surface at the placed rect, inside the bottom band and
 #                   drawn over the frame
+#   app-popup       the app's pop-up over its bar form, bottom edge: the
+#                   chrome's size, centred on the bar form and the chrome's
+#                   gap above the bottom band; the bar form stays, and the
+#                   pop-up goes when the bar form is placed again
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -746,7 +750,6 @@ pkgs.testers.nixosTest {
         finally:
             d.attempt(f"systemctl --user stop vogix-app@{APP}.service")
             d.until(lambda: len(d.clients()) == tiles, 10, "the app's window closes")
-        skipped("app-views popup", "the shell does not place the pop-up yet")
 
 
     def top_order(d: Desktop) -> list[str]:
@@ -817,6 +820,50 @@ pkgs.testers.nixosTest {
         finally:
             d.attempt(f"systemctl --user stop vogix-app@{APP}.service; rm -f {PLACE_DIR}/place/{APP}.json {PLACE_DIR}/placed/{APP}.json")
             d.until(lambda: ns not in d.liquid(), 10, "the bar surface is gone")
+
+
+    def gate_app_popup(d: Desktop) -> None:
+        # The pop-up (FV20): opened by command from an app that holds the
+        # bottom bar slot. Every position is read against the bar form's rect
+        # as the shell wrote it and the chrome's own figures. That an app
+        # holding no bar slot is refused is app-views' last refusal.
+        edge, bar_ns, popup_ns = "bottom", "vogix-liquid-bar-bottom", "vogix-liquid-popup-app"
+
+        def at(ns: str, r: dict[str, Any]) -> bool:
+            box = d.liquid().get(ns)
+            return box is not None and (box["x"], box["y"], box["w"], box["h"]) == (r.get("x"), r.get("y"), r.get("w"), r.get("h"))
+
+        def chrome(key: str) -> int:
+            found = json.loads(d.run(f"jq -c '[.. | .{key}? | numbers] | unique' ~/.local/state/vogix/desktop.json"))
+            assert len(found) == 1, f"desktop.json holds no single {key}: {found}"
+            return int(found[0])
+
+        try:
+            bar = place(d, APP, "docked-bar", edge, lambda asked: at(bar_ns, asked.get("rect", {})))["rect"]
+            asked = place(d, APP, "popup", edge, lambda asked: at(popup_ns, asked.get("rect", {})))
+            r, anchor = asked["rect"], asked.get("anchor")
+            width, height, gap = chrome("popupWidth"), chrome("popupHeight"), chrome("popupGap")
+            reserved, band = d.reserved(), d.liquid()["vogix-liquid-zone-bottom"]
+            print(f"app-popup: rect {r}; anchor {anchor}; the bar form {bar}; chrome {width}x{height} gap {gap}; the bottom band's top {band['y']}")
+            deck = chrome("barDeckHeight")
+            assert bar["h"] == deck, f"the bar form on the deck is {bar['h']} px high, the chrome says {deck}"
+            assert anchor == bar, f"the pop-up's anchor {anchor} is not the bar form's rect {bar}"
+            assert (r["w"], r["h"]) == (width, height), f"the pop-up is {r['w']}x{r['h']}, the chrome says {width}x{height}"
+            # Centred on the bar form, kept inside the frame's inner area.
+            centred = round(bar["x"] + bar["w"] / 2 - width / 2)
+            wanted = max(reserved["left"], min(d.width - reserved["right"] - width, centred))
+            assert abs(r["x"] - wanted) <= 1, f"the pop-up's left is {r['x']}, centred on the bar form it is {wanted}"
+            assert r["y"] + r["h"] == band["y"] - gap, f"the pop-up's bottom is {r['y'] + r['h']}, not {gap} px above the bottom band's top {band['y']}"
+            # The bar form stays where it was under its pop-up.
+            assert at(bar_ns, bar), f"the bar form left its rect {bar} when its pop-up opened: {d.liquid().get(bar_ns)}"
+            d.m.screenshot("app-popup")
+            # Back to the bar form alone: the pop-up goes, the bar form stays.
+            place(d, APP, "docked-bar", edge, lambda asked: at(bar_ns, asked.get("rect", {})))
+            d.until(lambda: popup_ns not in d.liquid(), 10, "the pop-up is gone")
+            assert at(bar_ns, bar), f"the bar form is not back at its rect {bar}: {d.liquid().get(bar_ns)}"
+        finally:
+            d.attempt(f"systemctl --user stop vogix-app@{APP}.service; rm -f {PLACE_DIR}/place/{APP}.json {PLACE_DIR}/placed/{APP}.json")
+            d.until(lambda: bar_ns not in d.liquid() and popup_ns not in d.liquid(), 10, "the app's surfaces are gone")
 
 
     def gate_lock_above(d: Desktop) -> None:
@@ -989,6 +1036,7 @@ pkgs.testers.nixosTest {
     gate("still-quiet", lambda: still(desk, "liquid-quiet", "the critical card is mapped under Quiet", lambda: show_quiet(desk)))
     gate("app-views", lambda: gate_app_views(desk))
     gate("app-bar", lambda: gate_app_bar(desk))
+    gate("app-popup", lambda: gate_app_popup(desk))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
     gate("lock-restart", lambda: gate_lock_restart(desk))
