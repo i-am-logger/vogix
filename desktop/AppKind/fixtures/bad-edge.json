@@ -1,1 +1,1 @@
-{ "schema": 1, "app": "vogix.hello", "serial": 3, "placement": "docked", "screen": "Virtual-1", "edge": "top", "rect": { "x": 0, "y": 0, "w": 320, "h": 40 } }
+{ "schema": 1, "app": "vogix.hello", "serial": 3, "placement": "docked-side", "screen": "Virtual-1", "edge": "top", "rect": { "x": 0, "y": 0, "w": 320, "h": 40 } }

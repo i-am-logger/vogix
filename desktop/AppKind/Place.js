@@ -5,9 +5,16 @@
 // pixels, relative to the named output. Pure functions; the QML does the I/O.
 
 var schema = 1;
-// Closed sets: docked only for now; window and popup come with their hosts.
-var placements = ["docked"];
-var edges = ["left", "right"];
+// The four views, each with the edges it may take (the contract golden,
+// fixtures/placements.json, holds the same). The user picks the view; the app
+// never places itself. A window has no edge and no rect: the compositor tiles
+// it. The three shell-placed views need both.
+var placementEdges = {
+    "window": [],
+    "docked-side": ["left", "right"],
+    "docked-bar": ["bottom", "left", "right"],
+    "popup": ["bottom", "left", "right"]
+};
 var placeKeys = ["schema", "app", "serial", "placement", "screen", "edge", "rect"];
 var rectKeys = ["x", "y", "w", "h"];
 
@@ -42,10 +49,17 @@ function parse(text, appId) {
         return fail("app is not " + appId);
     if (!isCount(raw.serial))
         return fail("serial is not a whole number");
-    if (placements.indexOf(raw.placement) < 0)
-        return fail("placement is not one of " + placements.join(", "));
+    const names = Object.keys(placementEdges);
+    if (names.indexOf(raw.placement) < 0)
+        return fail("placement is not one of " + names.join(", "));
     if (typeof raw.screen !== "string" || raw.screen.length === 0)
         return fail("screen is not a name");
+    const edges = placementEdges[raw.placement];
+    if (edges.length === 0) {
+        if (raw.edge !== undefined || raw.rect !== undefined)
+            return fail("a window has no edge or rect");
+        return { ok: true, place: raw };
+    }
     if (edges.indexOf(raw.edge) < 0)
         return fail("edge is not one of " + edges.join(", "));
     const r = raw.rect;
@@ -58,11 +72,15 @@ function parse(text, appId) {
 
 // A checked place back to the text the shell writes.
 function encode(place) {
-    return JSON.stringify({
+    const written = {
         schema: schema, app: place.app, serial: place.serial, placement: place.placement,
-        screen: place.screen, edge: place.edge,
-        rect: { x: place.rect.x, y: place.rect.y, w: place.rect.w, h: place.rect.h }
-    });
+        screen: place.screen
+    };
+    if (placementEdges[place.placement].length > 0) {
+        written.edge = place.edge;
+        written.rect = { x: place.rect.x, y: place.rect.y, w: place.rect.w, h: place.rect.h };
+    }
+    return JSON.stringify(written);
 }
 
 // The host's answer once its surface has the place with this serial.

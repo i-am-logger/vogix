@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "placements": {
+    "window": [],
+    "docked-side": ["left", "right"],
+    "docked-bar": ["bottom", "left", "right"],
+    "popup": ["bottom", "left", "right"]
+  }
+}
