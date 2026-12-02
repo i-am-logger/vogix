@@ -109,9 +109,10 @@ ColumnLayout {
         Layout.fillWidth: true
 
         PanelLabel {
-            text: "CONTROL"
-            font.bold: true
-            color: Tokens.color("popup", "accent")
+            text: ControlLib.title(Config.look === "liquid")
+            font.pixelSize: Config.look === "liquid" ? Type.px(Type.label, Metrics.body) : Metrics.body
+            font.weight: Config.look === "liquid" ? Type.label.weight : Font.Bold
+            color: Tokens.color("popup", ControlLib.titleRole(Config.look === "liquid"))
         }
 
         Item {

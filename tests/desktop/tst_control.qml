@@ -70,4 +70,13 @@ TestCase {
         compare(Control.tileTitle(true, "night", "Night light", "on"), "Night light");
         compare(Control.tileState(true, "night", "Night light", "on"), "on");
     }
+
+    // Under look liquid the panel's title is a plain word in the label role's
+    // grey, never the accent (game-designer, CTL1); classic is unchanged.
+    function test_liquid_title_is_a_plain_grey_word() {
+        compare(Control.title(true), "Control");
+        compare(Control.titleRole(true), "muted");
+        compare(Control.title(false), "CONTROL");
+        compare(Control.titleRole(false), "accent");
+    }
 }

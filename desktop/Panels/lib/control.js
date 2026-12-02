@@ -59,3 +59,14 @@ function tileTitle(liquid, name, label, detail) {
 function tileState(liquid, name, label, detail) {
     return liquid && name === "power" ? label.toLowerCase() : detail;
 }
+
+// The panel's title: a plain word under look liquid, capitals under classic.
+function title(liquid) {
+    return liquid ? "Control" : "CONTROL";
+}
+
+// The popup role the title is drawn in: the label role's grey under look
+// liquid (amber means a warning), the accent under classic.
+function titleRole(liquid) {
+    return liquid ? "muted" : "accent";
+}
