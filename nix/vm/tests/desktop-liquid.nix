@@ -13,6 +13,8 @@
 # on, so one boot names every failure):
 #   frame-up        the frame covers the output on the top layer; every
 #                   edge reserves space, held by a zone of that thickness
+#   rail-readings   the right rail's power supply, graphics and memory
+#                   readings resolve from the node's fixture sensors
 #   windows-inside  three tiled windows fill the reserved area's inside,
 #                   their rims touching the frame with no gap; none
 #                   leaves it, and neighbours sit the shell's inner gap
@@ -75,6 +77,33 @@ let
         }
     }
   '';
+  # Fixture sensors for a host with none: a power supply at 187 W and 43 °C,
+  # graphics at 61 °C and memory at 38 °C. Power is in microwatts and
+  # temperature in millidegrees, as the kernel writes them.
+  sensorTree = pkgs.runCommand "vogix-gate-sensors" { } ''
+    part() {
+      dir=$out/$1
+      mkdir -p $dir
+      echo $2 > $dir/name
+      shift 2
+      while [ $# -gt 0 ]; do
+        echo $2 > $dir/$1
+        shift 2
+      done
+    }
+    part hwmon0 examplepsu power1_input 187000000 temp1_input 43000
+    part hwmon1 examplegpu temp1_input 61000
+    part hwmon2 exampledimm temp1_input 38000
+  '';
+  sensorsManifest = pkgs.writeText "vogix-gate-sensors.json" (builtins.toJSON {
+    schema = 1;
+    parts = [
+      { kind = "power-supply"; hwmon = "examplepsu"; sensors = [{ quantity = "power"; channel = "power1"; } { quantity = "temperature"; channel = "temp1"; }]; }
+      { kind = "graphics"; hwmon = "examplegpu"; sensors = [{ quantity = "temperature"; channel = "temp1"; }]; }
+      { kind = "memory"; hwmon = "exampledimm"; sensors = [{ quantity = "temperature"; channel = "temp1"; }]; }
+    ];
+  });
+
   pane = pkgs.writeShellScript "vogix-liquid-pane" ''
     export QT_PLUGIN_PATH=${pkgs.qt6.qtbase}/${pkgs.qt6.qtbase.qtPluginPrefix}:${pkgs.qt6.qtwayland}/${pkgs.qt6.qtbase.qtPluginPrefix}
     export QML_IMPORT_PATH=${pkgs.qt6.qtdeclarative}/${pkgs.qt6.qtbase.qtQmlPrefix}
@@ -106,6 +135,19 @@ let
     };
 
     programs.hyprland.enable = true;
+    # The fixture sensor tree, over the kernel's own, before the shell starts.
+    systemd.services.vogix-gate-sensors = {
+      wantedBy = [ "multi-user.target" ];
+      before = [ "greetd.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        ${pkgs.util-linux}/bin/mount --bind ${sensorTree} /sys/class/hwmon
+      '';
+    };
+
     services.greetd = {
       enable = true;
       settings = {
@@ -165,6 +207,7 @@ let
           };
           desktop = {
             enable = true;
+            sensors.manifest = sensorsManifest;
             # Never dimmed, blanked or locked under a gate.
             idle = {
               dim = null;
@@ -381,6 +424,21 @@ pkgs.testers.nixosTest {
                 assert a is b or apart, f"{a['title']} and {b['title']} overlap"
 
 
+    def gate_rail_readings(d: Desktop) -> None:
+        # The right rail's power supply, graphics and memory readings resolve
+        # on this host, which has no such hardware: the node carries a typed
+        # manifest and a fixture sensor tree, so the stills show those cells.
+        manifest = d.run("jq -r '.sensors.manifest // empty' ~/.local/state/vogix/desktop.json").strip()
+        assert manifest, "desktop.json names no sensors manifest"
+        supply = json.loads(d.run(f"vogix sensors power-supply {manifest}"))
+        print(f"rail-readings: power supply {supply}")
+        assert supply, "the power supply resolves to no input"
+        for kind in ("graphics", "memory"):
+            part = json.loads(d.run(f"vogix sensors part {kind} {manifest}"))
+            print(f"rail-readings: {kind} {part}")
+            assert part, f"the {kind} part resolves to no input"
+
+
     def pane_log(d: Desktop, title: str) -> str:
         return d.attempt(f"cat /tmp/vogix-liquid-pane-{title}.log")
 
@@ -594,6 +652,7 @@ pkgs.testers.nixosTest {
     desk = Desktop(liquid)
     desk.boot()
     gate("frame-up", lambda: gate_frame_up(desk))
+    gate("rail-readings", lambda: gate_rail_readings(desk))
     gate("windows-inside", lambda: gate_windows_inside(desk))
     gate("click-through", lambda: gate_click_through(desk))
     gate("keys-through", lambda: gate_keys_through(desk))
