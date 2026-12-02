@@ -127,6 +127,10 @@ ShellRoot {
             out.push("upower");
         if (!Privacy.micInUse || !Privacy.screencast)
             out.push("privacy");
+        // The temperature cell shows as soon as a sensor is found; its
+        // reading comes with the first sample (the fed sensor is not 0).
+        if (SysStat.hasTemp && SysStat.cpuTempC === 0)
+            out.push("temp");
         if (SysStat.fans.length === 0 || !SysStat.fans.every(f => f.read))
             out.push("fans");
         if (!SysStat.mountPoints.every(p => SysStat.mount(p) !== null))
@@ -298,6 +302,11 @@ ShellRoot {
             // itself: it reaches every canvas through its bindings, and
             // the layout pass below settles any size it moved.
             Cava.values = Array(Cava.bars * 2).fill(0.5);
+            // The decay clock is stopped on that frame: a tick between here
+            // and the grab would move the bars and raise their caps.
+            Cava.heldValues = [];
+            Cava.capValues = [];
+            Cava._settled = true;
             for (const s of root.sections) {
                 root.polishAll(s.section);
                 root.measureCanvases(s, false);
