@@ -1,7 +1,8 @@
 // The right rail (the machine) of the Liquid frame: plain rows for CPU, GPU,
 // MEM, DISK and UPTIME, each a large value with a small unit, its
 // temperature and history where the host has them, and one plugin slot at
-// the foot. A reading the host lacks draws no row (no GPU).
+// the foot. A reading the host lacks draws nothing; a row hides only when
+// all its readings are absent.
 import QtQuick
 import qs.Bar.widgets
 import qs.Services
@@ -31,13 +32,13 @@ Item {
         }
 
         StatRow {
-            visible: SysStat.hasGpu
+            visible: Right.shown(SysStat.hasGpu, SysStat.gpuTemperature.state)
             width: parent.width
             label: "GPU"
-            values: [Right.percent(SysStat.gpuBusy)]
-            units: ["%"]
+            values: [SysStat.hasGpu ? Right.percent(SysStat.gpuBusy) : ""]
+            units: [SysStat.hasGpu ? "%" : ""]
             temperature: Right.temperature(SysStat.gpuTemperature.state, SysStat.gpuTemperature.celsius)
-            history: SysStat.gpuHistory
+            history: SysStat.hasGpu ? SysStat.gpuHistory : []
         }
 
         StatRow {

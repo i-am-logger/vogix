@@ -69,3 +69,9 @@ function toPeak(history) {
 // Every reading the rail draws, held while it is viewable and released on
 // lock (the rail's Lease).
 const Readings = ["cpu", "memory", "gpu", "uptime", "temp", "mounts", "power", "gpuTemperature", "memoryTemperature"];
+
+// A row with two readings (the GPU's use and temperature) shows while either
+// is present and hides only when both are absent (RRD6, architect's call).
+function shown(hasUse, temperatureState) {
+    return hasUse || temperatureState !== Power.State.Absent;
+}
