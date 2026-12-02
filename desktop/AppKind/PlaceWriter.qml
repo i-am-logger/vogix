@@ -135,6 +135,40 @@ Singleton {
         return view + (view !== "window" ? " " + edge : "");
     }
 
+    // A restarted shell takes its places back (FV23): each place file whose
+    // host's placed answer names a live pid is read through Place.parse and
+    // held again; a pop-up is rewritten as its bar form. Read once, at start.
+    function takeBack(app: string, text: string): void {
+        const read = Place.parse(text, app);
+        if (!read.ok)
+            return;
+        root.serial = Math.max(root.serial, read.place.serial);
+        const back = Place.takeBack(read.place, root.serial);
+        if (back.hold === "")
+            return;
+        const held = dock.createObject(root, { app: app, edge: back.edge, screen: back.screen });
+        if (back.hold === "docks")
+            root.docks = [...root.docks, held];
+        else
+            root.bars = [...root.bars, held];
+        if (back.rewrite !== null) {
+            root.serial = back.rewrite.serial;
+            root.write(app, Place.encode(back.rewrite));
+        }
+    }
+
+    Process {
+        running: true
+        command: ["sh", "-c", "cd \"$1\" || exit 0; for f in place/*.json; do [ -e \"$f\" ] || continue; a=${f#place/}; a=${a%.json}; pid=$(grep -o '\"pid\": *[0-9]*' \"placed/$a.json\" 2>/dev/null | grep -o '[0-9]*$'); [ -n \"$pid\" ] && kill -0 \"$pid\" 2>/dev/null || continue; printf '%s\\t%s\\n' \"$a\" \"$(tr -d '\\n' < \"$f\")\"; done", "sh", Paths.runtimeRoot]
+        stdout: SplitParser {
+            onRead: line => {
+                const tab = line.indexOf("\t");
+                if (tab > 0)
+                    root.takeBack(line.slice(0, tab), line.slice(tab + 1));
+            }
+        }
+    }
+
     Component {
         id: dock
 

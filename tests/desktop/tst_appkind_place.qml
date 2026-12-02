@@ -59,4 +59,27 @@ TestCase {
         compare(golden.schema, Place.schema, "PLACE-GOLDEN schema");
         compare(Place.placementEdges, golden.placements, "PLACE-GOLDEN the closed sets aren't the golden");
     }
+
+    // A restarted shell takes its places back (FV23): a side dock and a bar
+    // form are held again as they were; a pop-up falls to its bar form, at
+    // its anchor, under a new serial; a window holds nothing.
+    function test_restart_takes_places_back() {
+        const popup = Place.parse(fixture("popup-bottom.json"), "vogix.hello").place;
+        const fallen = Place.takeBack(popup, 7);
+        compare(fallen.hold, "bars", "PLACE-RESTART a pop-up's bar slot is held again");
+        compare(fallen.edge, "bottom");
+        compare(fallen.rewrite.placement, "docked-bar", "PLACE-RESTART a pop-up falls to its bar form");
+        compare(fallen.rewrite.serial, 8, "PLACE-RESTART the rewrite takes a new serial");
+        compare(fallen.rewrite.rect, popup.anchor, "PLACE-RESTART the bar form stays at its anchor");
+        verify(Place.parse(Place.encode(fallen.rewrite), "vogix.hello").ok, "PLACE-RESTART the rewrite is a valid place");
+        const bar = Place.takeBack(Place.parse(fixture("docked-bar-bottom.json"), "vogix.hello").place, 7);
+        compare(bar.hold, "bars");
+        compare(bar.rewrite, null, "PLACE-RESTART a bar form is kept as written");
+        const side = Place.takeBack(Place.parse(fixture("docked-side-left.json"), "vogix.hello").place, 7);
+        compare(side.hold, "docks", "PLACE-RESTART a side dock is held again");
+        compare(side.edge, "left");
+        compare(side.rewrite, null);
+        const window = Place.takeBack(Place.parse(fixture("window.json"), "vogix.hello").place, 7);
+        compare(window.hold, "", "PLACE-RESTART a window holds nothing");
+    }
 }

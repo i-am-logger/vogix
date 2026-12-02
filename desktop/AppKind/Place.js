@@ -97,3 +97,21 @@ function encode(place) {
 function encodePlaced(appId, serial, pid) {
     return JSON.stringify({ schema: schema, app: appId, serial: serial, pid: pid });
 }
+
+// What a restarted shell takes back from a place it finds at start (FV23),
+// once its host is known alive: the list that holds it again ("docks",
+// "bars", or "" for a window), and a place to write over it, or null. A
+// pop-up does not survive a restart: it falls to its bar form at its anchor,
+// under the serial after `serial`.
+function takeBack(place, serial) {
+    if (place.placement === "docked-side")
+        return { hold: "docks", edge: place.edge, screen: place.screen, rewrite: null };
+    if (place.placement === "docked-bar")
+        return { hold: "bars", edge: place.edge, screen: place.screen, rewrite: null };
+    if (place.placement === "popup")
+        return {
+            hold: "bars", edge: place.edge, screen: place.screen,
+            rewrite: { app: place.app, serial: serial + 1, placement: "docked-bar", screen: place.screen, edge: place.edge, rect: place.anchor }
+        };
+    return { hold: "", edge: "", screen: place.screen, rewrite: null };
+}
