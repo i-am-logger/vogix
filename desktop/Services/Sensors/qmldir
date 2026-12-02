@@ -1,0 +1,2 @@
+module qs.Services.Sensors
+SensorResolution 1.0 SensorResolution.qml

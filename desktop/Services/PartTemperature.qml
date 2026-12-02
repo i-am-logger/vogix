@@ -7,6 +7,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Vogix
+import qs.Services.Sensors
 import "lib/power.js" as Power
 
 Scope {
@@ -34,7 +35,16 @@ Scope {
             temperatureFile.reload();
     }
 
-    Component.onCompleted: root.resolve()
+    // Resolves when Config's manifest arrives or changes; absent when it empties.
+    SensorResolution {
+        id: resolution
+        manifest: Config.sensors.manifest
+        onRequested: root.resolve()
+        onCleared: {
+            root.temperaturePath = "";
+            root.state = Power.State.Absent;
+        }
+    }
 
     Process {
         id: resolver
@@ -42,8 +52,11 @@ Scope {
         stdout: StdioCollector {
             onStreamFinished: {
                 root.temperaturePath = Power.parseTemperatureInput(text);
-                if (root.temperaturePath === "")
+                if (root.temperaturePath === "") {
                     root.state = Power.State.Absent;
+                    resolution.absence = SensorResolution.NoPart;
+                }
+
             }
         }
     }
