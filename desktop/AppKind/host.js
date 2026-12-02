@@ -94,3 +94,22 @@ function escape(appId, view, edge) {
 function place(appId, view, edge) {
     return ["vogix", "desktop", "place", appId, view, edge];
 }
+
+// Whether the bar form's own surface is up (ESC3): while it is placed, and
+// while its pop-up is open over it at the anchor. One surface across both, so
+// opening the pop-up never unmaps the bar form under the pointer.
+function barShown(view, anchorWidth) {
+    return view === "docked-bar" || (view === "popup" && anchorWidth > 0);
+}
+
+// A place as the host holds it (ESC6): one record of plain typed fields,
+// made whole from what read returned and assigned in one statement, so no
+// surface ever sees half of one place and half of the next.
+function record(shown) {
+    const rect = shown.rect ?? {}, anchor = shown.anchor ?? {};
+    return {
+        view: shown.view, edge: shown.edge, screenName: shown.screen, serial: shown.serial,
+        rectX: rect.x ?? 0, rectY: rect.y ?? 0, rectWidth: rect.w ?? 0, rectHeight: rect.h ?? 0,
+        anchorX: anchor.x ?? 0, anchorY: anchor.y ?? 0, anchorWidth: anchor.w ?? 0, anchorHeight: anchor.h ?? 0
+    };
+}

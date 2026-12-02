@@ -78,4 +78,28 @@ TestCase {
         }
         compare(Host.escape(app, "docked-bar", "bottom"), []);
     }
+
+    // ESC3: the bar form keeps one surface from its placement to its pop-up.
+    function test_the_bar_form_stays_up_while_its_popup_is_open() {
+        verify(Host.barShown("docked-bar", 0));
+        verify(Host.barShown("popup", 400));
+        verify(!Host.barShown("popup", 0));
+        verify(!Host.barShown("docked-side", 400));
+        verify(!Host.barShown("window", 400));
+        verify(!Host.barShown("", 0));
+    }
+
+    // ESC6: a place is held whole; the pop-up's record carries its view, its
+    // own rect and the bar form's anchor together.
+    function test_a_place_is_held_as_one_record() {
+        const popup = '{"schema":1,"app":"media","serial":5,"placement":"popup","screen":"DP-1","edge":"bottom","rect":{"x":1308,"y":704,"w":420,"h":286},"anchor":{"x":1318,"y":1011,"w":400,"h":62}}';
+        const held = Host.record(Host.read(popup, app, Host.none()));
+        compare(held.view, "popup");
+        compare(held.serial, 5);
+        compare([held.rectX, held.rectY, held.rectWidth, held.rectHeight], [1308, 704, 420, 286]);
+        compare([held.anchorX, held.anchorY, held.anchorWidth, held.anchorHeight], [1318, 1011, 400, 62]);
+        verify(Host.barShown(held.view, held.anchorWidth));
+        const nothing = Host.record(Host.none());
+        compare([nothing.view, nothing.serial, nothing.rectWidth, nothing.anchorWidth], ["", -1, 0, 0]);
+    }
 }

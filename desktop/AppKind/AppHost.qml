@@ -17,20 +17,35 @@ Scope {
     readonly property string appId: Quickshell.env("VOGIX_APP_ID") ?? ""
     readonly property string runtime: (Quickshell.env("XDG_RUNTIME_DIR") ?? "") + "/vogix"
 
-    // The place shown, field by field (typed, from host.js read).
-    property string view: ""
-    property string edge: ""
-    property string screenName: ""
-    property int serial: -1
-    property int rectX: 0
-    property int rectY: 0
-    property int rectWidth: 0
-    property int rectHeight: 0
-    // While a pop-up is open, its bar form's rect (FV19, the place's anchor).
-    property int anchorX: 0
-    property int anchorY: 0
-    property int anchorWidth: 0
-    property int anchorHeight: 0
+    // The place shown, held whole (ESC6): one typed record, replaced in a
+    // single assignment, so every surface binds to one place and never sees
+    // half of one place and half of the next. While a pop-up is open, the
+    // anchor is its bar form's rect (FV19).
+    component Place: QtObject {
+        property string view: ""
+        property string edge: ""
+        property string screenName: ""
+        property int serial: -1
+        property int rectX: 0
+        property int rectY: 0
+        property int rectWidth: 0
+        property int rectHeight: 0
+        property int anchorX: 0
+        property int anchorY: 0
+        property int anchorWidth: 0
+        property int anchorHeight: 0
+    }
+
+    property Place shown: Place {
+        id: nothing
+    }
+
+    Component {
+        id: placeKind
+
+        Place {}
+    }
+
     property int pid: -1
     // What the shown surface reports, and the last serial answered: placed
     // waits until the surface for the serial shown is mapped at its rect.
@@ -39,23 +54,24 @@ Scope {
     property int surfaceWidth: 0
     property int surfaceHeight: 0
     property int answeredSerial: -1
-    readonly property bool mapped: Host.mapped(root.view, root.edge, root.rectWidth, root.rectHeight, root.surfaceNamespace, root.surfaceVisible, root.surfaceWidth, root.surfaceHeight)
+    readonly property bool mapped: Host.mapped(root.shown.view, root.shown.edge, root.shown.rectWidth, root.shown.rectHeight, root.surfaceNamespace, root.surfaceVisible, root.surfaceWidth, root.surfaceHeight)
     // The layer surface the place needs, by namespace: a new namespace is a
-    // new surface (a layer namespace is fixed when the surface is made).
-    readonly property string layerNamespace: root.view !== "" && root.view !== "window" && root.shownComponent() !== null && root.screen !== null ? Host.namespace(root.view, root.edge) : ""
+    // new surface (a layer namespace is fixed when the surface is made). The
+    // bar form has its own surface below (ESC3).
+    readonly property string layerNamespace: root.shown.view !== "" && root.shown.view !== "window" && root.shown.view !== "docked-bar" && root.shownComponent() !== null && root.screen !== null ? Host.namespace(root.shown.view, root.shown.edge) : ""
 
     onMappedChanged: root.answerIfDue()
-    onSerialChanged: root.answerIfDue()
+    onShownChanged: root.answerIfDue()
     Component.onCompleted: if (root.appId === "") {
         console.warn("vogix app host: no VOGIX_APP_ID");
         Qt.exit(1);
     }
 
     function answerIfDue(): void {
-        if (!Host.due(root.serial, root.mapped, root.answeredSerial))
+        if (!Host.due(root.shown.serial, root.mapped, root.answeredSerial))
             return;
-        root.answeredSerial = root.serial;
-        placed.setText(Host.answer(root.appId, { serial: root.serial }, root.pid));
+        root.answeredSerial = root.shown.serial;
+        placed.setText(Host.answer(root.appId, { serial: root.shown.serial }, root.pid));
     }
 
     // Runs a place command the user's click or key asked for (FV22); an
@@ -72,10 +88,10 @@ Scope {
         root.surfaceHeight = height;
     }
 
-    readonly property ShellScreen screen: Quickshell.screens.find(s => s.name === root.screenName) ?? null
+    readonly property ShellScreen screen: Quickshell.screens.find(s => s.name === root.shown.screenName) ?? null
 
     function shownComponent(): Component {
-        switch (root.view) {
+        switch (root.shown.view) {
         case "docked-side":
             return root.app.side;
         case "docked-bar":
@@ -88,27 +104,19 @@ Scope {
     }
 
     function take(text: string): void {
-        const last = { view: root.view, edge: root.edge, rect: null, screen: root.screenName, serial: root.serial, why: "" };
+        const last = { view: root.shown.view, edge: root.shown.edge, rect: null, screen: root.shown.screenName, serial: root.shown.serial, why: "" };
         const shown = Host.read(text, root.appId, last);
         if (shown.why !== "") {
             console.warn("vogix app host:", root.appId, shown.why);
             return;
         }
         // A new place (view or edge) is a new surface: nothing is mapped for it yet.
-        if (Host.namespace(shown.view, shown.edge) !== Host.namespace(root.view, root.edge) || shown.view !== root.view)
+        if (Host.namespace(shown.view, shown.edge) !== Host.namespace(root.shown.view, root.shown.edge) || shown.view !== root.shown.view)
             root.report("", false, 0, 0);
-        root.view = shown.view;
-        root.edge = shown.edge;
-        root.screenName = shown.screen;
-        root.rectX = shown.rect?.x ?? 0;
-        root.rectY = shown.rect?.y ?? 0;
-        root.rectWidth = shown.rect?.w ?? 0;
-        root.rectHeight = shown.rect?.h ?? 0;
-        root.anchorX = shown.anchor?.x ?? 0;
-        root.anchorY = shown.anchor?.y ?? 0;
-        root.anchorWidth = shown.anchor?.w ?? 0;
-        root.anchorHeight = shown.anchor?.h ?? 0;
-        root.serial = shown.serial;
+        const before = root.shown;
+        root.shown = placeKind.createObject(root, Host.record(shown));
+        if (before !== nothing)
+            before.destroy();
     }
 
     FileView {
@@ -134,7 +142,7 @@ Scope {
 
     // The window: the app's own toplevel, tiled by the compositor.
     LazyLoader {
-        active: root.view === "window" && root.app.window !== null
+        active: root.shown.view === "window" && root.app.window !== null
 
         FloatingWindow {
             title: root.appId
@@ -147,37 +155,54 @@ Scope {
         }
     }
 
-    // While the pop-up is open its bar form stays mapped at the anchor (FV19).
-    LazyLoader {
-        active: root.view === "popup" && root.anchorWidth > 0 && root.app.bar !== null && root.screen !== null
+    // The bar form's one surface (ESC3): at the place's rect while it is
+    // placed, kept at the anchor while its pop-up is open (FV19), so opening
+    // the pop-up never unmaps it under the pointer and takes the keyboard
+    // from the pop-up. Keyed by namespace: a new edge is a new surface.
+    Variants {
+        model: Host.barShown(root.shown.view, root.shown.anchorWidth) && root.app.bar !== null && root.screen !== null ? [Host.namespace("docked-bar", root.shown.edge)] : []
 
         PanelWindow {
+            id: bar
+
+            required property string modelData
+            readonly property bool placedHere: root.shown.view === "docked-bar"
+
+            function reportIfPlaced(): void {
+                if (bar.placedHere)
+                    root.report(bar.modelData, bar.backingWindowVisible, bar.width, bar.height);
+            }
+
             screen: root.screen
-            WlrLayershell.namespace: Host.namespace("docked-bar", root.edge)
+            WlrLayershell.namespace: bar.modelData
             WlrLayershell.layer: WlrLayer.Top
             exclusionMode: ExclusionMode.Ignore
             anchors.top: true
             anchors.left: true
-            margins.top: root.anchorY
-            margins.left: root.anchorX
-            implicitWidth: root.anchorWidth
-            implicitHeight: root.anchorHeight
+            margins.top: bar.placedHere ? root.shown.rectY : root.shown.anchorY
+            margins.left: bar.placedHere ? root.shown.rectX : root.shown.anchorX
+            implicitWidth: bar.placedHere ? root.shown.rectWidth : root.shown.anchorWidth
+            implicitHeight: bar.placedHere ? root.shown.rectHeight : root.shown.anchorHeight
             color: "transparent"
+            onPlacedHereChanged: bar.reportIfPlaced()
+            onBackingWindowVisibleChanged: bar.reportIfPlaced()
+            onWidthChanged: bar.reportIfPlaced()
+            onHeightChanged: bar.reportIfPlaced()
 
             Loader {
                 anchors.fill: parent
                 sourceComponent: root.app.bar
             }
 
-            // A second click on the bar form closes its pop-up (FV22).
+            // A click on the bar form opens its pop-up; a second closes it (FV22).
             MouseArea {
                 anchors.fill: parent
-                onClicked: root.ask(Host.barClick(root.appId, root.view, root.edge))
+                onClicked: root.ask(Host.barClick(root.appId, root.shown.view, root.shown.edge))
             }
         }
     }
 
-    // The dock, the bar form and the pop-up: a layer surface at exactly the
+    // The dock and the pop-up: a layer surface at exactly the
     // place's rect, on the named output.
     Variants {
         model: root.layerNamespace === "" ? [] : [root.layerNamespace]
@@ -193,34 +218,27 @@ Scope {
             exclusionMode: ExclusionMode.Ignore
             anchors.top: true
             anchors.left: true
-            margins.top: root.rectY
-            margins.left: root.rectX
-            implicitWidth: root.rectWidth
-            implicitHeight: root.rectHeight
+            margins.top: root.shown.rectY
+            margins.left: root.shown.rectX
+            implicitWidth: root.shown.rectWidth
+            implicitHeight: root.shown.rectHeight
             color: "transparent"
             onBackingWindowVisibleChanged: root.report(layer.modelData, backingWindowVisible, width, height)
             onWidthChanged: root.report(layer.modelData, backingWindowVisible, width, height)
             onHeightChanged: root.report(layer.modelData, backingWindowVisible, width, height)
             // The pop-up takes keys when the user gives them, as the shell's
             // own pop-ups do (FV22).
-            WlrLayershell.keyboardFocus: root.view === "popup" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: root.shown.view === "popup" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-            // Escape in the pop-up closes it; a click on the bar form opens
-            // its pop-up (FV22).
+            // Escape in the pop-up closes it (FV22).
             Item {
                 anchors.fill: parent
                 focus: true
-                Keys.onEscapePressed: root.ask(Host.escape(root.appId, root.view, root.edge))
+                Keys.onEscapePressed: root.ask(Host.escape(root.appId, root.shown.view, root.shown.edge))
 
                 Loader {
                     anchors.fill: parent
                     sourceComponent: root.shownComponent()
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    enabled: root.view === "docked-bar"
-                    onClicked: root.ask(Host.barClick(root.appId, root.view, root.edge))
                 }
             }
         }

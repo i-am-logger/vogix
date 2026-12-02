@@ -51,6 +51,13 @@
 #                   pop-up goes when the bar form is placed again; by the
 #                   user, a click on the bar form opens it, a second click
 #                   closes it, and Escape in it closes it
+#   app-restart     a shell restart with an app docked in the bar and its
+#                   pop-up open: the pop-up is gone, the bar form is back
+#                   at its rect, its slot drawn as before and a click in
+#                   it reaches the app
+#   app-popup-sides the pop-up beside a bar form on the left and the right
+#   app-escape      Escape closes a pop-up opened by a click, pointer on the bar form or off it
+#                   rail: the chrome's size and gap, bottoms level
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -917,6 +924,221 @@ pkgs.testers.nixosTest {
             d.until(lambda: bar_ns not in d.liquid() and popup_ns not in d.liquid(), 10, "the app's surfaces are gone")
 
 
+    def layer_at(d: Desktop, ns: str, r: dict[str, Any]) -> bool:
+        box = d.liquid().get(ns)
+        return box is not None and (box["x"], box["y"], box["w"], box["h"]) == (r.get("x"), r.get("y"), r.get("w"), r.get("h"))
+
+
+    def chrome_key(d: Desktop, key: str) -> int:
+        found = json.loads(d.run(f"jq -c '[.. | .{key}? | numbers] | unique' ~/.local/state/vogix/desktop.json"))
+        assert len(found) == 1, f"desktop.json holds no single {key}: {found}"
+        return int(found[0])
+
+
+    def app_cleanup(d: Desktop) -> None:
+        d.attempt(f"systemctl --user stop vogix-app@{APP}.service; rm -f {PLACE_DIR}/place/{APP}.json {PLACE_DIR}/placed/{APP}.json")
+        d.until(lambda: not [n for n in d.liquid() if n.startswith(("vogix-liquid-bar-", "vogix-liquid-popup-app"))], 10, "the app's surfaces are gone")
+
+
+    def gate_app_restart(d: Desktop) -> None:
+        # A shell restart with an app docked in the bar (FV24): the bar form
+        # is back in the new frame's hole, drawn as before and clickable, and
+        # no pop-up survives. First, for the record, whether the pop-up has
+        # the keyboard as soon as it maps, with no click given to it.
+        edge, bar_ns, popup_ns = "bottom", "vogix-liquid-bar-bottom", "vogix-liquid-popup-app"
+
+        def slot(shot: str, r: dict[str, Any]) -> bytes:
+            d.m.screenshot(shot)
+            return PIL.Image.open(d.m.out_dir / f"{shot}.png").convert("RGB").crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])).tobytes()
+
+        def closed() -> bool:
+            return popup_ns not in d.liquid() and read_json(d, f"{PLACE_DIR}/place/{APP}.json").get("placement") == "docked-bar"
+
+        try:
+            bar = place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))["rect"]
+            middle = bar["x"] + bar["w"] // 2, bar["y"] + bar["h"] // 2
+            # The pointer rests on a window, away from the app's surfaces.
+            d.pointer_to(d.width // 2, d.height // 2)
+            time.sleep(1)
+            before = slot("app-restart-before", bar)
+            # Opened by command, so nothing was clicked: does Escape reach it?
+            place(d, APP, "popup", edge, lambda asked: layer_at(d, popup_ns, asked.get("rect", {})))
+            time.sleep(1)
+            d.m.send_key("esc")
+            try:
+                d.until(closed, 5, "Escape closes a pop-up nothing clicked")
+                print("app-restart: the pop-up has the keyboard on map: Escape closed it with no click given")
+                place(d, APP, "popup", edge, lambda asked: layer_at(d, popup_ns, asked.get("rect", {})))
+            except Exception:
+                print("app-restart: the pop-up does NOT have the keyboard on map: Escape with no click given left it open")
+            # The restart, with the pop-up open over its bar form.
+            shell = d.run("systemctl --user show vogix-desktop -p MainPID --value").strip()
+            d.run("systemctl --user restart vogix-desktop")
+            d.until(lambda: d.run("systemctl --user show vogix-desktop -p MainPID --value").strip() not in (shell, "0")
+                    and any(s["namespace"] == FRAME and str(s["pid"]) != shell for s in d.layers()), 120, "a new shell has its frame up")
+            try:
+                d.until(closed, 20, "the pop-up does not survive the shell's restart")
+                d.until(lambda: layer_at(d, bar_ns, bar), 10, "the bar form is at its rect after the shell's restart")
+            except Exception:
+                app_diagnostics(d, APP)
+                raise
+            print(f"app-restart: after the restart: place {read_json(d, f'{PLACE_DIR}/place/{APP}.json')}; the top level in drawing order {top_order(d)}")
+            # Drawn: the slot's pixels are the app's, as before the restart,
+            # whichever of the frame and the bar form Hyprland draws last.
+            d.pointer_to(d.width // 2, d.height // 2)
+            time.sleep(1)
+            after = slot("app-restart-after", bar)
+            differing = sum(1 for i in range(0, len(before), 3) if before[i:i + 3] != after[i:i + 3])
+            print(f"app-restart: the slot's pixels that differ from before the restart: {differing} of {len(before) // 3}")
+            assert differing == 0, f"the bar slot is not drawn as before the shell's restart: {differing} pixels differ"
+            # Clickable: a click in the slot reaches the app, which asks for its pop-up.
+            d.click(*middle)
+            try:
+                d.until(lambda: read_json(d, f"{PLACE_DIR}/place/{APP}.json").get("placement") == "popup" and popup_ns in d.liquid(), 10,
+                        "a click in the bar slot reaches the app after the shell's restart")
+            except Exception:
+                app_diagnostics(d, APP)
+                raise
+        finally:
+            app_cleanup(d)
+
+
+    def gate_app_popup_sides(d: Desktop) -> None:
+        # The pop-up beside a bar form on a rail (FV24): the chrome's size,
+        # the chrome's gap in from the rail's inner edge, its bottom level
+        # with the bar form's, inside the frame's inner area.
+        width, height, gap = chrome_key(d, "popupWidth"), chrome_key(d, "popupHeight"), chrome_key(d, "popupGap")
+        try:
+            for edge in ("left", "right"):
+                bar_ns, popup_ns = f"vogix-liquid-bar-{edge}", "vogix-liquid-popup-app"
+                bar = place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))["rect"]
+                asked = place(d, APP, "popup", edge, lambda asked: layer_at(d, popup_ns, asked.get("rect", {})))
+                r, reserved = asked["rect"], d.reserved()
+                print(f"app-popup-sides: {edge}: rect {r}; the bar form {bar}; reserved {reserved}; chrome {width}x{height} gap {gap}")
+                assert asked.get("anchor") == bar, f"the {edge} pop-up's anchor {asked.get('anchor')} is not the bar form's rect {bar}"
+                assert (r["w"], r["h"]) == (width, height), f"the {edge} pop-up is {r['w']}x{r['h']}, the chrome says {width}x{height}"
+                if edge == "left":
+                    assert r["x"] == reserved["left"] + gap, f"the left pop-up starts at {r['x']}, not {gap} px in from the rail's inner edge {reserved['left']}"
+                else:
+                    assert r["x"] + r["w"] == d.width - reserved["right"] - gap, f"the right pop-up ends at {r['x'] + r['w']}, not {gap} px in from the rail's inner edge {d.width - reserved['right']}"
+                top, bottom = reserved["top"], d.height - reserved["bottom"]
+                level = max(top, min(bottom - height, bar["y"] + bar["h"] - height))
+                assert r["y"] == level, f"the {edge} pop-up's top is {r['y']}; bottom-level with the bar form and inside the frame it is {level}"
+                assert layer_at(d, bar_ns, bar), f"the {edge} bar form left its rect {bar} when its pop-up opened"
+                place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))
+                d.until(lambda: popup_ns not in d.liquid(), 10, f"the {edge} pop-up is gone")
+        finally:
+            app_cleanup(d)
+
+
+    def gate_app_escape(d: Desktop) -> None:
+        # Escape after a click (ESC2): the user opens the pop-up by a click on
+        # the bar form, so the pointer is on it, and Escape must close it
+        # every time. Ten times with the pointer left there and ten with it
+        # moved off the bar form along the deck (over no window: a pointer
+        # that enters a window hands that window the keyboard). Every round
+        # runs; the misses are counted and said with who held the keyboard.
+        edge, bar_ns, popup_ns = "bottom", "vogix-liquid-bar-bottom", "vogix-liquid-popup-app"
+        rounds, missed = 10, []
+        try:
+            bar = place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))["rect"]
+            middle = bar["x"] + bar["w"] // 2, bar["y"] + bar["h"] // 2
+            off = bar["x"] - 40, middle[1]
+            assert off[0] > d.reserved()["left"], f"no room on the deck left of the bar form {bar}"
+
+            def popup_open() -> bool:
+                asked = read_json(d, f"{PLACE_DIR}/place/{APP}.json")
+                return asked.get("placement") == "popup" and layer_at(d, popup_ns, asked.get("rect", {}))
+
+            def popup_closed() -> bool:
+                return popup_ns not in d.liquid() and layer_at(d, bar_ns, bar)
+
+            def address() -> str:
+                return str(d.liquid().get(bar_ns, {}).get("address"))
+
+            # A click as a hand gives it: the pointer moves a pixel and back
+            # first. A click on a just-mapped surface under a still pointer
+            # is another question, open in four-views-of-an-app.md (Changes,
+            # 2026-12-02, the bar form's clicks); these rounds test Escape.
+            def hand_click() -> None:
+                d.pointer_to(*middle)
+                d.run("wlrctl pointer move 1 0")
+                d.run("wlrctl pointer move -1 0")
+                d.run("wlrctl pointer click left")
+
+            remade: list[str] = []
+            for pointer in ("left on the bar form", "moved off the bar form"):
+                for n in range(rounds):
+                    before = address()
+                    hand_click()
+                    d.until(popup_open, 10, f"app-escape: {pointer}, round {n}: a click on the bar form opens the pop-up")
+                    opened = address()
+                    if pointer == "moved off the bar form":
+                        d.pointer_to(*off)
+                    d.m.send_key("esc")
+                    try:
+                        d.until(popup_closed, 5, "Escape closes the pop-up")
+                    except Exception:
+                        held = d.attempt("hyprctl -j activewindow | jq -c '{title, class}'").strip()
+                        missed.append(f"{pointer}, round {n}")
+                        print(f"app-escape: MISS {pointer}, round {n}: the pop-up is still open 5 s after Escape; the focused window is {held}; the pointer is at {d.attempt('hyprctl cursorpos').strip()}; the top level {top_order(d)}")
+                        place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))
+                        d.until(popup_closed, 10, "the pop-up closes by command after a miss")
+                    # One surface for the bar form: the same layer before the
+                    # click, with the pop-up open and after it closed.
+                    if len({before, opened, address()}) != 1:
+                        remade.append(f"{pointer}, round {n}: {before} -> {opened} -> {address()}")
+            # The keyboard given away and taken back (the architect's call):
+            # with the pop-up open the pointer goes onto a window, and the
+            # pop-up stays mapped; back in the pop-up, a click there and
+            # then Escape closes it. Whether re-entering alone gives the
+            # keyboard back is printed, not judged.
+            def to_window_and_back() -> tuple[int, int]:
+                hand_click()
+                d.until(popup_open, 10, "app-escape: a click on the bar form opens the pop-up")
+                r = read_json(d, f"{PLACE_DIR}/place/{APP}.json")["rect"]
+                inside = r["x"] + r["w"] // 2, r["y"] + r["h"] // 2
+                outside = [centre(c) for c in d.clients()]
+                outside = [c for c in outside if not (r["x"] <= c[0] < r["x"] + r["w"] and r["y"] <= c[1] < r["y"] + r["h"])]
+                assert outside, f"no window's middle lies outside the pop-up {r}: {[c['title'] for c in d.clients()]}"
+                d.pointer_to(*outside[0])
+                time.sleep(1)
+                assert popup_open(), f"the pop-up closed when the pointer went onto a window at {outside[0]}: {d.liquid().keys()}"
+                d.pointer_to(*inside)
+                return inside
+
+            to_window_and_back()
+            d.m.send_key("esc")
+            try:
+                d.until(popup_closed, 3, "Escape closes the pop-up")
+                print("app-escape: re-entering the pop-up alone gives the keyboard back: YES (Escape closed it with no click)")
+            except Exception:
+                print("app-escape: re-entering the pop-up alone gives the keyboard back: NO (Escape left it open with no click)")
+                place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))
+                d.until(popup_closed, 10, "the pop-up closes by command")
+            back = 3
+            for n in range(back):
+                d.click(*to_window_and_back())
+                time.sleep(0.5)
+                assert popup_open(), f"a click inside the pop-up closed it (round {n})"
+                d.m.send_key("esc")
+                try:
+                    d.until(popup_closed, 5, "Escape closes the pop-up")
+                except Exception:
+                    held = d.attempt("hyprctl -j activewindow | jq -c '{title, class}'").strip()
+                    missed.append(f"onto a window and back with a click, round {n}")
+                    print(f"app-escape: MISS back in the pop-up with a click, round {n}: still open 5 s after Escape; the focused window is {held}; the pointer is at {d.attempt('hyprctl cursorpos').strip()}; the top level {top_order(d)}")
+                    place(d, APP, "docked-bar", edge, lambda asked: layer_at(d, bar_ns, asked.get("rect", {})))
+                    d.until(popup_closed, 10, "the pop-up closes by command after a miss")
+            total = 2 * rounds + back
+            print(f"app-escape: Escape closed the pop-up in {total - len(missed)} of {total} rounds; missed: {missed}")
+            print(f"app-escape: the bar form kept one layer address through opening and closing in {2 * rounds - len(remade)} of {2 * rounds} rounds; remade: {remade}")
+            assert not missed, f"Escape left the pop-up open in {len(missed)} of {total} rounds: {missed}"
+            assert not remade, f"the bar form's surface was remade in {len(remade)} of {2 * rounds} rounds: {remade}"
+        finally:
+            app_cleanup(d)
+
+
     def gate_lock_above(d: Desktop) -> None:
         x, y = centre(d.window("Terminal"))
         d.run("vogix desktop lock")
@@ -1088,6 +1310,9 @@ pkgs.testers.nixosTest {
     gate("app-views", lambda: gate_app_views(desk))
     gate("app-bar", lambda: gate_app_bar(desk))
     gate("app-popup", lambda: gate_app_popup(desk))
+    gate("app-restart", lambda: gate_app_restart(desk))
+    gate("app-popup-sides", lambda: gate_app_popup_sides(desk))
+    gate("app-escape", lambda: gate_app_escape(desk))
     gate("accounts", lambda: gate_accounts(desk))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
