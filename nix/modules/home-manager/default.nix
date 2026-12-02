@@ -633,6 +633,24 @@ in
           qml = "${vogixDesktopQml}";
         });
 
+        # The accounts app's one source (ACC1): the only writer of
+        # $XDG_RUNTIME_DIR/vogix/accounts.json (0600, by rename), woken by inotify
+        # on the account folders. It reads no ledger, pane or credential.
+        systemd.user.services.vogix-accounts = lib.mkIf (lib.elem "accounts" cfg.desktop.apps) {
+          Unit = {
+            Description = "Vogix accounts readings";
+            PartOf = [ "graphical-session.target" ];
+          };
+          Service = {
+            Type = "simple";
+            ExecStart = "${cfg.accounts.package}/bin/vogix-accountsd";
+            Restart = "on-failure";
+            RestartSec = 2;
+            UMask = "0077";
+          };
+          Install.WantedBy = [ "graphical-session.target" ];
+        };
+
         systemd.user.services.vogix-lock = lib.mkIf cfg.desktop.lock.enable {
           Unit = {
             Description = "Vogix session lock (locks before lock.target/sleep.target)";

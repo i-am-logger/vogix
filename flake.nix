@@ -69,7 +69,7 @@
       # Every vogix-licensed (CC BY-NC-SA 4.0) package a pkgs instantiation
       # may evaluate — ONE list, used by every allowUnfreePredicate here and
       # mirrored by consumers (mynixos my.system.allowedUnfreePackages).
-      unfreePackageNames = [ "vogix" "vogix-pinentry" "vogix-desktop-qml" "vogix-auth-qml" "vogix-sddm-theme" "vogix-plymouth" ];
+      unfreePackageNames = [ "vogix" "vogix-pinentry" "vogix-accounts" "vogix-desktop-qml" "vogix-auth-qml" "vogix-sddm-theme" "vogix-plymouth" ];
     in
     {
       # NixOS module (console colors, security wrappers, hardware)
@@ -101,6 +101,7 @@
           vogix-unwrapped = pkgs.callPackage ./nix/packages/vogix.nix { };
           # The pinentry crate, from the same source and vendored dependencies.
           vogix-pinentry = pkgs.callPackage ./nix/packages/vogix-pinentry.nix { inherit vogix-unwrapped; };
+          vogix-accounts = pkgs.callPackage ./nix/packages/vogix-accounts.nix { inherit vogix-unwrapped; };
           # Wrap to add shell completions (kept out of the build derivation).
           vogix = pkgs.runCommand "vogix-${vogix-unwrapped.version}"
             {
@@ -160,7 +161,7 @@
           vogix-sddm-theme = pkgs.callPackage ./nix/packages/vogix-sddm-theme.nix { };
         in
         {
-          inherit vogix vogix-desktop-qml vogix-auth-qml vogix-lock vogix-launcher vogix-sddm-theme vogix-pinentry;
+          inherit vogix vogix-desktop-qml vogix-auth-qml vogix-lock vogix-launcher vogix-sddm-theme vogix-pinentry vogix-accounts;
           # The OpenRGB server vogix.openrgb runs (nix/packages/openrgb.nix).
           openrgb = self.lib.openrgbPatched pkgs;
           # `vogix display export-nix`'s real output for the two-monitor fixture the
@@ -189,7 +190,7 @@
       # the host's recipe and Qt (upstream warns a mismatch crashes), with
       # vogix's patches.
       overlays.default = _final: prev: {
-        inherit (self.packages.${prev.stdenv.hostPlatform.system}) vogix vogix-desktop-qml vogix-auth-qml vogix-lock vogix-launcher vogix-sddm-theme;
+        inherit (self.packages.${prev.stdenv.hostPlatform.system}) vogix vogix-desktop-qml vogix-auth-qml vogix-lock vogix-launcher vogix-sddm-theme vogix-accounts;
         quickshell = prev.callPackage ./nix/packages/quickshell.nix { inherit (prev) quickshell; };
       };
 

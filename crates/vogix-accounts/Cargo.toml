@@ -1,0 +1,22 @@
+[package]
+name = "vogix-accounts"
+description = "The vogix accounts app's source: each account folder's status-line reading, as one typed document"
+version.workspace = true
+edition = "2024"
+rust-version = "1.85"
+authors = ["i-am-logger"]
+license = "CC-BY-NC-SA-4.0"
+repository = "https://github.com/i-am-logger/vogix"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+# The service's one wake source: a rename of usage-latest.json, a folder appearing.
+inotify = { version = "0.11", default-features = false }
+
+[[bin]]
+name = "vogix-accountsd"
+path = "src/bin/vogix-accountsd.rs"
+
+[lints]
+workspace = true

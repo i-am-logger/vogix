@@ -239,7 +239,7 @@ let
             sensors.manifest = sensorsManifest;
             # The fixture apps, in this gate only: one offers every view, one
             # the window alone.
-            apps = [ "demo" "demo-window" ];
+            apps = [ "demo" "demo-window" "accounts" ];
             # Never dimmed, blanked or locked under a gate.
             idle = {
               dim = null;
@@ -754,6 +754,35 @@ pkgs.testers.nixosTest {
             d.until(lambda: len(d.clients()) == tiles, 10, "the app's window closes")
 
 
+    def gate_accounts(d: Desktop) -> None:
+        # ACC1: a status-line reading renamed into an account folder reaches the
+        # accounts document by inotify, and the app docks at the left edge.
+        # Invented example.com values only.
+        folder = "$HOME/.claude/accounts/example.com/alice"
+        record = '{"saved_at":1764000000,"rate_limits":{"seven_day":{"used_percentage":12,"resets_at":1764086400}}}'
+        d.run(f"mkdir -p {folder} && printf %s '{record}' > {folder}/.usage.tmp && mv {folder}/.usage.tmp {folder}/usage-latest.json")
+        seen: dict[str, Any] = {}
+
+        def listed() -> bool:
+            seen.update(read_json(d, f"{PLACE_DIR}/accounts.json"))
+            return any(a.get("id") == "alice@example.com" and a.get("week", {}).get("used") == 12 for a in seen.get("accounts", []))
+
+        d.until(listed, 30, "accounts.json lists the fixture account at 12 %")
+        print(f"accounts: document {seen}")
+        mode = d.attempt(f"stat -c %a {PLACE_DIR}/accounts.json").strip()
+        assert mode == "600", f"accounts.json is mode {mode}, not 600"
+
+        def docked(asked: dict[str, Any]) -> bool:
+            box, r = d.liquid().get("vogix-liquid-dock-left"), asked["rect"]
+            return box is not None and (box["x"], box["y"], box["w"], box["h"]) == (r["x"], r["y"], r["w"], r["h"])
+
+        try:
+            place(d, "accounts", "docked-side", "left", docked)
+        finally:
+            d.attempt("systemctl --user stop vogix-app@accounts.service")
+            d.attempt(f"rm -f {PLACE_DIR}/place/accounts.json {PLACE_DIR}/placed/accounts.json")
+            d.until(lambda: d.liquid().get("vogix-liquid-dock-left") is None, 10, "the accounts dock goes")
+
     def top_order(d: Desktop) -> list[str]:
         # The top level's surfaces in Hyprland's own order, which is the order
         # it draws them in: a later one is drawn over an earlier one.
@@ -1059,6 +1088,7 @@ pkgs.testers.nixosTest {
     gate("app-views", lambda: gate_app_views(desk))
     gate("app-bar", lambda: gate_app_bar(desk))
     gate("app-popup", lambda: gate_app_popup(desk))
+    gate("accounts", lambda: gate_accounts(desk))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
     gate("lock-restart", lambda: gate_lock_restart(desk))

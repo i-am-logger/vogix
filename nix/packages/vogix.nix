@@ -23,6 +23,7 @@ rustPlatform.buildRustPackage {
       ../../src
       # A workspace member: cargo reads its manifest to resolve the workspace.
       ../../crates/vogix-pinentry
+      ../../crates/vogix-accounts
       ../../tests/machine_reactor_signals.rs
       ../../tests/cli_broken_pipe.rs
       ../../tests/trampoline.rs

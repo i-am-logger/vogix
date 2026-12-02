@@ -30,6 +30,7 @@ singleton Custom 1.0 Custom.qml
 CustomRunner 1.0 CustomRunner.qml
 AudioTap 1.0 AudioTap.qml
 singleton Agents 1.0 Agents.qml
+singleton Accounts 1.0 Accounts.qml
 singleton PowerProfile 1.0 PowerProfile.qml
 singleton ShellRestart 1.0 ShellRestart.qml
 NotificationPopup 1.0 NotificationPopup.qml

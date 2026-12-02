@@ -28,6 +28,7 @@ exceptions = [
     # source.
     { allow = ["CC-BY-NC-SA-4.0"], crate = "vogix" },
     { allow = ["CC-BY-NC-SA-4.0"], crate = "vogix-pinentry" },
+    { allow = ["CC-BY-NC-SA-4.0"], crate = "vogix-accounts" },
     { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis" },
     { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis-derive" },
     { allow = ["CC-BY-NC-SA-4.0"], crate = "pr4xis-domains" },

@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/vogix-pinentry"]
+members = [".", "crates/vogix-pinentry", "crates/vogix-accounts"]
 resolver = "3"
 
 [workspace.package]

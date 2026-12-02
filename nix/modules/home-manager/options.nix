@@ -13,6 +13,7 @@ let
 
   # Default vogix package — use pkgs.vogix from overlay if available, else build from source
   vogix = pkgs.vogix or (pkgs.callPackage ../../packages/vogix.nix { });
+  vogixAccounts = pkgs.vogix-accounts or (pkgs.callPackage ../../packages/vogix-accounts.nix { vogix-unwrapped = pkgs.callPackage ../../packages/vogix.nix { }; });
 
   # Import shared application discovery
   appDiscovery = import ../lib/applications.nix { inherit lib; };
@@ -67,6 +68,13 @@ in
       default = vogix;
       defaultText = literalExpression "pkgs.vogix";
       description = "The vogix package to use.";
+    };
+
+    accounts.package = mkOption {
+      type = types.package;
+      default = vogixAccounts;
+      defaultText = literalExpression "pkgs.vogix-accounts";
+      description = "The accounts app's service (vogix-accountsd), run when desktop.apps lists \"accounts\".";
     };
 
     appearance = {
