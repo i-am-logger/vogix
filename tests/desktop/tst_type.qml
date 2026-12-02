@@ -66,4 +66,19 @@ TestCase {
         }
         compare(Glyphs.path("no-such-mark"), "");
     }
+
+    // The type step (TSZ2): a closed set of five, -2 to +2; absent or out of
+    // range reads as step 0, his configured size exactly.
+    function test_type_step() {
+        compare(Type.steps, [-2, -1, 0, 1, 2]);
+        compare(Type.stepOf("1\n"), 1);
+        compare(Type.stepOf("-2"), -2);
+        compare(Type.stepOf(""), 0);
+        compare(Type.stepOf("3"), 0);
+        compare(Type.stepOf("1.5"), 0);
+        compare(Type.stepOf("big"), 0);
+        compare(Type.px(Type.body, 20, 0), Type.px(Type.body, 20));
+        verify(Type.px(Type.body, 20, 1) > Type.px(Type.body, 20, 0));
+        verify(Type.px(Type.body, 20, -1) < Type.px(Type.body, 20, 0));
+    }
 }

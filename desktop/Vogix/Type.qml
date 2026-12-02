@@ -4,6 +4,7 @@ pragma Singleton
 // lib/type.js. Each role names its family, words or numbers (LFX30),
 // set in desktop.json's font.family or font.numbersFamily through Config.
 import QtQuick
+import Quickshell.Io
 import "lib/type.js" as Lib
 
 QtObject {
@@ -21,6 +22,18 @@ QtObject {
     readonly property TypeRole label: TypeRole { size: Lib.label.size; weight: Lib.label.weight; family: Lib.label.family }
     readonly property list<string> names: Lib.names
 
+    // The type step (TSZ2), read from the file `vogix desktop type-size`
+    // writes by rename; px() below is the one place it applies.
+    readonly property list<int> steps: Lib.steps
+    property int step: 0
+    readonly property FileView stepFile: FileView {
+        path: Paths.stateRoot + "/" + Lib.stepFile
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: type.step = Lib.stepOf(text())
+        onLoadFailed: type.step = 0
+    }
+
     function role(name: string): TypeRole {
         return Lib.role(name) === undefined ? null : type[name];
     }
@@ -32,7 +45,7 @@ QtObject {
         return r.family === Lib.Families.Numbers ? Config.numbersFamily : Config.fontFamily;
     }
     function px(r: TypeRole, root: real): int {
-        return Lib.px(r, root);
+        return Lib.px(r, root, type.step);
     }
 
     function numeral(value: real, decimals: int): string {

@@ -36,8 +36,25 @@ function role(name) {
     return roles[name];
 }
 
-function px(r, root) {
-    return Math.round(r.size * root);
+// The type step (TSZ2): `vogix desktop type-size <step>` writes it, a bare
+// integer, to the type-step file under the state root. A closed set of five;
+// absent, unreadable or out of range is step 0, his configured size exactly.
+// Each step moves every role by an eighth of the root.
+var steps = Object.freeze([-2, -1, 0, 1, 2]);
+var stepFile = "type-step";
+var stepRatio = 0.125;
+
+function stepOf(text) {
+    const t = String(text).trim();
+    if (!/^-?\d+$/.test(t))
+        return 0;
+    const s = Number(t);
+    return steps.indexOf(s) >= 0 ? s : 0;
+}
+
+// The one place a size is made: the role's ratio of the root, at the step.
+function px(r, root, step) {
+    return Math.round(r.size * root * (1 + stepRatio * (step || 0)));
 }
 
 // A number as text: no zero padding, `decimals` places, never "-0".

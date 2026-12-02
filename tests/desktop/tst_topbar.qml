@@ -75,4 +75,15 @@ TestCase {
         compare(Top.themePanel, "control");
         compare(Top.bellPanel, "notifications");
     }
+
+    // The type-size control (TSZ2): a click steps up and wraps; a scroll
+    // steps either way and stops at the ends.
+    function test_type_size_control() {
+        compare(Top.nextTypeStep(0), 1);
+        compare(Top.nextTypeStep(2), -2);
+        compare(Top.scrolledTypeStep(0, 1), 1);
+        compare(Top.scrolledTypeStep(2, 1), 2);
+        compare(Top.scrolledTypeStep(-2, -1), -2);
+        compare(Top.scrolledTypeStep(1, -1), 0);
+    }
 }

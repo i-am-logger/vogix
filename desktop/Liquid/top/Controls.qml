@@ -21,6 +21,10 @@ Row {
 
     spacing: Metrics.px(10)
 
+    TypeSizeControl {
+        anchors.verticalCenter: parent.verticalCenter
+    }
+
     ControlButton {
         anchors.verticalCenter: parent.verticalCenter
         round: true
