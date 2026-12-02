@@ -92,6 +92,7 @@ Singleton {
     readonly property LockSettings lock: document.lock
     readonly property MeterSettings meters: document.meters
     readonly property NightlightSettings nightlight: document.nightlight
+    readonly property SensorsSettings sensors: document.sensors
     readonly property NotificationSettings notifications: document.notifications
     readonly property OsdSettings osd: document.osd
     readonly property alias plugins: document.plugins

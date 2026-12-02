@@ -20,6 +20,11 @@ import "lib/mounts.js" as Mounts
 
 Singleton {
     id: root
+    // The power supply's watts and degrees (row 6b), sampled on the hwmon timer.
+    property int powerRefs: 0
+    readonly property PowerSupply powerSupply: PowerSupply {
+        leases: root.powerRefs
+    }
 
     readonly property int histLen: Config.meters.history || 64
     readonly property int sampleMs: Config.meters.sampleMs || 100
@@ -479,12 +484,13 @@ Singleton {
     // Timer (poll): the hwmon temperature and fan sensors, every 3 s
     Timer {
         interval: 3000
-        running: (root.tempWanted && root.tempPath !== "") || (root.fansWanted && root.fans.length > 0)
+        running: (root.tempWanted && root.tempPath !== "") || (root.fansWanted && root.fans.length > 0) || root.powerSupply.wanted
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             if (root.tempWanted && root.tempPath !== "")
                 tempFile.reload();
+            root.powerSupply.sample();
             if (root.fansWanted)
                 for (const f of fanFiles.instances)
                     f.reload();
