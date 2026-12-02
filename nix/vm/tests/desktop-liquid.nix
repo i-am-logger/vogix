@@ -58,6 +58,9 @@
 #   app-popup-sides the pop-up beside a bar form on the left and the right
 #   app-escape      Escape closes a pop-up opened by a click, pointer on the bar form or off it
 #                   rail: the chrome's size and gap, bottoms level
+#   media-bar       the media app in the bottom bar with no player: its
+#                   placed answer for the serial with its surface at the
+#                   rect, and its empty state drawn in the slot
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -245,8 +248,8 @@ let
             enable = true;
             sensors.manifest = sensorsManifest;
             # The fixture apps, in this gate only: one offers every view, one
-            # the window alone.
-            apps = [ "demo" "demo-window" "accounts" ];
+            # the window alone; and the apps vogix ships.
+            apps = [ "demo" "demo-window" "accounts" "media" ];
             # Never dimmed, blanked or locked under a gate.
             idle = {
               dim = null;
@@ -1314,6 +1317,24 @@ pkgs.testers.nixosTest {
     gate("app-popup-sides", lambda: gate_app_popup_sides(desk))
     gate("app-escape", lambda: gate_app_escape(desk))
     gate("accounts", lambda: gate_accounts(desk))
+    def gate_media_bar(d: Desktop) -> None:
+        # The media app (MED1), thin: placed in the bottom bar with no player,
+        # its surface is at the placed rect and its empty state is drawn there.
+        app, edge, ns = "media", "bottom", "vogix-liquid-bar-bottom"
+        try:
+            r = place(d, app, "docked-bar", edge, lambda asked: layer_at(d, ns, asked.get("rect", {})))["rect"]
+            d.m.screenshot("media-bar")
+            pixels = PIL.Image.open(d.m.out_dir / "media-bar.png").convert("RGB").crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]))
+            counts = sorted(pixels.getcolors(r["w"] * r["h"]) or [], reverse=True)
+            drawn = sum(n for n, _ in counts[1:])
+            print(f"media-bar: rect {r}; background {counts[0][1] if counts else None}; pixels off the background {drawn}")
+            assert drawn > 0, f"nothing is drawn in the media app's bar slot {r}: its empty state is not on screen"
+        finally:
+            d.attempt(f"systemctl --user stop vogix-app@{app}.service; rm -f {PLACE_DIR}/place/{app}.json {PLACE_DIR}/placed/{app}.json")
+            d.until(lambda: ns not in d.liquid(), 10, "the media bar surface is gone")
+
+
+    gate("media-bar", lambda: gate_media_bar(desk))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
     gate("lock-restart", lambda: gate_lock_restart(desk))

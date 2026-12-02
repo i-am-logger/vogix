@@ -5,12 +5,20 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Mpris
+import "lib/media.js" as MediaLogic
 
 Singleton {
     id: root
 
     readonly property var players: Mpris.players.values
     readonly property var playingPlayer: players.find(p => p.isPlaying) ?? null
+    // The tracks (MED1): the playing one for the deck's now-playing line,
+    // the active one for the media app; "" when absent, never made-up text.
+    readonly property string playingTitle: MediaLogic.track(root.playingPlayer)?.title ?? ""
+    readonly property string playingArtist: MediaLogic.track(root.playingPlayer)?.artist ?? ""
+    readonly property string title: MediaLogic.line(root.active)?.title ?? ""
+    readonly property string artist: MediaLogic.line(root.active)?.artist ?? ""
+
     property var _last: null
     readonly property var active: playingPlayer
         ?? (players.includes(_last) ? _last : null)

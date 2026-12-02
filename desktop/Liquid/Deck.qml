@@ -25,8 +25,8 @@ Item {
         anchors.right: scope.left
         anchors.rightMargin: FrameGeometry.padding
         anchors.verticalCenter: parent.verticalCenter
-        title: DeckLogic.track(Media.playingPlayer)?.title ?? ""
-        artist: DeckLogic.track(Media.playingPlayer)?.artist ?? ""
+        title: Media.playingTitle
+        artist: Media.playingArtist
     }
 
     Scope {

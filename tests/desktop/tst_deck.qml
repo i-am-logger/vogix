@@ -3,26 +3,12 @@ import QtTest
 import "../../desktop/Liquid/deck/deck.js" as Deck
 import "../../desktop/Osd/pill.js" as Pill
 
-// The Liquid deck (VDL11): the track line shows only a playing track, as
-// plain text; the scope's trace spans its box with the flat line at rest;
+// The Liquid deck (VDL11; its track line is tst_media's since MED1):
+// the scope's trace spans its box with the flat line at rest;
 // the power button is centred on the left rail's axis; the volume pill's
 // fill and number follow the Osd value, with no gauge for -1.
 TestCase {
     name: "Deck"
-
-    readonly property var playing: ({ isPlaying: true, trackTitle: " Weightless ", trackArtist: "Marconi Union" })
-
-    function test_a_playing_track_gives_its_title_and_artist(): void {
-        const line = Deck.track(playing);
-        compare(line.title, "Weightless");
-        compare(line.artist, "Marconi Union");
-    }
-
-    function test_nothing_playing_leaves_the_track_empty(): void {
-        compare(Deck.track(null), null);
-        compare(Deck.track({ isPlaying: false, trackTitle: "Weightless", trackArtist: "" }), null);
-        compare(Deck.track({ isPlaying: true, trackTitle: "  ", trackArtist: "Someone" }), null);
-    }
 
     function test_the_scope_at_rest_is_a_flat_line_across_its_box(): void {
         const flat = Deck.trace([], 200, 40);

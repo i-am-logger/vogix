@@ -1,17 +1,6 @@
 .pragma library
-// The Liquid deck's logic (VDL11): what the track line shows, the scope's
+// The Liquid deck's logic (VDL11): the scope's
 // trace and where the power button sits. The QML draws; this decides.
-
-// The playing track as two plain strings, or null when nothing plays, so
-// the track area stays empty rather than showing a placeholder.
-function track(player) {
-    if (!player || !player.isPlaying)
-        return null;
-    const title = String(player.trackTitle ?? "").trim();
-    if (title === "")
-        return null;
-    return { title: title, artist: String(player.trackArtist ?? "").trim() };
-}
 
 // The scope is live while it has a waveform to draw.
 function live(samples) {
