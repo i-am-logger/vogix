@@ -32,6 +32,8 @@ pkgs.runCommand "vogix-desktop-logic"
   export HOME=$TMPDIR
   export LC_ALL=C.UTF-8
   export QT_QPA_PLATFORM=offscreen
+  # tst_appkind_place reads the place fixtures from the package.
+  export QML_XHR_ALLOW_FILE_READ=1
   # A real font, the one the gate's VM draws with, so a width test measures
   # text (tst_right_rail_fit); with none every width is 0.
   export FONTCONFIG_FILE=${pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; }}

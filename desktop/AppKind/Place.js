@@ -1,0 +1,71 @@
+.pragma library
+// The place seam between the shell and an app host (VDS1). The shell writes
+// $XDG_RUNTIME_DIR/vogix/place/<app-id>.json by rename; the host reads it and,
+// once its surface has the rect, answers with placed/<app-id>.json. Logical
+// pixels, relative to the named output. Pure functions; the QML does the I/O.
+
+var schema = 1;
+// Closed sets: docked only for now; window and popup come with their hosts.
+var placements = ["docked"];
+var edges = ["left", "right"];
+var placeKeys = ["schema", "app", "serial", "placement", "screen", "edge", "rect"];
+var rectKeys = ["x", "y", "w", "h"];
+
+function fail(why) {
+    return { ok: false, why: why };
+}
+
+function isCount(value) {
+    return Number.isInteger(value) && value >= 0;
+}
+
+function unknownKeys(object, known) {
+    return Object.keys(object).filter(k => known.indexOf(k) < 0);
+}
+
+// A place file's text, for the app `appId` → { ok: true, place } or { ok: false, why }.
+function parse(text, appId) {
+    let raw;
+    try {
+        raw = JSON.parse(text);
+    } catch (e) {
+        return fail("not JSON");
+    }
+    if (raw === null || typeof raw !== "object" || Array.isArray(raw))
+        return fail("not an object");
+    const extra = unknownKeys(raw, placeKeys);
+    if (extra.length > 0)
+        return fail("unknown key " + extra[0]);
+    if (raw.schema !== schema)
+        return fail("schema is not " + schema);
+    if (raw.app !== appId)
+        return fail("app is not " + appId);
+    if (!isCount(raw.serial))
+        return fail("serial is not a whole number");
+    if (placements.indexOf(raw.placement) < 0)
+        return fail("placement is not one of " + placements.join(", "));
+    if (typeof raw.screen !== "string" || raw.screen.length === 0)
+        return fail("screen is not a name");
+    if (edges.indexOf(raw.edge) < 0)
+        return fail("edge is not one of " + edges.join(", "));
+    const r = raw.rect;
+    if (r === null || typeof r !== "object" || unknownKeys(r, rectKeys).length > 0)
+        return fail("rect is not {x, y, w, h}");
+    if (!Number.isInteger(r.x) || !Number.isInteger(r.y) || !isCount(r.w) || !isCount(r.h) || r.w === 0 || r.h === 0)
+        return fail("rect needs whole x and y and a positive w and h");
+    return { ok: true, place: raw };
+}
+
+// A checked place back to the text the shell writes.
+function encode(place) {
+    return JSON.stringify({
+        schema: schema, app: place.app, serial: place.serial, placement: place.placement,
+        screen: place.screen, edge: place.edge,
+        rect: { x: place.rect.x, y: place.rect.y, w: place.rect.w, h: place.rect.h }
+    });
+}
+
+// The host's answer once its surface has the place with this serial.
+function encodePlaced(appId, serial, pid) {
+    return JSON.stringify({ schema: schema, app: appId, serial: serial, pid: pid });
+}
