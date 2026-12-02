@@ -3,7 +3,7 @@ members = [".", "crates/vogix-pinentry", "crates/vogix-accounts"]
 resolver = "3"
 
 [workspace.package]
-version = "0.16.1"
+version = "1.0.0-unstable"
 
 # Every member crate opts in with `[lints] workspace = true`. The root crate
 # joins once its unsafe is gone.

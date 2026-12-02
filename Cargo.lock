@@ -2212,7 +2212,7 @@ checksum = "06abde3611657adf66d383f00b093d7faecc7fa57071cce2578660c9f1010821"
 
 [[package]]
 name = "vogix"
-version = "0.16.1"
+version = "1.0.0-unstable"
 dependencies = [
  "allocation-counter",
  "chrono",
@@ -2244,7 +2244,7 @@ dependencies = [
 
 [[package]]
 name = "vogix-accounts"
-version = "0.16.1"
+version = "1.0.0-unstable"
 dependencies = [
  "inotify",
  "serde",
@@ -2253,7 +2253,7 @@ dependencies = [
 
 [[package]]
 name = "vogix-pinentry"
-version = "0.16.1"
+version = "1.0.0-unstable"
 dependencies = [
  "region",
  "rustix",
