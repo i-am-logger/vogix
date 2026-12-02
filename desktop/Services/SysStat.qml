@@ -17,6 +17,7 @@ import "lib/blockdev.js" as BlockDev
 import "lib/fans.js" as Fans
 import "lib/gpu.js" as Gpu
 import "lib/mounts.js" as Mounts
+import "lib/status.js" as Status
 
 Singleton {
     id: root
@@ -143,26 +144,20 @@ Singleton {
 
     // The stats being sampled, comma-joined ("none" when idle).
     function status(): string {
-        const on = [];
-        if (root.cpuWanted)
-            on.push("cpu");
-        if (root.memoryWanted)
-            on.push("memory");
-        if (root.netWanted)
-            on.push("net");
-        if (root.diskWanted)
-            on.push("disk");
-        if (root.gpuWanted)
-            on.push("gpu");
-        if (root.uptimeWanted)
-            on.push("uptime");
-        if (root.tempWanted)
-            on.push("temp");
-        if (root.fansWanted)
-            on.push("fans");
-        if (root.mountsWanted)
-            on.push("mounts");
-        return on.length > 0 ? on.join(",") : "none";
+        return Status.line({
+            cpu: root.cpuWanted,
+            memory: root.memoryWanted,
+            net: root.netWanted,
+            disk: root.diskWanted,
+            gpu: root.gpuWanted,
+            uptime: root.uptimeWanted,
+            temp: root.tempWanted,
+            fans: root.fansWanted,
+            mounts: root.mountsWanted,
+            power: root.powerRefs > 0,
+            gpuTemperature: root.gpuTemperatureRefs > 0,
+            memoryTemperature: root.memoryTemperatureRefs > 0
+        });
     }
 
     // What the cells show right now. A figure is null while its stat is
