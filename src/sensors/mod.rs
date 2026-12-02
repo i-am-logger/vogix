@@ -197,6 +197,47 @@ pub(crate) fn parse<'m>(path: &Path, text: &'m str) -> Result<Manifest<'m>> {
     })
 }
 
+/// A power supply's live inputs (row 6b): the sysfs files its total power (microwatts) and its
+/// temperature (millidegrees) are read from.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct PowerSupplyInputs {
+    pub(crate) power: std::path::PathBuf,
+    pub(crate) temperature: Option<std::path::PathBuf>,
+}
+
+/// The manifest's power-supply part, found under `hwmon_root` by its hwmon name: its first power
+/// channel's input and its first temperature channel's. `None` when the manifest has no power-supply
+/// part with a power channel, or no hwmon device carries its name: absent, never a guess.
+pub(crate) fn power_supply_inputs(
+    manifest: &Manifest<'_>,
+    hwmon_root: &Path,
+) -> Option<PowerSupplyInputs> {
+    let part = manifest
+        .parts
+        .iter()
+        .find(|part| part.kind == Kind::PowerSupply)?;
+    let first = |quantity: Quantity| {
+        part.sensors
+            .iter()
+            .find(|sensor| sensor.quantity == quantity)
+            .map(|sensor| sensor.channel.name())
+    };
+    let power = first(Quantity::Power)?;
+    let device = std::fs::read_dir(hwmon_root)
+        .ok()?
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .find(|dir| {
+            std::fs::read_to_string(dir.join("name"))
+                .is_ok_and(|name| name.trim() == part.hwmon.name())
+        })?;
+    Some(PowerSupplyInputs {
+        power: device.join(format!("{power}_input")),
+        temperature: first(Quantity::Temperature)
+            .map(|channel| device.join(format!("{channel}_input"))),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -277,6 +318,57 @@ mod tests {
         assert!(
             manifest(&field).is_err(),
             "an unknown field is not schema 1"
+        );
+    }
+}
+
+#[cfg(test)]
+mod power_supply_tests {
+    use super::*;
+
+    /// A manifest naming a power supply by a made-up hwmon name, with power and temperature channels.
+    const WITH_SUPPLY: &str = r#"{ "schema": 1, "parts": [
+        { "kind": "processor", "hwmon": "examplesensor", "sensors": [ { "quantity": "power", "channel": "power1" } ] },
+        { "kind": "power-supply", "hwmon": "examplepsu", "sensors": [
+            { "quantity": "temperature", "channel": "temp1" }, { "quantity": "power", "channel": "power1" },
+            { "quantity": "power", "channel": "power2" } ] } ] }"#;
+    /// A manifest with no power supply.
+    const WITHOUT_SUPPLY: &str = r#"{ "schema": 1, "parts": [
+        { "kind": "processor", "hwmon": "examplesensor", "sensors": [ { "quantity": "power", "channel": "power1" } ] } ] }"#;
+
+    fn hwmon_root() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sensors/fixtures/hwmon")
+    }
+
+    #[test]
+    fn the_power_supply_resolves_to_its_devices_inputs() {
+        let read = parse(Path::new("with-supply.json"), WITH_SUPPLY).expect("a schema 1 manifest");
+        let device = hwmon_root().join("hwmon1");
+        let expected = PowerSupplyInputs {
+            power: device.join("power1_input"),
+            temperature: Some(device.join("temp1_input")),
+        };
+        assert_eq!(
+            power_supply_inputs(&read, &hwmon_root()),
+            Some(expected),
+            "PSU-RESOLVE: not the part's device"
+        );
+    }
+
+    #[test]
+    fn no_power_supply_is_absent() {
+        let read =
+            parse(Path::new("without-supply.json"), WITHOUT_SUPPLY).expect("a schema 1 manifest");
+        assert_eq!(
+            power_supply_inputs(&read, &hwmon_root()),
+            None,
+            "PSU-ABSENT: a supply was invented"
+        );
+        let with = parse(Path::new("with-supply.json"), WITH_SUPPLY).expect("a schema 1 manifest");
+        assert_eq!(
+            power_supply_inputs(&with, Path::new("/nonexistent")),
+            None,
+            "PSU-ABSENT: no device, still found"
         );
     }
 }

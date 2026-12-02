@@ -134,6 +134,7 @@ fn run(cli: &Cli) -> Result<()> {
         Commands::Hypr { command } => commands::hypr::handle_hypr(command),
 
         Commands::Desktop { command } => commands::desktop::handle_desktop(command),
+        Commands::Sensors { command } => commands::sensors::handle_sensors(command),
 
         Commands::Display { command } => commands::display::handle_display(command),
 

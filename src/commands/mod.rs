@@ -21,6 +21,7 @@ pub mod machine;
 mod modes;
 pub mod refresh;
 mod reminders;
+pub mod sensors;
 pub mod session;
 pub mod shader;
 mod status;

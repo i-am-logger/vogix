@@ -229,6 +229,12 @@ vogix desktop check --config ./desktop.json
 vogix desktop restart                    # restart vogix-desktop.service (REFUSED while the session is locked)
 ```
 
+#### The sensors
+
+```bash
+vogix sensors power-supply ./sensors.json # the power supply's input files as JSON, or null with none
+```
+
 `reload` runs on every theme switch, so it never fails one. `check` is to
 desktop.json what `vogix input check` is to input.json, and home-manager runs
 it on the desktop.json it builds, so a document it rejects fails that build.

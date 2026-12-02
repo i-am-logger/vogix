@@ -62,6 +62,11 @@ pub enum Commands {
         command: MachineCommands,
     },
 
+    /// The sensors manifest's live inputs, for the desktop
+    Sensors {
+        #[command(subcommand)]
+        command: SensorsCommands,
+    },
     /// Manage desktop sessions (save/restore workspaces)
     Session {
         #[command(subcommand)]
@@ -1429,4 +1434,14 @@ pub enum DisplayCommands {
     Locked,
     /// Tell the daemon the session unlocked
     Unlocked,
+}
+
+/// `vogix sensors` subcommands.
+#[derive(Subcommand, Debug)]
+pub enum SensorsCommands {
+    /// Print the power supply's input files (total power, temperature) as JSON; null when there is none
+    PowerSupply {
+        /// The sensors manifest (desktop.json's sensors.manifest)
+        manifest: std::path::PathBuf,
+    },
 }
