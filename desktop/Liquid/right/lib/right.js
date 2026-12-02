@@ -30,15 +30,17 @@ function twoDigits(n) {
     return n < 10 ? "0" + n : String(n);
 }
 
-// Uptime as two value and unit pairs: days and hours, or hours and
-// minutes under a day.
+// Uptime the short way (UPT1): days and hours from a day, hours and
+// minutes from an hour, and minutes alone under an hour ("1 min").
 function uptime(seconds) {
     const minutes = Math.floor(seconds / SecondsPerMinute);
     const hours = Math.floor(minutes / MinutesPerHour);
     const days = Math.floor(hours / HoursPerDay);
-    return days > 0
-        ? { values: [String(days), twoDigits(hours % HoursPerDay)], units: ["d", "h"] }
-        : { values: [String(hours), twoDigits(minutes % MinutesPerHour)], units: ["h", "min"] };
+    if (days > 0)
+        return { values: [String(days), twoDigits(hours % HoursPerDay)], units: ["d", "h"] };
+    if (hours > 0)
+        return { values: [String(hours), twoDigits(minutes % MinutesPerHour)], units: ["h", "min"] };
+    return { values: [String(minutes)], units: ["min"] };
 }
 
 // A reading in its three states (right-rail-readings.md): a value is drawn,
