@@ -20,6 +20,22 @@ function shadowHole(width, height, margin, sides) {
     return inner(width, height, margin, sides);
 }
 
+// The side dock (FV4): the sidebar sits beside the rail on `edge`, from
+// the top bar to the deck, `dock` wide; mirrored left and right.
+function dockRect(width, height, margin, sides, edge, dock) {
+    const area = inner(width, height, margin, sides);
+    return { x: edge === "left" ? area.x : area.x + area.width - dock, y: area.y, width: dock, height: area.height };
+}
+
+// The sides with each docked edge widened by the dock: the zones reserve
+// them, so tiled windows give way to the sidebar.
+function withDock(sides, dock, docked) {
+    const widened = Object.assign({}, sides);
+    for (const edge of docked)
+        widened[edge] = sides[edge] + dock;
+    return widened;
+}
+
 // The width a cell inside a side column may use (LFX16): the side less its
 // padding on both edges.
 function sideInner(side, padding) {

@@ -43,4 +43,32 @@ TestCase {
         compare(Frame.sideInner(sides.right, sidePadding), 100);
     }
 
+
+    // The side dock (FV4): the sidebar sits beside the rail from the top bar
+    // to the deck, `dock` wide, mirrored left and right; docking an edge
+    // widens that edge's zone by the dock, so tiled windows give way. The
+    // width is the test's own: where it lives is settled elsewhere.
+    readonly property int dock: 400
+
+    function test_dock_region_sits_beside_the_rail(): void {
+        const l = Frame.dockRect(1920, 1080, 8, sides, "left", dock);
+        compare(l.x, 140);
+        compare(l.y, 68);
+        compare(l.width, 400);
+        compare(l.height, 1080 - 68 - 84);
+        const r = Frame.dockRect(1920, 1080, 8, sides, "right", dock);
+        compare(r.x, 1920 - 140 - 400);
+        compare(r.y, 68);
+        compare(r.width, 400);
+        compare(r.height, l.height);
+    }
+
+    function test_docking_widens_the_zone(): void {
+        const docked = Frame.withDock(sides, dock, ["left"]);
+        compare(Frame.zone(8, docked, "left"), 8 + 132 + 400);
+        compare(Frame.zone(8, docked, "right"), 8 + 132);
+        compare(Frame.inner(1920, 1080, 8, docked).x, 540);
+        compare(Frame.inner(1920, 1080, 8, docked).width, 1920 - 540 - 140);
+        compare(Frame.zone(8, Frame.withDock(sides, dock, []), "left"), 8 + 132);
+    }
 }
