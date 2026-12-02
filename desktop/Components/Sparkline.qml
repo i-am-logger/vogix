@@ -3,11 +3,14 @@
 // Values are 0..1; the caller reassigns whole arrays (ring-buffer style),
 // which is the repaint trigger.
 import QtQuick
+import "lib/sparkline.js" as Runs
 
 Canvas {
     id: root
 
-    property list<real> values: []       // list<real> 0..1, oldest first
+    // 0..1, oldest first. NaN means no reading was taken at that step; it is
+    // never drawn, never joined across and never counted in the peak.
+    property list<real> values: []
     property list<real> secondary: []    // optional second series, dashed
     required property color lineColor
     required property color secondaryColor
@@ -25,21 +28,24 @@ Canvas {
         const dx = width / (n - 1);
         // Plot into 80% of the height so peaks never kiss the frame.
         const y = v => height - Math.min(1, Math.max(0, v)) * height * 0.8 - height * 0.1;
-        ctx.beginPath();
-        ctx.moveTo(0, y(series[0]));
-        for (let i = 1; i < n; i++)
-            ctx.lineTo(i * dx, y(series[i]));
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1;
-        ctx.setLineDash(dashed ? [4, 4] : []);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        if (fill) {
-            ctx.lineTo(width, height);
-            ctx.lineTo(0, height);
-            ctx.closePath();
-            ctx.fillStyle = Qt.alpha(color, root.fillAlpha);
-            ctx.fill();
+        for (const run of Runs.runs(series)) {
+            const x = i => (run.first + i) * dx;
+            ctx.beginPath();
+            ctx.moveTo(x(0), y(run.values[0]));
+            for (let i = 1; i < run.values.length; i++)
+                ctx.lineTo(x(i), y(run.values[i]));
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 1;
+            ctx.setLineDash(dashed ? [4, 4] : []);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            if (fill && run.values.length > 1) {
+                ctx.lineTo(x(run.values.length - 1), height);
+                ctx.lineTo(x(0), height);
+                ctx.closePath();
+                ctx.fillStyle = Qt.alpha(color, root.fillAlpha);
+                ctx.fill();
+            }
         }
     }
 

@@ -21,7 +21,7 @@ Scope {
     property real celsius: NaN
     property date readAt
     // History<Watts>: one sample per hwmon tick (3 s), oldest first; a failed
-    // read is a NaN gap, never a zero.
+    // read is NaN, a gap, never a zero (the meaning is Sparkline.values').
     readonly property int historyLength: 60
     property list<real> wattsHistory: []
     property string powerPath: ""
