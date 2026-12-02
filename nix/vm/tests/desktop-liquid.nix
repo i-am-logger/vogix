@@ -42,6 +42,9 @@
 #                   none sits under it; an unknown id, a view the app does
 #                   not offer and the views not built yet are refused with
 #                   nothing written or started
+#   app-bar         the fixture app docked in the bar, bottom edge: its
+#                   surface at the placed rect, inside the bottom band and
+#                   drawn over the frame
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -617,6 +620,18 @@ pkgs.testers.nixosTest {
         return found if isinstance(found, dict) else {}
 
 
+    def app_diagnostics(d: Desktop, app: str) -> None:
+        # What a reader needs to name the piece at fault.
+        for what, cmd in (("place file", f"cat {PLACE_DIR}/place/{app}.json"),
+                          ("placed file", f"cat {PLACE_DIR}/placed/{app}.json"),
+                          ("place directories", f"ls -la {PLACE_DIR} {PLACE_DIR}/place {PLACE_DIR}/placed"),
+                          ("layers", "hyprctl -j layers | jq -c '[.[].levels[][] | {namespace, x, y, w, h}]'"),
+                          ("unit", f"systemctl --user status vogix-app@{app}.service --no-pager -n 0"),
+                          ("unit journal", f"journalctl --user -u vogix-app@{app}.service --no-pager -o cat -n 40"),
+                          ("shell journal", "journalctl --user -u vogix-desktop --no-pager -o cat -n 400 | grep -i -E 'place|app' | tail -15")):
+            print(f"app-views: {what} for {app}:\n" + d.attempt(cmd + " 2>&1").strip())
+
+
     def place(d: Desktop, app: str, view: str, edge: str, surface: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
         # Places the app and waits for its placed answer for that serial; the
         # surface is looked at only after the answer is seen.
@@ -640,15 +655,7 @@ pkgs.testers.nixosTest {
         try:
             d.until(answered, 30, f"{app} answers placed for its {view} {edge}")
         except Exception:
-            # What a reader needs to name the piece at fault.
-            for what, cmd in (("place file", f"cat {PLACE_DIR}/place/{app}.json"),
-                              ("placed file", f"cat {PLACE_DIR}/placed/{app}.json"),
-                              ("place directories", f"ls -la {PLACE_DIR} {PLACE_DIR}/place {PLACE_DIR}/placed"),
-                              ("layers", "hyprctl -j layers | jq -c '[.[].levels[][] | {namespace, x, y, w, h}]'"),
-                              ("unit", f"systemctl --user status vogix-app@{app}.service --no-pager -n 0"),
-                              ("unit journal", f"journalctl --user -u vogix-app@{app}.service --no-pager -o cat -n 40"),
-                              ("shell journal", "journalctl --user -u vogix-desktop --no-pager -o cat -n 400 | grep -i -E 'place|app' | tail -15")):
-                print(f"app-views: {what} for {app}:\n" + d.attempt(cmd + " 2>&1").strip())
+            app_diagnostics(d, app)
             raise
         print(f"app-views: {app} placed: {placed_at}")
         return placed_at
@@ -724,7 +731,7 @@ pkgs.testers.nixosTest {
             serial = asked["serial"]
             print("app-views: the shell answers before the refusals:", d.run("vogix desktop meters").strip())
             for app, view, edge in (("nosuch", "window", ""), (WINDOW_ONLY, "docked-side", "left"),
-                                    (APP, "docked-bar", "bottom"), (APP, "popup", "bottom")):
+                                    (APP, "popup", "bottom")):
                 reply = d.attempt(f"vogix desktop place {app} {view} {edge}").strip()
                 print(f"app-views: refused {app} {view} {edge}: {reply}")
                 assert reply, f"the place of {app} {view} got no answer, so nothing shows it was refused"
@@ -739,8 +746,77 @@ pkgs.testers.nixosTest {
         finally:
             d.attempt(f"systemctl --user stop vogix-app@{APP}.service")
             d.until(lambda: len(d.clients()) == tiles, 10, "the app's window closes")
-        skipped("app-views docked-bar", "the shell does not place the bar form yet")
         skipped("app-views popup", "the shell does not place the pop-up yet")
+
+
+    def top_order(d: Desktop) -> list[str]:
+        # The top level's surfaces in Hyprland's own order, which is the order
+        # it draws them in: a later one is drawn over an earlier one.
+        return [s["namespace"] for mon in json.loads(d.run("hyprctl -j layers")).values() for s in mon["levels"]["2"]]
+
+
+    def gate_app_bar(d: Desktop) -> None:
+        # The bar form (FV16): the fixture app docked in the bar on the bottom
+        # edge. Its surface, vogix-liquid-bar-bottom, sits at the placed rect,
+        # inside the frame's bottom band and drawn over the frame.
+        edge, ns = "bottom", "vogix-liquid-bar-bottom"
+        band = d.liquid()["vogix-liquid-zone-bottom"]
+
+        def bar_surface(asked: dict[str, Any]) -> bool:
+            box, r = d.liquid().get(ns), asked.get("rect", {})
+            return box is not None and (box["x"], box["y"], box["w"], box["h"]) == (r.get("x"), r.get("y"), r.get("w"), r.get("h"))
+
+        try:
+            reply = d.attempt(f"vogix desktop place {APP} docked-bar {edge}").strip()
+            if reply != f"docked-bar {edge}":
+                # The shell does not place it. Before failing, the host's own
+                # half, with a place written by hand as the shell writes one
+                # (a probe's rect, not the shell's): does the host draw the
+                # surface, answer, and where does Hyprland stack it?
+                print(f"app-bar: the shell's answer to the place: {reply}")
+                rect = {"x": band["x"] + (band["w"] - 400) // 2, "y": band["y"] + 8, "w": 400, "h": band["h"] - 16}
+                probe = {"schema": 1, "app": APP, "serial": 100, "placement": "docked-bar", "screen": "Virtual-1", "edge": edge, "rect": rect}
+                d.run(f"printf %s {shlex.quote(json.dumps(probe, separators=(',', ':')))} > {PLACE_DIR}/place/.{APP}.tmp && mv {PLACE_DIR}/place/.{APP}.tmp {PLACE_DIR}/place/{APP}.json")
+                d.attempt(f"systemctl --user start vogix-app@{APP}.service")
+                try:
+                    d.until(lambda: bar_surface(probe), 20, "the host maps the bar surface for a place written by hand")
+                    time.sleep(1)
+                    order = top_order(d)
+                    print(f"app-bar: probe: the host's surface {d.liquid()[ns]}; the bottom band {band}")
+                    print(f"app-bar: probe: placed {read_json(d, f'{PLACE_DIR}/placed/{APP}.json')}")
+                    print(f"app-bar: probe: the top level in drawing order {order}")
+                    print(f"app-bar: probe: the bar surface is drawn {'over' if order.index(ns) > order.index(FRAME) else 'UNDER'} the frame")
+                    d.m.screenshot("app-bar-probe")
+                except Exception as e:
+                    print(f"app-bar: probe: {e}")
+                    app_diagnostics(d, APP)
+                raise Exception(f"the shell does not place the bar form: {reply}")
+            asked: dict[str, Any] = {}
+
+            def answered() -> bool:
+                asked.update(read_json(d, f"{PLACE_DIR}/place/{APP}.json"))
+                if asked.get("placement") != "docked-bar" or asked.get("edge") != edge:
+                    return False
+                answer = read_json(d, f"{PLACE_DIR}/placed/{APP}.json")
+                if answer.get("serial") != asked.get("serial"):
+                    return False
+                assert bar_surface(asked), f"{APP} answered placed for serial {asked['serial']} before its bar surface was mapped"
+                return True
+
+            try:
+                d.until(answered, 30, f"{APP} answers placed for its bar form")
+            except Exception:
+                app_diagnostics(d, APP)
+                raise
+            r, order = asked["rect"], top_order(d)
+            print(f"app-bar: rect {r}; the bottom band {band}; the top level in drawing order {order}")
+            assert band["x"] <= r["x"] and r["x"] + r["w"] <= band["x"] + band["w"] and band["y"] <= r["y"] and r["y"] + r["h"] <= band["y"] + band["h"], f"the bar form {r} leaves the frame's bottom band {band}"
+            assert order.index(ns) > order.index(FRAME), f"the bar form is drawn under the frame: {order}"
+            assert d.reserved()[edge] == band["h"], "the bar form changed what the bottom edge reserves"
+            d.m.screenshot("app-bar")
+        finally:
+            d.attempt(f"systemctl --user stop vogix-app@{APP}.service; rm -f {PLACE_DIR}/place/{APP}.json {PLACE_DIR}/placed/{APP}.json")
+            d.until(lambda: ns not in d.liquid(), 10, "the bar surface is gone")
 
 
     def gate_lock_above(d: Desktop) -> None:
@@ -912,6 +988,7 @@ pkgs.testers.nixosTest {
     gate("still-history", lambda: still(desk, "liquid-history", "the notification history is mapped", lambda: desk.run(HISTORY_OPEN)))
     gate("still-quiet", lambda: still(desk, "liquid-quiet", "the critical card is mapped under Quiet", lambda: show_quiet(desk)))
     gate("app-views", lambda: gate_app_views(desk))
+    gate("app-bar", lambda: gate_app_bar(desk))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
     gate("lock-restart", lambda: gate_lock_restart(desk))

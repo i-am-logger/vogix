@@ -12,6 +12,11 @@ JsonObject {
     property int frameTop
     property int frameBottom
     property int frameDock
+    property int barDeckWidth
+    property int barDeckEnd
+    property int barRailHeight
+    property int barRailFoot
+    property int barInset
     property int frameSide
     property int frameSidePadding
 }

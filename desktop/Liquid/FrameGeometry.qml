@@ -21,6 +21,12 @@ QtObject {
     readonly property int sidePadding: Metrics.px(Config.chrome.frameSidePadding)
     // The side dock's width (FV4), desktop.json's chrome like the bands.
     readonly property int dock: Metrics.px(Config.chrome.frameDock)
+    // The bar form's slot (FV17), desktop.json's chrome like the bands.
+    readonly property int barDeckWidth: Metrics.px(Config.chrome.barDeckWidth)
+    readonly property int barDeckEnd: Metrics.px(Config.chrome.barDeckEnd)
+    readonly property int barRailHeight: Metrics.px(Config.chrome.barRailHeight)
+    readonly property int barRailFoot: Metrics.px(Config.chrome.barRailFoot)
+    readonly property int barInset: Metrics.px(Config.chrome.barInset)
     readonly property int padding: Metrics.px(6)
     readonly property int railInnerWidth: Frame.sideInner(right, sidePadding)
     readonly property int barInnerHeight: top - 2 * padding

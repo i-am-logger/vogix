@@ -27,6 +27,18 @@ function dockRect(width, height, margin, sides, edge, dock) {
     return { x: edge === "left" ? area.x : area.x + area.width - dock, y: area.y, width: dock, height: area.height };
 }
 
+// The bar form (FV17): an app docked in the bar takes its edge's slot. On the
+// deck (bottom) it is `bar.deckWidth` wide, ending `bar.deckEnd` before the
+// deck's right end; at a rail's foot it is `bar.railHeight` high,
+// `bar.railFoot` above the rail's end; inset `bar.inset` in the band.
+function barRect(width, height, margin, sides, edge, bar) {
+    const area = inner(width, height, margin, sides);
+    if (edge === "bottom")
+        return { x: area.x + area.width - bar.deckEnd - bar.deckWidth, y: area.y + area.height + bar.inset, width: bar.deckWidth, height: sides.bottom - 2 * bar.inset };
+    const x = edge === "left" ? margin + bar.inset : area.x + area.width + bar.inset;
+    return { x: x, y: area.y + area.height - bar.railFoot - bar.railHeight, width: sides[edge] - 2 * bar.inset, height: bar.railHeight };
+}
+
 // The sides with each docked edge widened by the dock: the zones reserve
 // them, so tiled windows give way to the sidebar.
 function withDock(sides, dock, docked) {

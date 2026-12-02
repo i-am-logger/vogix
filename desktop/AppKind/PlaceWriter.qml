@@ -27,11 +27,17 @@ Singleton {
 
     // The apps docked on a side now, one each.
     property list<Dock> docks
+    // The apps docked in a bar slot now (FV17); that slot stays empty.
+    property list<Dock> bars
     // Rises with every write, so it rises for every app.
     property int serial: 0
 
     function dockedOn(screen: string, edge: string): bool {
         return root.docks.some(d => d.screen === screen && d.edge === edge);
+    }
+
+    function barHeldOn(screen: string, edge: string): bool {
+        return root.bars.some(b => b.screen === screen && b.edge === edge);
     }
 
     function focusedScreen(): ShellScreen {
@@ -48,6 +54,14 @@ Singleton {
                 kept.push(d);
         }
         root.docks = kept;
+        const bars = [];
+        for (const b of root.bars) {
+            if (b.app === app)
+                b.destroy();
+            else
+                bars.push(b);
+        }
+        root.bars = bars;
     }
 
     function write(app: string, text: string): void {
@@ -61,7 +75,7 @@ Singleton {
         const refused = AppRegistry.refusal(app, view);
         if (refused !== "")
             return refused;
-        if (view !== "window" && view !== "docked-side")
+        if (view === "popup")
             return view + " is not placed by the shell yet";
         const screen = root.focusedScreen();
         if (screen === null)
@@ -78,9 +92,19 @@ Singleton {
             place.rect = { x: r.x, y: r.y, w: r.width, h: r.height };
             root.docks = [...root.docks, dock.createObject(root, { app: app, edge: edge, screen: screen.name })];
         }
+        if (view === "docked-bar") {
+            if (Place.placementEdges[view].indexOf(edge) < 0)
+                return "a bar slot's edge is bottom, left or right";
+            const sides = { top: FrameGeometry.top, bottom: FrameGeometry.bottom, left: FrameGeometry.left, right: FrameGeometry.right };
+            const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, inset: FrameGeometry.barInset };
+            const r = Frame.barRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, bar);
+            place.edge = edge;
+            place.rect = { x: r.x, y: r.y, w: r.width, h: r.height };
+            root.bars = [...root.bars, dock.createObject(root, { app: app, edge: edge, screen: screen.name })];
+        }
         root.write(app, Place.encode(place));
         Quickshell.execDetached(["systemctl", "--user", "start", "vogix-app@" + app + ".service"]);
-        return view + (view === "docked-side" ? " " + edge : "");
+        return view + (view !== "window" ? " " + edge : "");
     }
 
     Component {

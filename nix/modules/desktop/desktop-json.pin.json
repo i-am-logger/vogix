@@ -1433,6 +1433,11 @@
     "frameTop": 60,
     "frameBottom": 76,
     "frameDock": 400,
+    "barDeckWidth": 400,
+    "barDeckEnd": 70,
+    "barRailHeight": 170,
+    "barRailFoot": 6,
+    "barInset": 4,
     "frameSide": 132,
     "frameSidePadding": 16
   },

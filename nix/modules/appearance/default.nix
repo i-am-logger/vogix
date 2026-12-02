@@ -27,6 +27,11 @@ let
       frameSide = px tokens.frame.side;
       frameSidePadding = px tokens.frame.sidePadding;
       frameDock = px tokens.frame.dock;
+      barDeckWidth = px tokens.frame.bar.deckWidth;
+      barDeckEnd = px tokens.frame.bar.deckEnd;
+      barRailHeight = px tokens.frame.bar.railHeight;
+      barRailFoot = px tokens.frame.bar.railFoot;
+      barInset = px tokens.frame.bar.inset;
     };
   optionsModule = import ./options.nix { inherit lib; };
   luaLib = import ../lib/hypr-lua.nix { inherit lib; };

@@ -22,6 +22,16 @@
     # The side dock (FV4): the sidebar beside the rail, the game designer's
     # figure at the 1080p reference; the zones widen by it on a docked edge.
     dock = { px = 400; };
+    # The bar form (FV17): an app docked in the bar, the game designer's figures
+    # at 1080p (aca1/desk/accounts.js:197): on the deck 400 wide ending 70 before
+    # its right end; at a rail's foot 170 high, 6 above its end; inset 4.
+    bar = {
+      deckWidth = { px = 400; };
+      deckEnd = { px = 70; };
+      railHeight = { px = 170; };
+      railFoot = { px = 6; };
+      inset = { px = 4; };
+    };
   };
 
   # Liquid (VDL5) overrides the frame: windows meet the bars and the frame, with

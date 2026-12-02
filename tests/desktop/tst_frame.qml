@@ -71,4 +71,28 @@ TestCase {
         compare(Frame.inner(1920, 1080, 8, docked).width, 1920 - 540 - 140);
         compare(Frame.zone(8, Frame.withDock(sides, dock, []), "left"), 8 + 132);
     }
+
+    // The bar form (FV17): an app docked in the bar takes its edge's slot, at
+    // the designer's figures (aca1/desk/accounts.js:197): on the deck 400 wide,
+    // ending 70 before its right end, inset 4 in its band; at a rail's foot
+    // 170 high, inset 4 each side, 6 above the rail's end.
+    readonly property var bar: ({ deckWidth: 400, deckEnd: 70, railHeight: 170, inset: 4, railFoot: 6 })
+
+    function test_bar_slot_sits_at_its_edge(): void {
+        const b = Frame.barRect(1920, 1080, 8, sides, "bottom", bar);
+        compare(b.x, 140 + 1640 - 70 - 400);
+        compare(b.y, 68 + 928 + 4);
+        compare(b.width, 400);
+        compare(b.height, 76 - 8);
+        const l = Frame.barRect(1920, 1080, 8, sides, "left", bar);
+        compare(l.x, 8 + 4);
+        compare(l.y, 68 + 928 - 6 - 170);
+        compare(l.width, 132 - 8);
+        compare(l.height, 170);
+        const r = Frame.barRect(1920, 1080, 8, sides, "right", bar);
+        compare(r.x, 140 + 1640 + 4);
+        compare(r.y, l.y);
+        compare(r.width, 124);
+        compare(r.height, 170);
+    }
 }
