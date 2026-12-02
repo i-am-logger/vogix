@@ -58,3 +58,13 @@ function pidOf(statText) {
 function due(shownSerial, mapped, answeredSerial) {
     return shownSerial >= 0 && mapped && shownSerial > answeredSerial;
 }
+
+// Whether the surface that reported is mapped for the place shown (FV13): its
+// namespace is the place's (view and edge) and, for a shell-placed view, its
+// size is the rect's; a window only needs to be shown. The old dock of an
+// equal size never answers a move.
+function mapped(view, edge, rectWidth, rectHeight, surfaceNamespace, surfaceShown, surfaceWidth, surfaceHeight) {
+    if (!surfaceShown || surfaceNamespace !== namespace(view, edge))
+        return false;
+    return view === "window" || (surfaceWidth === rectWidth && surfaceHeight === rectHeight);
+}

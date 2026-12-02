@@ -262,6 +262,7 @@
                 behavior = (import ./nix/modules/behavior/tests.nix { inherit pkgs lib; }).passed;
                 hyprland = (import ./nix/modules/hyprland-tests.nix { inherit pkgs lib; }).passed;
                 contract = (import ./nix/modules/contract-tests.nix { inherit pkgs lib; }).passed;
+                apps = (import ./nix/modules/desktop/apps-tests.nix { inherit pkgs lib; }).passed;
               };
             in
             pkgs.runCommand "vogix-nix-unit"

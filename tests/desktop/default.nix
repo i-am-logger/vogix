@@ -9,6 +9,12 @@
 pkgs.runCommand "vogix-desktop-logic"
 {
   nativeBuildInputs = [ pkgs.qt6.qtdeclarative pkgs.jq ];
+  # The app host's fixture app (FV6), enabled as a test's configuration
+  # enables it: the registry offers "demo" with all four views. Installed
+  # nowhere by default (programs.vogix.desktop.apps is empty).
+  demoApp = builtins.toJSON ((import ../../nix/modules/desktop/apps.nix { }).enabled [ "demo" ]);
+  # A fixture that leaves views out (FV8): it offers the window view only.
+  demoWindowApp = builtins.toJSON ((import ../../nix/modules/desktop/apps.nix { }).enabled [ "demo-window" ]);
   inherit qml;
   tests = ./.;
 } ''
@@ -75,6 +81,22 @@ pkgs.runCommand "vogix-desktop-logic"
   if grep -q 'anchors.top: parent.top' "$qml/Liquid/LeftRail.qml"; then
     echo "LeftRail: OUT and MIC are pinned to the rail's top"; exit 1
   fi
+
+  echo "$demoApp" | jq -e '.[0].id == "demo" and .[0].views == ["window", "docked-side", "docked-bar", "popup"]' > /dev/null \
+    || { echo "the registry does not offer demo with its four views"; exit 1; }
+
+  echo "$demoWindowApp" | jq -e '.[0].id == "demo-window" and .[0].views == ["window"] and (.[0].views | index("docked-side") == null)' > /dev/null \
+    || { echo "the registry does not offer demo-window with the window view alone"; exit 1; }
+
+  # One entry for every app at the QML root (FV10): app.qml loads
+  # apps/<id>/App.qml by path, so the app's `qs.` imports resolve against the
+  # root as a plugin's do; no app carries an entry of its own.
+  grep -q 'apps/' "$qml/app.qml" \
+    || { echo "no app entry at the QML root (app.qml)"; exit 1; }
+  for app in "$qml"/apps/*/; do
+    [ -f "$app/App.qml" ] || { echo "$app has no App.qml"; exit 1; }
+    [ ! -e "$app/shell.qml" ] || { echo "$app carries its own entry (shell.qml)"; exit 1; }
+  done
 
   # Every mark is drawn by Glyph (LFX1): a font codepoint from the private-use
   # areas draws as an empty box wherever that font is missing, and a mark name

@@ -29,12 +29,15 @@ Scope {
     property int pid: -1
     // What the shown surface reports, and the last serial answered: placed
     // waits until the surface for the serial shown is mapped at its rect.
+    property string surfaceNamespace: ""
     property bool surfaceVisible: false
     property int surfaceWidth: 0
     property int surfaceHeight: 0
     property int answeredSerial: -1
-    readonly property bool mapped: root.surfaceVisible
-        && (root.view === "window" || (root.surfaceWidth === root.rectWidth && root.surfaceHeight === root.rectHeight))
+    readonly property bool mapped: Host.mapped(root.view, root.edge, root.rectWidth, root.rectHeight, root.surfaceNamespace, root.surfaceVisible, root.surfaceWidth, root.surfaceHeight)
+    // The layer surface the place needs, by namespace: a new namespace is a
+    // new surface (a layer namespace is fixed when the surface is made).
+    readonly property string layerNamespace: root.view !== "" && root.view !== "window" && root.shownComponent() !== null && root.screen !== null ? Host.namespace(root.view, root.edge) : ""
 
     onMappedChanged: root.answerIfDue()
     onSerialChanged: root.answerIfDue()
@@ -50,7 +53,8 @@ Scope {
         placed.setText(Host.answer(root.appId, { serial: root.serial }, root.pid));
     }
 
-    function report(visible: bool, width: int, height: int): void {
+    function report(name: string, visible: bool, width: int, height: int): void {
+        root.surfaceNamespace = name;
         root.surfaceVisible = visible;
         root.surfaceWidth = width;
         root.surfaceHeight = height;
@@ -78,9 +82,9 @@ Scope {
             console.warn("vogix app host:", root.appId, shown.why);
             return;
         }
-        // A new view is a new surface: nothing is mapped for it yet.
-        if (shown.view !== root.view)
-            root.report(false, 0, 0);
+        // A new place (view or edge) is a new surface: nothing is mapped for it yet.
+        if (Host.namespace(shown.view, shown.edge) !== Host.namespace(root.view, root.edge) || shown.view !== root.view)
+            root.report("", false, 0, 0);
         root.view = shown.view;
         root.edge = shown.edge;
         root.screenName = shown.screen;
@@ -118,7 +122,7 @@ Scope {
 
         FloatingWindow {
             title: root.appId
-            onBackingWindowVisibleChanged: root.report(backingWindowVisible, width, height)
+            onBackingWindowVisibleChanged: root.report("", backingWindowVisible, width, height)
 
             Loader {
                 anchors.fill: parent
@@ -129,12 +133,16 @@ Scope {
 
     // The dock, the bar form and the pop-up: a layer surface at exactly the
     // place's rect, on the named output.
-    LazyLoader {
-        active: root.view !== "" && root.view !== "window" && root.shownComponent() !== null && root.screen !== null
+    Variants {
+        model: root.layerNamespace === "" ? [] : [root.layerNamespace]
 
         PanelWindow {
+            id: layer
+
+            required property string modelData
+
             screen: root.screen
-            WlrLayershell.namespace: Host.namespace(root.view, root.edge)
+            WlrLayershell.namespace: layer.modelData
             WlrLayershell.layer: WlrLayer.Top
             exclusionMode: ExclusionMode.Ignore
             anchors.top: true
@@ -144,9 +152,9 @@ Scope {
             implicitWidth: root.rectWidth
             implicitHeight: root.rectHeight
             color: "transparent"
-            onBackingWindowVisibleChanged: root.report(backingWindowVisible, width, height)
-            onWidthChanged: root.report(backingWindowVisible, width, height)
-            onHeightChanged: root.report(backingWindowVisible, width, height)
+            onBackingWindowVisibleChanged: root.report(layer.modelData, backingWindowVisible, width, height)
+            onWidthChanged: root.report(layer.modelData, backingWindowVisible, width, height)
+            onHeightChanged: root.report(layer.modelData, backingWindowVisible, width, height)
 
             Loader {
                 anchors.fill: parent

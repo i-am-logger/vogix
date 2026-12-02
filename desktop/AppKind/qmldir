@@ -1,2 +1,5 @@
 module qs.AppKind
 singleton PlaceWriter 1.0 PlaceWriter.qml
+AppHost 1.0 AppHost.qml
+AppView 1.0 AppView.qml
+singleton AppRegistry 1.0 AppRegistry.qml

@@ -304,6 +304,17 @@ in
           '';
         };
 
+        apps = mkOption {
+          type = types.listOf types.str;
+          default = [ ];
+          example = [ "media" ];
+          description = ''
+            The vogix apps installed on this desktop, by id (each a folder
+            desktop/apps/<id>/ with its manifest). Exactly these and no others;
+            none by default. An id vogix does not ship fails at evaluation.
+          '';
+        };
+
         plugins = mkOption {
           type = types.attrsOf (types.submodule {
             options = {

@@ -56,8 +56,11 @@ Singleton {
     }
 
     function set(app: string, view: string, edge: string): string {
-        if (!/^[A-Za-z0-9._-]+$/.test(app))
-            return "not an app id: " + app;
+        // An id no installed app has, or a view it does not offer, is refused
+        // before anything is written or started (FV5).
+        const refused = AppRegistry.refusal(app, view);
+        if (refused !== "")
+            return refused;
         if (view !== "window" && view !== "docked-side")
             return view + " is not placed by the shell yet";
         const screen = root.focusedScreen();

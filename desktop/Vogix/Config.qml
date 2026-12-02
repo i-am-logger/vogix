@@ -23,6 +23,9 @@ Singleton {
 
         property BackgroundSettings background: BackgroundSettings {}
         property Bars bars: Bars {}
+        // The installed apps (FV5): AppEntry records, Nix-generated.
+        property list<JsonObject> apps
+        property Component appsType: AppEntry {}
         property list<JsonObject> custom
         property Component customType: CustomDefinition {}
         property FontSettings font: FontSettings {}
@@ -96,6 +99,7 @@ Singleton {
     readonly property NotificationSettings notifications: document.notifications
     readonly property OsdSettings osd: document.osd
     readonly property alias plugins: document.plugins
+    readonly property alias apps: document.apps
     readonly property ToggleSettings polkit: document.polkit
     readonly property ToggleSettings power: document.power
     readonly property alias surfaces: document.surfaces

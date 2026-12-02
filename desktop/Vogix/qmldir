@@ -7,6 +7,7 @@ singleton Metrics 1.0 Metrics.qml
 singleton Motion 1.0 Motion.qml
 singleton Mode 1.0 Mode.qml
 singleton PluginRegistry 1.0 PluginRegistry.qml
+AppEntry 1.0 AppEntry.qml
 singleton Time 1.0 Time.qml
 FontSettings 1.0 FontSettings.qml
 BackgroundSettings 1.0 BackgroundSettings.qml

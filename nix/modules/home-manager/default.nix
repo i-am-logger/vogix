@@ -377,6 +377,8 @@ in
         desktopJson = builtins.toJSON {
           schema = 5;
           plugins = pluginEntries;
+          # The apps he enabled (FV5), from their manifests; trust is stamped here.
+          apps = map (m: m // { trust = "first-party"; }) ((import ../desktop/apps.nix { }).enabled cfg.desktop.apps);
           font = {
             inherit (cfg.desktop.font) family numbersFamily size;
             reference = desktopDefaults.tunedFontSize;
@@ -622,6 +624,14 @@ in
           };
           Install.WantedBy = [ "graphical-session.target" ];
         };
+
+        # The unit that runs an enabled app (FV9): defined only when an app is
+        # enabled; the place writer starts vogix-app@<id>.service.
+        systemd.user.services."vogix-app@" = lib.mkIf (cfg.desktop.apps != [ ]) ((import ../desktop/apps.nix { }).unit {
+          inherit desktopEnv;
+          qs = "${config.programs.quickshell.package}/bin/qs";
+          qml = "${vogixDesktopQml}";
+        });
 
         systemd.user.services.vogix-lock = lib.mkIf cfg.desktop.lock.enable {
           Unit = {

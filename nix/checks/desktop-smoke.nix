@@ -781,6 +781,17 @@ pkgs.runCommand "vogix-desktop-smoke"
   stop
   # Every shell of the run, fcitx5 absent or gone: none started it.
   echo "im-activations $(cat $TMPDIR/fcitx-activations 2>/dev/null | wc -l)" >> $R
+  # The app entry (FV10), run as its unit runs it: the same quickshell, -p on
+  # the root's app.qml, for each fixture app. It loads, or the run names the
+  # load error (an import or qmldir entry the entry cannot see).
+  for app in demo demo-window; do
+    VOGIX_APP_ID=$app quickshell -p $qml/app.qml > $TMPDIR/app-$app.log 2>&1 &
+    APPPID=$!
+    await "the $app app's load" grep -qE 'Configuration Loaded|Failed to load|is not a type' $TMPDIR/app-$app.log
+    grep -E 'is not a type|Failed to load|not installed' $TMPDIR/app-$app.log | sed "s|^|app-load $app |" >> $R
+    kill $APPPID
+    wait $APPPID 2>/dev/null
+  done
   echo DONE >> $R
   INNER
   chmod +x inner.sh
@@ -796,6 +807,9 @@ pkgs.runCommand "vogix-desktop-smoke"
     || cage_status=$?
 
   echo "── result:"; cat $TMPDIR/result || true
+  if grep -q '^app-load ' $TMPDIR/result; then
+    echo "an app entry failed to load (desktop/app.qml)"; exit 1
+  fi
   echo "── stats:"; cat $TMPDIR/stats.json || true
   echo "── geometry:"; grep -hE "GEOMETRY|FOOTPRINT|FIT" $TMPDIR/qs-geometry.log || true
   # A geometry run that failed prints its whole log: a probe that never
