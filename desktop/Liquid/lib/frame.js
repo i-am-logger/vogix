@@ -39,6 +39,16 @@ function barRect(width, height, margin, sides, edge, bar) {
     return { x: x, y: area.y + area.height - bar.railFoot - bar.railHeight, width: sides[edge] - 2 * bar.inset, height: bar.railHeight };
 }
 
+// The pop-up over its bar form (FV19): `popup.width` by `popup.height`. On
+// the bottom edge it is centred on the bar form `anchor`, `popup.gap` above
+// the deck's top edge, and kept inside the window area.
+function popupRect(width, height, margin, sides, edge, anchor, popup) {
+    const area = inner(width, height, margin, sides);
+    const centred = Math.round(anchor.x + anchor.width / 2 - popup.width / 2);
+    const x = Math.max(area.x, Math.min(area.x + area.width - popup.width, centred));
+    return { x: x, y: area.y + area.height - popup.gap - popup.height, width: popup.width, height: popup.height };
+}
+
 // The frame's holes (FV18): one bar-slot rect for each edge in `held`, where
 // an app's bar form sits; the frame draws nothing there and takes no input.
 function barHoles(width, height, margin, sides, bar, held) {

@@ -17,6 +17,9 @@ JsonObject {
     property int barRailHeight
     property int barRailFoot
     property int barInset
+    property int popupWidth
+    property int popupHeight
+    property int popupGap
     property int frameSide
     property int frameSidePadding
 }

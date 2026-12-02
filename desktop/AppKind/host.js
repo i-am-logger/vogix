@@ -21,6 +21,7 @@ function read(text, appId, shown) {
         view: place.placement,
         edge: place.edge ?? "",
         rect: place.rect ?? null,
+        anchor: place.anchor ?? null,
         screen: place.screen,
         serial: place.serial,
         why: ""

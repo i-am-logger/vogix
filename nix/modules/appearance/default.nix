@@ -32,6 +32,9 @@ let
       barRailHeight = px tokens.frame.bar.railHeight;
       barRailFoot = px tokens.frame.bar.railFoot;
       barInset = px tokens.frame.bar.inset;
+      popupWidth = px tokens.frame.popup.width;
+      popupHeight = px tokens.frame.popup.height;
+      popupGap = px tokens.frame.popup.gap;
     };
   optionsModule = import ./options.nix { inherit lib; };
   luaLib = import ../lib/hypr-lua.nix { inherit lib; };

@@ -32,6 +32,13 @@
       railFoot = { px = 6; };
       inset = { px = 4; };
     };
+    # The app's pop-up over its bar form (FV19), the designer's figures: 420 by
+    # 286, 14 from the bar.
+    popup = {
+      width = { px = 420; };
+      height = { px = 286; };
+      gap = { px = 14; };
+    };
   };
 
   # Liquid (VDL5) overrides the frame: windows meet the bars and the frame, with

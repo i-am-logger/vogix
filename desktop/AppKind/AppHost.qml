@@ -26,6 +26,11 @@ Scope {
     property int rectY: 0
     property int rectWidth: 0
     property int rectHeight: 0
+    // While a pop-up is open, its bar form's rect (FV19, the place's anchor).
+    property int anchorX: 0
+    property int anchorY: 0
+    property int anchorWidth: 0
+    property int anchorHeight: 0
     property int pid: -1
     // What the shown surface reports, and the last serial answered: placed
     // waits until the surface for the serial shown is mapped at its rect.
@@ -92,6 +97,10 @@ Scope {
         root.rectY = shown.rect?.y ?? 0;
         root.rectWidth = shown.rect?.w ?? 0;
         root.rectHeight = shown.rect?.h ?? 0;
+        root.anchorX = shown.anchor?.x ?? 0;
+        root.anchorY = shown.anchor?.y ?? 0;
+        root.anchorWidth = shown.anchor?.w ?? 0;
+        root.anchorHeight = shown.anchor?.h ?? 0;
         root.serial = shown.serial;
     }
 
@@ -127,6 +136,30 @@ Scope {
             Loader {
                 anchors.fill: parent
                 sourceComponent: root.app.window
+            }
+        }
+    }
+
+    // While the pop-up is open its bar form stays mapped at the anchor (FV19).
+    LazyLoader {
+        active: root.view === "popup" && root.anchorWidth > 0 && root.app.bar !== null && root.screen !== null
+
+        PanelWindow {
+            screen: root.screen
+            WlrLayershell.namespace: Host.namespace("docked-bar", root.edge)
+            WlrLayershell.layer: WlrLayer.Top
+            exclusionMode: ExclusionMode.Ignore
+            anchors.top: true
+            anchors.left: true
+            margins.top: root.anchorY
+            margins.left: root.anchorX
+            implicitWidth: root.anchorWidth
+            implicitHeight: root.anchorHeight
+            color: "transparent"
+
+            Loader {
+                anchors.fill: parent
+                sourceComponent: root.app.bar
             }
         }
     }

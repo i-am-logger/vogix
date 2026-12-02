@@ -15,7 +15,7 @@ var placementEdges = {
     "docked-bar": ["bottom", "left", "right"],
     "popup": ["bottom", "left", "right"]
 };
-var placeKeys = ["schema", "app", "serial", "placement", "screen", "edge", "rect"];
+var placeKeys = ["schema", "app", "serial", "placement", "screen", "edge", "rect", "anchor"];
 var rectKeys = ["x", "y", "w", "h"];
 
 function fail(why) {
@@ -56,7 +56,7 @@ function parse(text, appId) {
         return fail("screen is not a name");
     const edges = placementEdges[raw.placement];
     if (edges.length === 0) {
-        if (raw.edge !== undefined || raw.rect !== undefined)
+        if (raw.edge !== undefined || raw.rect !== undefined || raw.anchor !== undefined)
             return fail("a window has no edge or rect");
         return { ok: true, place: raw };
     }
@@ -67,6 +67,14 @@ function parse(text, appId) {
         return fail("rect is not {x, y, w, h}");
     if (!Number.isInteger(r.x) || !Number.isInteger(r.y) || !isCount(r.w) || !isCount(r.h) || r.w === 0 || r.h === 0)
         return fail("rect needs whole x and y and a positive w and h");
+    // A pop-up carries its bar form's rect as `anchor` (FV19); nothing else does.
+    if (raw.placement === "popup") {
+        const a = raw.anchor;
+        if (a === null || typeof a !== "object" || unknownKeys(a, rectKeys).length > 0 || !Number.isInteger(a.x) || !Number.isInteger(a.y) || !isCount(a.w) || !isCount(a.h) || a.w === 0 || a.h === 0)
+            return fail("a pop-up needs its bar form's rect as anchor");
+    } else if (raw.anchor !== undefined) {
+        return fail("only a pop-up has an anchor");
+    }
     return { ok: true, place: raw };
 }
 
@@ -79,6 +87,8 @@ function encode(place) {
     if (placementEdges[place.placement].length > 0) {
         written.edge = place.edge;
         written.rect = { x: place.rect.x, y: place.rect.y, w: place.rect.w, h: place.rect.h };
+        if (place.placement === "popup")
+            written.anchor = { x: place.anchor.x, y: place.anchor.y, w: place.anchor.w, h: place.anchor.h };
     }
     return JSON.stringify(written);
 }

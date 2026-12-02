@@ -29,6 +29,8 @@ Singleton {
     property list<Dock> docks
     // The apps docked in a bar slot now (FV17); that slot stays empty.
     property list<Dock> bars
+    // The apps whose pop-up is open (FV19); each keeps its entry in `bars`.
+    property list<Dock> popups
     // Rises with every write, so it rises for every app.
     property int serial: 0
 
@@ -62,11 +64,37 @@ Singleton {
                 bars.push(b);
         }
         root.bars = bars;
+        const popups = [];
+        for (const p of root.popups) {
+            if (p.app === app)
+                p.destroy();
+            else
+                popups.push(p);
+        }
+        root.popups = popups;
     }
 
     function write(app: string, text: string): void {
         const dir = Paths.runtimeRoot + "/place";
         Quickshell.execDetached(["sh", "-c", "printf %s \"$3\" > \"$1/.$2.tmp\" && mv \"$1/.$2.tmp\" \"$1/$2.json\"", "sh", dir, app, text]);
+    }
+
+    // A pop-up opens over the bar form its app holds on that edge of that
+    // screen, and only there (FV19): the bar entry stays, so the slot and the
+    // frame's hole stay; the place carries both rects. Bottom edge only for now.
+    function openPopup(app: string, edge: string, screen: ShellScreen): string {
+        if (!root.bars.some(b => b.app === app && b.screen === screen.name && b.edge === edge))
+            return app + " holds no bar slot on the " + edge + " edge of " + screen.name;
+        if (edge !== "bottom")
+            return "a pop-up opens on the bottom edge only, for now";
+        const sides = { top: FrameGeometry.top, bottom: FrameGeometry.bottom, left: FrameGeometry.left, right: FrameGeometry.right };
+        const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, inset: FrameGeometry.barInset };
+        const a = Frame.barRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, bar);
+        const p = Frame.popupRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, a, { width: FrameGeometry.popupWidth, height: FrameGeometry.popupHeight, gap: FrameGeometry.popupGap });
+        root.serial += 1;
+        root.popups = [...root.popups.filter(o => o.app !== app), dock.createObject(root, { app: app, edge: edge, screen: screen.name })];
+        root.write(app, Place.encode({ app: app, serial: root.serial, placement: "popup", screen: screen.name, edge: edge, rect: { x: p.x, y: p.y, w: p.width, h: p.height }, anchor: { x: a.x, y: a.y, w: a.width, h: a.height } }));
+        return "popup " + edge;
     }
 
     function set(app: string, view: string, edge: string): string {
@@ -75,11 +103,11 @@ Singleton {
         const refused = AppRegistry.refusal(app, view);
         if (refused !== "")
             return refused;
-        if (view === "popup")
-            return view + " is not placed by the shell yet";
         const screen = root.focusedScreen();
         if (screen === null)
             return "no screen";
+        if (view === "popup")
+            return root.openPopup(app, edge, screen);
         root.undock(app);
         root.serial += 1;
         const place = { app: app, serial: root.serial, placement: view, screen: screen.name };
