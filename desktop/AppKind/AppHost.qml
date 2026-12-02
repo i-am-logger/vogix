@@ -58,6 +58,13 @@ Scope {
         placed.setText(Host.answer(root.appId, { serial: root.serial }, root.pid));
     }
 
+    // Runs a place command the user's click or key asked for (FV22); an
+    // empty one asks nothing.
+    function ask(command: list<string>): void {
+        if (command.length > 0)
+            Quickshell.execDetached(command);
+    }
+
     function report(name: string, visible: bool, width: int, height: int): void {
         root.surfaceNamespace = name;
         root.surfaceVisible = visible;
@@ -161,6 +168,12 @@ Scope {
                 anchors.fill: parent
                 sourceComponent: root.app.bar
             }
+
+            // A second click on the bar form closes its pop-up (FV22).
+            MouseArea {
+                anchors.fill: parent
+                onClicked: root.ask(Host.barClick(root.appId, root.view, root.edge))
+            }
         }
     }
 
@@ -188,10 +201,27 @@ Scope {
             onBackingWindowVisibleChanged: root.report(layer.modelData, backingWindowVisible, width, height)
             onWidthChanged: root.report(layer.modelData, backingWindowVisible, width, height)
             onHeightChanged: root.report(layer.modelData, backingWindowVisible, width, height)
+            // The pop-up takes keys when the user gives them, as the shell's
+            // own pop-ups do (FV22).
+            WlrLayershell.keyboardFocus: root.view === "popup" ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-            Loader {
+            // Escape in the pop-up closes it; a click on the bar form opens
+            // its pop-up (FV22).
+            Item {
                 anchors.fill: parent
-                sourceComponent: root.shownComponent()
+                focus: true
+                Keys.onEscapePressed: root.ask(Host.escape(root.appId, root.view, root.edge))
+
+                Loader {
+                    anchors.fill: parent
+                    sourceComponent: root.shownComponent()
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: root.view === "docked-bar"
+                    onClicked: root.ask(Host.barClick(root.appId, root.view, root.edge))
+                }
             }
         }
     }

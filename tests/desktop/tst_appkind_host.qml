@@ -51,4 +51,31 @@ TestCase {
         compare(answer.app, app);
         compare(answer.pid, pid);
     }
+
+    // Open and close by the user (FV22, the architect's 12-02 row 2): a click
+    // on the bar form asks the shell for the pop-up on that edge, a second
+    // click or Escape asks for the bar form back, both by the one place
+    // command. The host remembers nothing; the view shown decides.
+    readonly property list<string> openPopup: ["vogix", "desktop", "place", "media", "popup", "bottom"]
+    readonly property list<string> backToBar: ["vogix", "desktop", "place", "media", "docked-bar", "bottom"]
+
+    function test_a_click_on_the_bar_form_opens_the_popup() {
+        compare(Host.barClick(app, "docked-bar", "bottom"), openPopup);
+    }
+
+    function test_a_second_click_closes_the_popup() {
+        compare(Host.barClick(app, "popup", "bottom"), backToBar);
+    }
+
+    function test_escape_in_the_popup_closes_it() {
+        compare(Host.escape(app, "popup", "bottom"), backToBar);
+    }
+
+    function test_nothing_is_asked_from_another_view() {
+        for (const view of ["", "window", "docked-side"]) {
+            compare(Host.barClick(app, view, "left"), [], view);
+            compare(Host.escape(app, view, "left"), [], view);
+        }
+        compare(Host.escape(app, "docked-bar", "bottom"), []);
+    }
 }

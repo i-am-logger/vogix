@@ -69,3 +69,28 @@ function mapped(view, edge, rectWidth, rectHeight, surfaceNamespace, surfaceShow
         return false;
     return view === "window" || (surfaceWidth === rectWidth && surfaceHeight === rectHeight);
 }
+
+// The place command the user's click on the bar form asks for (FV22): the
+// pop-up while the bar form is shown alone, the bar form back while its
+// pop-up is open; nothing from another view. The shell decides; the host
+// only asks, and remembers nothing: the view shown says which.
+function barClick(appId, view, edge) {
+    switch (view) {
+    case "docked-bar":
+        return place(appId, "popup", edge);
+    case "popup":
+        return place(appId, "docked-bar", edge);
+    default:
+        return [];
+    }
+}
+
+// Escape in the pop-up asks for the bar form back; nothing from another view.
+function escape(appId, view, edge) {
+    return view === "popup" ? place(appId, "docked-bar", edge) : [];
+}
+
+// The one place command, as `vogix desktop place` takes it.
+function place(appId, view, edge) {
+    return ["vogix", "desktop", "place", appId, view, edge];
+}

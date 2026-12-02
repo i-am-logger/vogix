@@ -48,7 +48,9 @@
 #   app-popup       the app's pop-up over its bar form, bottom edge: the
 #                   chrome's size, centred on the bar form and the chrome's
 #                   gap above the bottom band; the bar form stays, and the
-#                   pop-up goes when the bar form is placed again
+#                   pop-up goes when the bar form is placed again; by the
+#                   user, a click on the bar form opens it, a second click
+#                   closes it, and Escape in it closes it
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -861,6 +863,26 @@ pkgs.testers.nixosTest {
             place(d, APP, "docked-bar", edge, lambda asked: at(bar_ns, asked.get("rect", {})))
             d.until(lambda: popup_ns not in d.liquid(), 10, "the pop-up is gone")
             assert at(bar_ns, bar), f"the bar form is not back at its rect {bar}: {d.liquid().get(bar_ns)}"
+            # By the user (FV22): the app asks for the pop-up on a click of
+            # its bar form and for the bar form back on a second click or
+            # Escape, by the same place command.
+            middle = bar["x"] + bar["w"] // 2, bar["y"] + bar["h"] // 2
+
+            def popup_open() -> bool:
+                asked = read_json(d, f"{PLACE_DIR}/place/{APP}.json")
+                return asked.get("placement") == "popup" and at(popup_ns, asked.get("rect", {})) and at(bar_ns, bar)
+
+            def popup_closed() -> bool:
+                return popup_ns not in d.liquid() and at(bar_ns, bar)
+
+            d.click(*middle)
+            d.until(popup_open, 10, "a click on the bar form opens the pop-up")
+            d.click(*middle)
+            d.until(popup_closed, 10, "a second click on the bar form closes the pop-up")
+            d.click(*middle)
+            d.until(popup_open, 10, "a click on the bar form opens the pop-up again")
+            d.m.send_key("esc")
+            d.until(popup_closed, 10, "Escape in the pop-up closes it")
         finally:
             d.attempt(f"systemctl --user stop vogix-app@{APP}.service; rm -f {PLACE_DIR}/place/{APP}.json {PLACE_DIR}/placed/{APP}.json")
             d.until(lambda: bar_ns not in d.liquid() and popup_ns not in d.liquid(), 10, "the app's surfaces are gone")
