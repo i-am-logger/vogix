@@ -77,3 +77,23 @@ const Readings = ["cpu", "memory", "gpu", "uptime", "temp", "mounts", "power", "
 function shown(hasUse, temperatureState) {
     return hasUse || temperatureState !== Power.State.Absent;
 }
+
+// A byte count the disk cell shows (DSK1, game designer): whole GB under a
+// terabyte, TB with one decimal from 1000 GB; nothing for an absent count.
+const BytesPerGigabyte = 1e9;
+const GigabytesPerTerabyte = 1000;
+
+function bytes(count) {
+    if (Number.isNaN(count))
+        return { value: "", unit: "" };
+    const gigabytes = count / BytesPerGigabyte;
+    return gigabytes >= GigabytesPerTerabyte
+        ? { value: (gigabytes / GigabytesPerTerabyte).toFixed(1), unit: "TB" }
+        : { value: String(Math.floor(gigabytes)), unit: "GB" };
+}
+
+// The total beneath the free space: "of 1.9 TB".
+function ofTotal(count) {
+    const total = bytes(count);
+    return total.value === "" ? "" : "of " + total.value + " " + total.unit;
+}

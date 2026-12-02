@@ -4,23 +4,27 @@
 // which configured gauges a host has. Pure functions; SysStat.qml runs df.
 
 // df's rows for the asked `points` → { usage: { point: 0..1 },
-// rootFsType }. A row counts only when its TARGET is a point that was
+// capacity: { point: { totalBytes, freeBytes } } where df gave -B1 size,
+// used and avail (DSK1), rootFsType }. A row counts only when its TARGET is a point that was
 // asked for: df drops a path that does not exist, and answers for one
 // that exists but is not a mount point with the filesystem containing it
 // (a plain /persist directory reports "/"). rootFsType is "" when "/" was
 // not reported.
 function parseDf(text, points) {
     const usage = {};
+    const capacity = {};
     let rootFsType = "";
     for (const line of text.split("\n")) {
-        const m = line.match(/^\s*(\d+)%\s+(\S+)\s+(\S.*)$/);
-        if (!m || !points.includes(m[3]))
+        const m = line.match(/^\s*(\d+)%\s+(?:(\d+)\s+(\d+)\s+(\d+)\s+)?(\S+)\s+(\S.*)$/);
+        if (!m || !points.includes(m[6]))
             continue;
-        usage[m[3]] = Math.max(0, Math.min(1, Number(m[1]) / 100));
-        if (m[3] === "/")
-            rootFsType = m[2];
+        usage[m[6]] = Math.max(0, Math.min(1, Number(m[1]) / 100));
+        if (m[2] !== undefined)
+            capacity[m[6]] = { totalBytes: Number(m[2]), freeBytes: Number(m[4]) };
+        if (m[6] === "/")
+            rootFsType = m[5];
     }
-    return { usage: usage, rootFsType: rootFsType };
+    return { usage: usage, capacity: capacity, rootFsType: rootFsType };
 }
 
 // A root on tmpfs or ramfs is per-boot scratch (the impermanence layout):

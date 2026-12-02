@@ -62,4 +62,22 @@ TestCase {
         compare(Mounts.present(["swap"], {}, false, false), []);
         compare(Mounts.present(["swap"], {}, false, true), ["swap"]);
     }
+
+    // df with -B1 and size, used and avail (DSK1): each point's capacity as
+    // byte counts beside its used fraction; a three-column row has none.
+    readonly property string withBytes: [
+        "Use% 1B-blocks Used Avail Type Mounted on",
+        " 51% 2000000000000 1020000000000 980000000000 btrfs /nix",
+        " 12% vfat /boot",
+        "",
+    ].join("\n")
+
+    function test_rows_carry_their_capacity_in_bytes() {
+        const read = Mounts.parseDf(withBytes, ["/nix", "/boot"]);
+        compare(read.usage["/nix"], 0.51);
+        compare(read.capacity["/nix"].totalBytes, 2000000000000);
+        compare(read.capacity["/nix"].freeBytes, 980000000000);
+        compare(read.usage["/boot"], 0.12);
+        compare(read.capacity["/boot"], undefined);
+    }
 }

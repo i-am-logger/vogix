@@ -9,4 +9,8 @@ QtObject {
     required property string point
     // Used fraction, 0..1.
     property real used
+    // Its capacity as byte counts (df -B1 size and avail); NaN until df
+    // reports them, so an absent reading hides rather than reads as 0.
+    property real totalBytes: NaN
+    property real freeBytes: NaN
 }

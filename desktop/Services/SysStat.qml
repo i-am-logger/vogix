@@ -369,12 +369,18 @@ Singleton {
     // df's table into the records: each point is updated in place, a new
     // point gets a record and a vanished one loses its own, so the list
     // changes only when the set of mounts does.
-    function _syncMounts(usage: var): void {
+    function _syncMounts(df: var): void {
+        const usage = df.usage;
+        const bytes = (m, key) => df.capacity[m.point]?.[key] ?? NaN;
         const kept = root.mounts.filter(m => usage[m.point] !== undefined);
         const gone = root.mounts.filter(m => usage[m.point] === undefined);
-        kept.forEach(m => m.used = usage[m.point]);
+        kept.forEach(m => {
+            m.used = usage[m.point];
+            m.totalBytes = bytes(m, "totalBytes");
+            m.freeBytes = bytes(m, "freeBytes");
+        });
         const added = Object.keys(usage).filter(point => !kept.some(m => m.point === point))
-            .map(point => mountType.createObject(root, { point: point, used: usage[point] }));
+            .map(point => mountType.createObject(root, { point: point, used: usage[point], totalBytes: bytes({ point: point }, "totalBytes"), freeBytes: bytes({ point: point }, "freeBytes") }));
         if (gone.length > 0 || added.length > 0)
             root.mounts = kept.concat(added);
         gone.forEach(m => m.destroy());
@@ -610,7 +616,7 @@ Singleton {
     Process {
         id: diskProc
         command: {
-            const argv = ["sh", "-c", "exec \"$0\" --output=pcent,fstype,target \"$@\" 2>/dev/null", root.dfProgram];
+            const argv = ["sh", "-c", "exec \"$0\" -B1 --output=pcent,size,used,avail,fstype,target \"$@\" 2>/dev/null", root.dfProgram];
             for (let i = 0; i < root.mountPoints.length; i++)
                 argv.push(root.mountPoints[i]);
             return argv;
@@ -628,7 +634,7 @@ Singleton {
                 // every mount at 0% instead of as no measurement.
                 if (Object.keys(df.usage).length > 0) {
                     root.rootInMemory = Mounts.inMemory(df.rootFsType);
-                    root._syncMounts(df.usage);
+                    root._syncMounts(df);
                 }
             }
         }

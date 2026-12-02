@@ -30,6 +30,8 @@ TestCase {
     readonly property int day: 24 * hour
     readonly property real fullLoad: 1
     readonly property real hottest: 100
+    readonly property real widestFree: 999e9
+    readonly property real widestTotal: 999.9e12
     readonly property real widestWatts: 1999
 
     TextMetrics {
@@ -62,7 +64,7 @@ TestCase {
             { label: "GPU", values: [percent], units: ["%"], beneath: Right.Unreadable },
             { label: "MEM", values: [percent], units: ["%"], beneath: Right.Unreadable },
             { label: "PSU", values: [Right.whole(widestWatts)], units: [Right.WattsUnit], beneath: Right.celsius(hottest) },
-            { label: "DISK", values: [percent], units: ["% free"], beneath: "" },
+            { label: "DISK FREE", values: [Right.bytes(widestFree).value], units: [Right.bytes(widestFree).unit], beneath: Right.ofTotal(widestTotal) },
             { label: "UPTIME", values: uptime.values, units: uptime.units, beneath: "" }
         ];
     }

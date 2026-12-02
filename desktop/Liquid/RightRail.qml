@@ -13,7 +13,9 @@ import "../Services/lib/power.js" as Power
 Item {
     id: root
 
-    readonly property real diskFree: Right.free(SysStat.mount("/")?.used ?? NaN)
+    readonly property real diskUsed: SysStat.mount("/")?.used ?? NaN
+    readonly property real diskFreeBytes: SysStat.mount("/")?.freeBytes ?? NaN
+    readonly property real diskTotalBytes: SysStat.mount("/")?.totalBytes ?? NaN
 
     Column {
         x: FrameGeometry.padding
@@ -61,12 +63,13 @@ Item {
         }
 
         StatRow {
-            visible: !Number.isNaN(root.diskFree)
+            visible: !Number.isNaN(root.diskFreeBytes)
             width: parent.width
-            label: "DISK"
-            values: [Right.percent(root.diskFree)]
-            units: ["% free"]
-            fill: root.diskFree
+            label: "DISK FREE"
+            values: [Right.bytes(root.diskFreeBytes).value]
+            units: [Right.bytes(root.diskFreeBytes).unit]
+            temperature: Right.ofTotal(root.diskTotalBytes)
+            fill: root.diskUsed
         }
 
         StatRow {
