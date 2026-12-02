@@ -83,4 +83,11 @@ TestCase {
         compare(Control.tileTint(true), 0.1);
         compare(Control.tileTint(false), 0);
     }
+
+    // Under look liquid a card carries no lifetime bar (game-designer, SML1).
+    function test_liquid_cards_carry_no_lifetime_bar() {
+        verify(!History.lifetimeBar(true, 5000));
+        verify(History.lifetimeBar(false, 5000));
+        verify(!History.lifetimeBar(false, 0));
+    }
 }

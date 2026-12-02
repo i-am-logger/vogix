@@ -28,3 +28,8 @@ function stamp(at) {
     const two = n => (n < 10 ? "0" : "") + n;
     return two(d.getHours()) + ":" + two(d.getMinutes());
 }
+
+// Whether a card draws its lifetime bar: classic only, and only when it expires.
+function lifetimeBar(liquid, timeout) {
+    return !liquid && timeout > 0;
+}

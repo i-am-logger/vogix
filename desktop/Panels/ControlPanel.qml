@@ -161,13 +161,13 @@ ColumnLayout {
                     spacing: 0
 
                     PanelLabel {
-                        text: cell.modelData.label
+                        text: ControlLib.tileTitle(cell.liquid, cell.modelData.name, cell.modelData.label, cell.modelData.detail)
                         Layout.fillWidth: true
                         color: cell.liquid && cell.modelData.on ? cell.bright : Tokens.color("popup", "foreground")
                     }
 
                     PanelLabel {
-                        text: cell.modelData.detail
+                        text: ControlLib.tileState(cell.liquid, cell.modelData.name, cell.modelData.label, cell.modelData.detail)
                         Layout.fillWidth: true
                         font.pixelSize: Type.px(Type.caption, Metrics.body)
                         color: cell.liquid && cell.modelData.on ? cell.bright : Tokens.color("popup", "muted")

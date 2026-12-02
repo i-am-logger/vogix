@@ -43,3 +43,19 @@ function gridWidth(tile, gap) {
 function tileTint(on) {
     return on ? 0.1 : 0;
 }
+
+// The power tile's short profile names under look liquid: the long ones do
+// not fit the tile's name line (game-designer, SML1).
+var ProfileNames = Object.freeze({ "power-saver": "Saver", "balanced": "Balanced", "performance": "Fast" });
+
+// A tile's name line: under look liquid the power tile names its profile.
+function tileTitle(liquid, name, label, detail) {
+    if (liquid && name === "power")
+        return ProfileNames.hasOwnProperty(detail) ? ProfileNames[detail] : detail;
+    return label;
+}
+
+// A tile's state line: under look liquid the power tile says what it is.
+function tileState(liquid, name, label, detail) {
+    return liquid && name === "power" ? label.toLowerCase() : detail;
+}

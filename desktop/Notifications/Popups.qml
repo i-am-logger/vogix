@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 // Notification popups: a top-right column of glass cards on the focused
 // monitor (VDL12: the tint and a one-pixel rim over the compositor's blur),
 // each titled by its app; a critical card reads "ALERT :: APPNAME" on a
-// danger frame and never auto-expires. The 3px drain bar along the bottom
+// danger frame and never auto-expires. Under look classic the 3px drain bar along the bottom
 // shows the card's real remaining lifetime (it resets exactly when the
 // expiry timer does). Overflow past maxVisible queues, announced by the
 // +N QUEUED line.
@@ -267,7 +267,7 @@ PanelWindow {
                 // faint track. Restarts with the Timer below when the card
                 // is recreated, so it never lies about remaining time.
                 Rectangle {
-                    visible: card.modelData.timeout > 0
+                    visible: History.lifetimeBar(Config.look === "liquid", card.modelData.timeout)
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom

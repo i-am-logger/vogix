@@ -57,4 +57,17 @@ TestCase {
         compare(Control.nextProfile(profiles, "balanced"), "performance");
         compare(Control.nextProfile(profiles, "performance"), "power-saver");
     }
+
+    // Under look liquid the power tile names its profile on the name line and
+    // says "power profile" beneath (game-designer, SML1); classic is unchanged.
+    function test_liquid_power_tile_names_the_profile() {
+        compare(Control.tileTitle(true, "power", "Power profile", "performance"), "Fast");
+        compare(Control.tileTitle(true, "power", "Power profile", "power-saver"), "Saver");
+        compare(Control.tileTitle(true, "power", "Power profile", "balanced"), "Balanced");
+        compare(Control.tileState(true, "power", "Power profile", "balanced"), "power profile");
+        compare(Control.tileTitle(false, "power", "Power profile", "balanced"), "Power profile");
+        compare(Control.tileState(false, "power", "Power profile", "balanced"), "balanced");
+        compare(Control.tileTitle(true, "night", "Night light", "on"), "Night light");
+        compare(Control.tileState(true, "night", "Night light", "on"), "on");
+    }
 }
