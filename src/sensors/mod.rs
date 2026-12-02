@@ -62,7 +62,7 @@ pub(crate) struct Part<'m> {
 }
 
 /// What the part is, for the rail cell that shows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, clap::ValueEnum)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Kind {
     Processor,
@@ -212,29 +212,10 @@ pub(crate) fn power_supply_inputs(
     manifest: &Manifest<'_>,
     hwmon_root: &Path,
 ) -> Option<PowerSupplyInputs> {
-    let part = manifest
-        .parts
-        .iter()
-        .find(|part| part.kind == Kind::PowerSupply)?;
-    let first = |quantity: Quantity| {
-        part.sensors
-            .iter()
-            .find(|sensor| sensor.quantity == quantity)
-            .map(|sensor| sensor.channel.name())
-    };
-    let power = first(Quantity::Power)?;
-    let device = std::fs::read_dir(hwmon_root)
-        .ok()?
-        .filter_map(std::result::Result::ok)
-        .map(|entry| entry.path())
-        .find(|dir| {
-            std::fs::read_to_string(dir.join("name"))
-                .is_ok_and(|name| name.trim() == part.hwmon.name())
-        })?;
+    let inputs = part_inputs(manifest, Kind::PowerSupply, hwmon_root)?;
     Some(PowerSupplyInputs {
-        power: device.join(format!("{power}_input")),
-        temperature: first(Quantity::Temperature)
-            .map(|channel| device.join(format!("{channel}_input"))),
+        power: inputs.power?,
+        temperature: inputs.temperature,
     })
 }
 
@@ -369,6 +350,86 @@ mod power_supply_tests {
             power_supply_inputs(&with, Path::new("/nonexistent")),
             None,
             "PSU-ABSENT: no device, still found"
+        );
+    }
+}
+
+/// One part's live inputs, for the rail cell that shows that part: the sysfs files its power (microwatts)
+/// and its temperature (millidegrees) are read from. Each is `None` when the part has no such channel.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct PartInputs {
+    pub(crate) power: Option<std::path::PathBuf>,
+    pub(crate) temperature: Option<std::path::PathBuf>,
+}
+
+/// The manifest's part of `kind`, found under `hwmon_root` by its hwmon name. `None` when the manifest has
+/// no such part or no hwmon device carries its name: absent, never a guess.
+pub(crate) fn part_inputs(
+    manifest: &Manifest<'_>,
+    kind: Kind,
+    hwmon_root: &Path,
+) -> Option<PartInputs> {
+    let part = manifest.parts.iter().find(|part| part.kind == kind)?;
+    let first = |quantity: Quantity| {
+        part.sensors
+            .iter()
+            .find(|sensor| sensor.quantity == quantity)
+            .map(|sensor| sensor.channel.name())
+    };
+    let device = std::fs::read_dir(hwmon_root)
+        .ok()?
+        .filter_map(std::result::Result::ok)
+        .map(|entry| entry.path())
+        .find(|dir| {
+            std::fs::read_to_string(dir.join("name"))
+                .is_ok_and(|name| name.trim() == part.hwmon.name())
+        })?;
+    let input = |channel: &str| device.join(format!("{channel}_input"));
+    Some(PartInputs {
+        power: first(Quantity::Power).map(input),
+        temperature: first(Quantity::Temperature).map(input),
+    })
+}
+
+#[cfg(test)]
+mod part_tests {
+    use super::*;
+
+    /// A graphics part with a temperature channel, and a memory part whose DIMM sensors aren't loaded.
+    const PARTS: &str = r#"{ "schema": 1, "parts": [
+        { "kind": "graphics", "hwmon": "examplegpu", "sensors": [ { "quantity": "temperature", "channel": "temp2" } ] },
+        { "kind": "memory", "hwmon": "exampledimm", "sensors": [ { "quantity": "temperature", "channel": "temp1" } ] } ] }"#;
+
+    fn hwmon_root() -> std::path::PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sensors/fixtures/hwmon")
+    }
+
+    #[test]
+    fn the_graphics_temperature_resolves_to_its_device() {
+        let read = parse(Path::new("parts.json"), PARTS).expect("a schema 1 manifest");
+        let expected = PartInputs {
+            power: None,
+            temperature: Some(hwmon_root().join("hwmon2/temp2_input")),
+        };
+        assert_eq!(
+            part_inputs(&read, Kind::Graphics, &hwmon_root()),
+            Some(expected),
+            "PART-GRAPHICS: not the part's temperature input"
+        );
+    }
+
+    #[test]
+    fn memory_without_its_sensors_is_absent() {
+        let read = parse(Path::new("parts.json"), PARTS).expect("a schema 1 manifest");
+        assert_eq!(
+            part_inputs(&read, Kind::Memory, &hwmon_root()),
+            None,
+            "PART-MEMORY-ABSENT: a temperature was invented"
+        );
+        assert_eq!(
+            part_inputs(&read, Kind::PowerSupply, &hwmon_root()),
+            None,
+            "PART-MEMORY-ABSENT: a part the manifest lacks was found"
         );
     }
 }

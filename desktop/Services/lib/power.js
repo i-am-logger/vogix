@@ -36,3 +36,22 @@ function celsius(text) {
 function shouldSample(resolved, leases, locked) {
     return resolved && leases > 0 && !locked;
 }
+
+// A history (History<Watts>): the last `length` samples, oldest first, one per
+// hwmon tick. An unreadable sample is kept as NaN, a gap, never a zero.
+function pushHistory(history, value, length) {
+    const next = history.concat([value]);
+    return next.length > length ? next.slice(next.length - length) : next;
+}
+
+// `vogix sensors part` output → the part's temperature input path, or "" when
+// the part is absent or has no temperature channel.
+function parseTemperatureInput(text) {
+    let inputs;
+    try {
+        inputs = JSON.parse(text);
+    } catch (e) {
+        return "";
+    }
+    return inputs !== null && typeof inputs.temperature === "string" ? inputs.temperature : "";
+}

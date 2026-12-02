@@ -233,6 +233,7 @@ vogix desktop restart                    # restart vogix-desktop.service (REFUSE
 
 ```bash
 vogix sensors power-supply ./sensors.json # the power supply's input files as JSON, or null with none
+vogix sensors part graphics ./sensors.json # one part's power and temperature input files as JSON, or null with none
 ```
 
 `reload` runs on every theme switch, so it never fails one. `check` is to

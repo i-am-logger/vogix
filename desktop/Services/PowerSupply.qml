@@ -19,6 +19,10 @@ Scope {
     property real watts: NaN
     property real celsius: NaN
     property date readAt
+    // History<Watts>: one sample per hwmon tick (3 s), oldest first; a failed
+    // read is a NaN gap, never a zero.
+    readonly property int historyLength: 60
+    property list<real> wattsHistory: []
     property string powerPath: ""
     property string temperaturePath: ""
     // Cells hold a lease while visible and viewable (SysStat.powerRefs).
@@ -32,6 +36,7 @@ Scope {
 
     function failed(): void {
         root.state = Power.State.Unreadable;
+        root.wattsHistory = Power.pushHistory(root.wattsHistory, NaN, root.historyLength);
         root.powerPath = "";
         root.resolve();
     }
@@ -71,6 +76,7 @@ Scope {
                 return;
             }
             root.watts = reading;
+            root.wattsHistory = Power.pushHistory(root.wattsHistory, reading, root.historyLength);
             root.readAt = new Date();
             root.state = Power.State.Value;
         }

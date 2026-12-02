@@ -41,3 +41,4 @@ NotificationRef 1.0 NotificationRef.qml
 CustomRef 1.0 CustomRef.qml
 PowerAction 1.0 PowerAction.qml
 PowerSupply 1.0 PowerSupply.qml
+PartTemperature 1.0 PartTemperature.qml

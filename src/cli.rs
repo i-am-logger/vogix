@@ -1444,4 +1444,12 @@ pub enum SensorsCommands {
         /// The sensors manifest (desktop.json's sensors.manifest)
         manifest: std::path::PathBuf,
     },
+    /// Print one part's power and temperature input files as JSON (null when absent)
+    Part {
+        /// The part: processor, graphics, memory, power-supply or storage
+        #[arg(value_enum)]
+        kind: crate::sensors::Kind,
+        /// The sensors manifest (desktop.json's sensors.manifest)
+        manifest: std::path::PathBuf,
+    },
 }

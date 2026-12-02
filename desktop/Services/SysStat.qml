@@ -25,6 +25,18 @@ Singleton {
     readonly property PowerSupply powerSupply: PowerSupply {
         leases: root.powerRefs
     }
+    // The graphics and memory temperatures, from the manifest's parts; absent
+    // (no cell part) when the part or its sensors are missing, never 0.
+    property int gpuTemperatureRefs: 0
+    property int memoryTemperatureRefs: 0
+    readonly property PartTemperature gpuTemperature: PartTemperature {
+        kind: "graphics"
+        leases: root.gpuTemperatureRefs
+    }
+    readonly property PartTemperature memoryTemperature: PartTemperature {
+        kind: "memory"
+        leases: root.memoryTemperatureRefs
+    }
 
     readonly property int histLen: Config.meters.history || 64
     readonly property int sampleMs: Config.meters.sampleMs || 100
@@ -87,6 +99,15 @@ Singleton {
     function _count(stats: list<string>, delta: int): void {
         for (const s of stats) {
             switch (s) {
+            case "power":
+                root.powerRefs = Math.max(0, root.powerRefs + delta);
+                break;
+            case "gpuTemperature":
+                root.gpuTemperatureRefs = Math.max(0, root.gpuTemperatureRefs + delta);
+                break;
+            case "memoryTemperature":
+                root.memoryTemperatureRefs = Math.max(0, root.memoryTemperatureRefs + delta);
+                break;
             case "cpu":
                 root.cpuRefs = Math.max(0, root.cpuRefs + delta);
                 break;
@@ -484,13 +505,15 @@ Singleton {
     // Timer (poll): the hwmon temperature and fan sensors, every 3 s
     Timer {
         interval: 3000
-        running: (root.tempWanted && root.tempPath !== "") || (root.fansWanted && root.fans.length > 0) || root.powerSupply.wanted
+        running: (root.tempWanted && root.tempPath !== "") || (root.fansWanted && root.fans.length > 0) || root.powerSupply.wanted || root.gpuTemperature.wanted || root.memoryTemperature.wanted
         repeat: true
         triggeredOnStart: true
         onTriggered: {
             if (root.tempWanted && root.tempPath !== "")
                 tempFile.reload();
             root.powerSupply.sample();
+            root.gpuTemperature.sample();
+            root.memoryTemperature.sample();
             if (root.fansWanted)
                 for (const f of fanFiles.instances)
                     f.reload();

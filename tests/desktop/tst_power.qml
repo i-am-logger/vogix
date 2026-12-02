@@ -31,4 +31,20 @@ TestCase {
         verify(!Power.shouldSample(true, 0, false), "POWER-SAMPLE read with no lease");
         verify(!Power.shouldSample(false, 1, false), "POWER-SAMPLE read before its inputs resolved");
     }
+
+    function test_watts_history_keeps_its_length_and_gaps() {
+        const full = Power.pushHistory([1, 2, 3], 4, 3);
+        compare(full.length, 3, "POWER-HISTORY grows past its length");
+        compare(full[2], 4, "POWER-HISTORY the newest sample isn't last");
+        compare(full[0], 2, "POWER-HISTORY the oldest sample wasn't dropped");
+        const gap = Power.pushHistory([1], NaN, 3);
+        compare(gap.length, 2, "POWER-HISTORY an unreadable sample left no gap");
+        verify(isNaN(gap[1]), "POWER-HISTORY an unreadable sample drawn as a value");
+    }
+
+    function test_part_temperature_input() {
+        compare(Power.parseTemperatureInput('{"power":null,"temperature":"/h/temp2_input"}'), "/h/temp2_input", "PART-TEMPERATURE the input wasn't read");
+        compare(Power.parseTemperatureInput('{"power":null,"temperature":null}'), "", "PART-TEMPERATURE a part with no channel read as present");
+        compare(Power.parseTemperatureInput("null"), "", "PART-TEMPERATURE an absent part read as present");
+    }
 }
