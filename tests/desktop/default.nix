@@ -86,5 +86,10 @@ pkgs.runCommand "vogix-desktop-logic"
     grep -q "^    \"$name\": " "$qml/Vogix/lib/glyphs.js" \
       || { echo "the shell uses the mark \"$name\" and Vogix/lib/glyphs.js lacks it"; exit 1; }
   done
+  # The network backend hands a passphrase straight to the toolkit: no
+  # property may hold it and no log line may name it (NET1).
+  if grep -nE 'property [A-Za-z]+ [A-Za-z_]*(passphrase|psk)|console\.[a-z]+\(.*(passphrase|psk)' "$qml/Services/NetworkBackend.qml"; then
+    echo "the network backend keeps or logs the passphrase"; exit 1
+  fi
   touch $out
 ''

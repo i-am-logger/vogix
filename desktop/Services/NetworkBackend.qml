@@ -8,12 +8,18 @@ pragma Singleton
 // status 75, which the vogix-desktop unit answers with a fresh start that
 // attaches. A restart due while the session is locked waits for the
 // unlock, so the lock surface never drops out from under the user.
+//
+// It also holds the network's typed state and actions (NET1): why Wi-Fi or
+// wired is absent, whether the toolkit scans, and the last action's
+// failure, cleared at the next action. A passphrase goes straight to the
+// toolkit and is never kept, logged or shown.
 import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
 import qs.Services
 import "lib/dbus.js" as DBus
+import "lib/network.js" as Network
 
 Singleton {
     id: root
@@ -28,6 +34,86 @@ Singleton {
     // without it.
     property bool appeared: false
     property var _parse: DBus.initialState()
+
+    readonly property WifiDevice wifiDevice: root._device(DeviceType.Wifi) as WifiDevice
+    readonly property NetworkDevice wiredDevice: root._device(DeviceType.Wired)
+    readonly property string wifiAbsent: Network.wifiAbsent(root.attached, root.wifiDevice !== null)
+    readonly property string wiredAbsent: Network.wiredAbsent(root.attached, root.wiredDevice !== null)
+    readonly property bool scanning: root.wifiDevice?.scannerEnabled ?? false
+    readonly property Failure failure: root._failed ? failureValue : null
+    property bool _failed: false
+    property WifiNetwork _pending: null
+
+    component Failure: QtObject {
+        property string action
+        property string target
+        property string reason
+    }
+
+    Failure {
+        id: failureValue
+    }
+
+    function _device(type: int): NetworkDevice {
+        for (const device of Networking.devices.values)
+            if (device.type === type)
+                return device;
+        return null;
+    }
+
+    function _begin(): void {
+        root._failed = false;
+    }
+
+    function _fail(action: string, target: string, reason: string): void {
+        const f = Network.failure(action, target, reason);
+        failureValue.action = f.action;
+        failureValue.target = f.target;
+        failureValue.reason = f.reason;
+        root._failed = true;
+    }
+
+    // An empty passphrase connects with what NetworkManager already knows.
+    function connect(network: WifiNetwork, passphrase: string): void {
+        root._begin();
+        if (root.wifiDevice === null)
+            return root._fail(Network.Action.Connect, network.name, Network.Reason.Absent);
+        root._pending = network;
+        if (passphrase === "")
+            network.connect();
+        else
+            network.connectWithPsk(passphrase);
+    }
+
+    function disconnect(network: WifiNetwork): void {
+        root._begin();
+        network.disconnect();
+    }
+
+    function setWifi(enabled: bool): void {
+        root._begin();
+        if (!root.attached)
+            return root._fail(Network.Action.SetWifi, "", Network.Reason.Absent);
+        Networking.wifiEnabled = enabled;
+    }
+
+    function setScanning(enabled: bool): void {
+        root._begin();
+        if (root.wifiDevice === null)
+            return root._fail(Network.Action.Scan, "", Network.Reason.Absent);
+        root.wifiDevice.scannerEnabled = enabled;
+    }
+
+    Connections {
+        target: root._pending
+
+        function onConnectionFailed(reason: int): void {
+            root._fail(Network.Action.Connect, root._pending.name, Network.failReason(reason, {
+                NoSecrets: ConnectionFailReason.NoSecrets,
+                WifiAuthTimeout: ConnectionFailReason.WifiAuthTimeout
+            }));
+        }
+    }
 
     function _onAppeared(): void {
         if (root.appeared)
