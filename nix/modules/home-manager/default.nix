@@ -1147,7 +1147,7 @@ in
     # roots and gives us atomic replacement on switch.
     {
       home.file.".local/state/vogix/input.json" = {
-        text = behaviorModule.mkSchemaJSON behaviorCfg;
+        text = behaviorModule.mkSchemaJSON (behaviorCfg // { inherit (acfg) look; });
       };
 
       # The user systemd service that grabs evdev, runs the praxis-validated

@@ -24,11 +24,12 @@ use std::path::Path;
 /// Returns a HashMap of color names to hex values (e.g., "base00" -> "#1e1e2e")
 /// vogix's derived semantic keys, beside praxis's 16 (SEL1, PE2k;
 /// nix/modules/lib/vogix16.nix `derivedSemanticKeys` mirrors it).
-pub const DERIVED_SEMANTIC_KEYS: [&str; 4] = [
+pub const DERIVED_SEMANTIC_KEYS: [&str; 5] = [
     design_system_v1::SELECTION_KEY,
     design_system_v1::DERIVED_LEVELS[0].0,
     design_system_v1::DERIVED_LEVELS[1].0,
     design_system_v1::DERIVED_LEVELS[2].0,
+    design_system_v1::DERIVED_LEVELS[3].0,
 ];
 
 pub fn load_theme_colors<P: AsRef<Path>>(
@@ -79,6 +80,16 @@ pub(crate) fn add_derived_keys(colors: &mut HashMap<String, String>, scheme: Sch
     };
     let background = role_slot(Scale::Background).and_then(|slot| colors.get(slot).cloned());
     for (key, scale, level) in design_system_v1::DERIVED_LEVELS {
+        // A level above 0 (background +3, LFX21) is the level theme.json holds.
+        if level.steps() > 0 {
+            if let Some(hex) = colors
+                .get(&design_system_v1::level_key(scale, level.steps()))
+                .cloned()
+            {
+                colors.insert(key.to_owned(), hex);
+            }
+            continue;
+        }
         let from = role_slot(scale).and_then(|slot| colors.get(slot).cloned());
         if let (Some(from), Some(background)) = (from.as_deref(), background.as_deref())
             && let Some(hex) = design_system_v1::below(from, background, level)

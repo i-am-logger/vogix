@@ -43,6 +43,7 @@ let
   fullConfig = kbModule.mkGeneratorConfig defaults;
   hyprConfig = kbModule.mkHyprlandConfig defaults;
   schemaJSON = kbModule.mkSchemaJSON defaults;
+  liquidSchema = builtins.fromJSON (kbModule.mkSchemaJSON (defaults // { look = "liquid"; }));
 
   # The OVERLAY (launch/system/media). The WM-nav is NOT here — the engine
   # resolves it from `keybindings.paradigm`.
@@ -53,6 +54,11 @@ let
   # ── Tests ──
 
   tests = [
+    # LFX21: liquid names background_border; classic writes no key at all, so
+    # its schema is byte for byte what it was.
+    (assertEq "liquid schema names background_border" "background_border" liquidSchema.inactiveBorder)
+    (check "classic schema has no inactiveBorder" (!(builtins.fromJSON schemaJSON ? inactiveBorder)))
+
     # === Mode graph — the overlay root only (a SINGLE flat `app` mode) ===
     (check "defaults.modeGraph exists"
       (defaults ? modeGraph))

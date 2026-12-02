@@ -110,6 +110,8 @@ pub struct Router {
     active_class: Option<String>,
     /// Per-mode border SLOTS (semantic keys) for the visibility surface.
     mode_colors: HashMap<String, String>,
+    /// The inactive border's role from the schema (LFX21).
+    inactive_border: crate::theme::border::BorderRole,
     /// The current theme's semantic palette (slot → "#rrggbb"), the border
     /// slots resolve through it. Seeded/refreshed OFF the keypress path:
     /// once at startup and, when auto-refresh is armed, re-read on a mode
@@ -214,6 +216,7 @@ impl Router {
                 .filter(|(_, c)| !c.slot.is_empty())
                 .map(|(m, c)| (m.clone(), c.slot.clone()))
                 .collect(),
+            inactive_border: schema.inactive_border,
             semantic: HashMap::new(),
             semantic_auto: false,
             semantic_mtime: None,
@@ -342,7 +345,9 @@ impl Router {
         };
         self.maybe_refresh_semantic();
         // The same rule the daemon's theme apply paints by (theme::border).
-        let Some(border) = crate::theme::border::border_colours(&self.semantic, &slot) else {
+        let Some(border) =
+            crate::theme::border::border_colours(&self.semantic, &slot, self.inactive_border)
+        else {
             return;
         };
         fx.push(Effect::Keyword {

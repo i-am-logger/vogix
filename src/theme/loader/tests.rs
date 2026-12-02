@@ -450,3 +450,68 @@ fn an_old_format_vogix16_theme_imports_by_its_roles() {
         );
     }
 }
+
+/// LFX21: every scheme carries `background_border`, the design system's
+/// background +3 — the same entry theme.json's levels hold — and it is not
+/// the background itself.
+#[test]
+fn every_scheme_carries_the_background_border() {
+    let ramp = |prefix: &str, upper: bool| -> HashMap<String, String> {
+        (0..16)
+            .map(|i: u8| {
+                let b = format!("{:02x}", 0x20 + i * 0x0c);
+                let slot = if upper {
+                    format!("{prefix}{i:02X}")
+                } else {
+                    format!("{prefix}{i:02}")
+                };
+                (slot, format!("#{b}{b}{b}"))
+            })
+            .collect()
+    };
+    for (scheme, mut colors, background) in [
+        (Scheme::Base16, ramp("base", true), "base00"),
+        (Scheme::Ansi16, ramp("color", false), "color00"),
+    ] {
+        add_derived_keys(&mut colors, scheme);
+        let border = colors.get("background_border").map(String::as_str);
+        let level = design_system_v1::level_key(Scale::Background, 3);
+        assert_eq!(border, colors.get(&level).map(String::as_str), "{scheme:?}");
+        assert_ne!(
+            border,
+            colors.get(background).map(String::as_str),
+            "{scheme:?}"
+        );
+    }
+}
+
+/// OUT2: background_border pinned on one dark and one light base16 theme, so
+/// a drift in the design system's background +3 shows here (catppuccin-latte
+/// was where the two mirrors parted).
+#[test]
+fn background_border_is_pinned_dark_and_light() {
+    let ramp = |light: bool| -> HashMap<String, String> {
+        (0..16u8)
+            .map(|i| {
+                let step = if light {
+                    0xf0 - i * 0x0c
+                } else {
+                    0x20 + i * 0x0c
+                };
+                (
+                    format!("base{i:02X}"),
+                    format!("#{step:02x}{step:02x}{step:02x}"),
+                )
+            })
+            .collect()
+    };
+    for (light, want) in [(false, "#2a2a2a"), (true, "#e5e5e5")] {
+        let mut colors = ramp(light);
+        add_derived_keys(&mut colors, Scheme::Base16);
+        assert_eq!(
+            colors.get("background_border").map(String::as_str),
+            Some(want),
+            "light={light}"
+        );
+    }
+}

@@ -55,6 +55,10 @@ pub struct Schema {
     /// 1981). `label` is the bar's mode-widget text for the same table.
     #[serde(default, rename = "modeColors")]
     pub mode_colors: HashMap<String, ModeColor>,
+    /// The inactive window border's role, written once from the look (LFX21):
+    /// missing is classic's foreground_border; an unknown role fails the parse.
+    #[serde(default, rename = "inactiveBorder")]
+    pub inactive_border: crate::theme::border::BorderRole,
     /// Device-grab policy: which evdev devices the engine may OWN. Optional;
     /// its excludes are MERGED on top of the safe baseline so the YubiKey / audio
     /// HID are dropped even with no config. See [`Schema::device_filter`].

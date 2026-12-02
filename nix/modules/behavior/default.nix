@@ -93,7 +93,7 @@ in
         (builtins.removeAttrs effectiveKeybindings [ "paradigms" ])
         // { paradigm = paradigmName; };
     in
-    builtins.toJSON {
+    builtins.toJSON ({
       modes = overlayModes;
       keybindings = engineKeybindings;
       # Top-level for the Rust `Schema.terminal_classes` (context-aware remap).
@@ -106,5 +106,10 @@ in
       # may grab. Empty here = the engine's baked-in safe baseline applies (Yubico
       # / audio HID excluded); user entries EXTEND that baseline.
       deviceFilter = effectiveKeybindings.deviceFilter or { };
-    };
+    }
+    # The inactive window border's role, once, from the look (LFX21): liquid's
+    # background_border; classic writes nothing, so its schema is unchanged.
+    // lib.optionalAttrs ((behaviorCfg.look or null) == "liquid") {
+      inactiveBorder = "background_border";
+    });
 }

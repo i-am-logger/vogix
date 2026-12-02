@@ -78,7 +78,7 @@ let
 
   # vogix's derived semantic keys, beside praxis's 16 (SEL1; src/theme/loader/mod.rs
   # DERIVED_SEMANTIC_KEYS mirrors it).
-  derivedSemanticKeys = [ "selection" ] ++ builtins.attrNames derivedLevels;
+  derivedSemanticKeys = [ "selection" ] ++ builtins.attrNames derivedLevels ++ [ "background_border" ];
   # The pinentry Gate's levels (PE2k; design_system_v1.rs DERIVED_LEVELS mirrors
   # it): each holds that level of its role in every theme, from the slots that
   # hold the scheme's foreground_text, warning and background, by the design

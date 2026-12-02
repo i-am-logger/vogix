@@ -61,6 +61,9 @@ let
         foreground_minus_5 = builtins.elemAt levels.foreground 5;
         foreground_minus_3 = builtins.elemAt levels.foreground 7;
         warning_minus_4 = builtins.elemAt levels.warning 6;
+        # OUT2: only the contract test takes this levels-on path; the real build emits
+        # no key and Rust's build step adds it. The twin golden pins the step.
+        background_border = builtins.elemAt levels.background 13;
       };
     });
 

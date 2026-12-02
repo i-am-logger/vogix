@@ -343,10 +343,6 @@ fn normalise_submap(payload: &str) -> String {
 /// input.json is the single source (the engine reads the same table), with
 /// foreground_border as the fallback for a mode the table doesn't name.
 /// The old hardcoded mode→slot match is gone: the table is data.
-fn mode_border_slot(mode: &str) -> String {
-    mode_border_slot_from(crate::input::schema::Schema::load().ok().as_ref(), mode)
-}
-
 fn mode_border_slot_from(schema: Option<&crate::input::schema::Schema>, mode: &str) -> String {
     schema
         .and_then(|s| s.mode_colors.get(mode).map(|c| c.slot.clone()))
@@ -376,8 +372,13 @@ pub(crate) fn paint_mode_border(config: &crate::config::Config, state: &State, m
     };
     // The same rule the input engine paints by (theme::border); a theme without
     // the roles paints nothing rather than a fallback colour.
-    let Some(border) = crate::theme::border::border_colours(&colors, &mode_border_slot(mode))
-    else {
+    let schema = crate::input::schema::Schema::load().ok();
+    let inactive = schema
+        .as_ref()
+        .map(|s| s.inactive_border)
+        .unwrap_or_default();
+    let slot = mode_border_slot_from(schema.as_ref(), mode);
+    let Some(border) = crate::theme::border::border_colours(&colors, &slot, inactive) else {
         return;
     };
     let active = crate::theme::border::hypr_rgb(border.active);
@@ -597,5 +598,25 @@ mod tests {
                 "mode {m} must not use status slot {slot}"
             );
         }
+    }
+
+    /// LFX21: the schema names the inactive border's role; a schema without one
+    /// keeps classic's foreground_border, and a role vogix does not know fails
+    /// the parse rather than painting a guess.
+    #[test]
+    fn the_schema_names_the_inactive_border_role() {
+        use crate::input::schema::Schema;
+        use crate::theme::border::BorderRole;
+        let base = r#""modeGraph": { "root": "app", "modes": { "app": { "parent": null, "type": "normal" } }},
+              "keybindings": { "modKey": "super" }, "modes": { "app": { "bindings": {} } }"#;
+        let classic = Schema::from_json(&format!("{{{base}}}")).expect("classic parses");
+        assert_eq!(classic.inactive_border, BorderRole::ForegroundBorder);
+        let liquid = Schema::from_json(&format!(
+            r#"{{{base}, "inactiveBorder": "background_border"}}"#
+        ))
+        .expect("liquid parses");
+        assert_eq!(liquid.inactive_border, BorderRole::BackgroundBorder);
+        let unknown = format!(r#"{{{base}, "inactiveBorder": "background_plus_3"}}"#);
+        assert!(Schema::from_json(&unknown).is_err());
     }
 }

@@ -5,10 +5,29 @@
 
 use std::collections::HashMap;
 
-/// The role every inactive window's border takes: the slot named for borders,
-/// until design-system levels give `background` +2 (designer-myoslabs,
-/// 2026-11-28; spec 17's "present, quiet").
-pub(crate) const INACTIVE_ROLE: &str = "foreground_border";
+/// The role an inactive window's border takes, named once by the input schema
+/// (`inactiveBorder`, written from the look): classic's foreground_border, or
+/// liquid's background_border, the design system's background +3 (LFX21,
+/// designer-myoslabs). A schema without one is classic.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BorderRole {
+    /// The slot named for borders.
+    #[default]
+    ForegroundBorder,
+    /// background +3: present, quiet.
+    BackgroundBorder,
+}
+
+impl BorderRole {
+    /// The semantic key this role reads from the theme.
+    pub(crate) fn key(self) -> &'static str {
+        match self {
+            Self::ForegroundBorder => "foreground_border",
+            Self::BackgroundBorder => "background_border",
+        }
+    }
+}
 
 /// The two border colours, each the theme's `#rrggbb` (or `rrggbb`) for a role.
 #[derive(Debug, PartialEq, Eq)]
@@ -18,15 +37,16 @@ pub(crate) struct BorderColours<'theme> {
 }
 
 /// The borders for a mode whose role is `mode_role`: active is that role's
-/// colour, inactive is [`INACTIVE_ROLE`]'s. A theme without either gives none,
+/// colour, inactive is the `inactive` role.s. A theme without either gives none,
 /// and nothing is written: there is no silent fallback colour.
 pub(crate) fn border_colours<'theme>(
     colors: &'theme HashMap<String, String>,
     mode_role: &str,
+    inactive: BorderRole,
 ) -> Option<BorderColours<'theme>> {
     Some(BorderColours {
         active: colors.get(mode_role)?.as_str(),
-        inactive: colors.get(INACTIVE_ROLE)?.as_str(),
+        inactive: colors.get(inactive.key())?.as_str(),
     })
 }
 
@@ -52,14 +72,14 @@ mod tests {
         let first = theme("#89b4fa", "#585b70");
         let second = theme("#f38ba8", "#6c7086");
         assert_eq!(
-            border_colours(&first, "active"),
+            border_colours(&first, "active", BorderRole::default()),
             Some(BorderColours {
                 active: "#89b4fa",
                 inactive: "#585b70"
             })
         );
         assert_eq!(
-            border_colours(&second, "active"),
+            border_colours(&second, "active", BorderRole::default()),
             Some(BorderColours {
                 active: "#f38ba8",
                 inactive: "#6c7086"
@@ -70,9 +90,37 @@ mod tests {
     #[test]
     fn a_theme_missing_a_role_paints_nothing() {
         let mut partial = theme("#89b4fa", "#585b70");
-        partial.remove(INACTIVE_ROLE);
-        assert_eq!(border_colours(&partial, "active"), None);
-        assert_eq!(border_colours(&theme("#89b4fa", "#585b70"), "link"), None);
+        partial.remove(BorderRole::ForegroundBorder.key());
+        assert_eq!(
+            border_colours(&partial, "active", BorderRole::default()),
+            None
+        );
+        assert_eq!(
+            border_colours(&theme("#89b4fa", "#585b70"), "link", BorderRole::default()),
+            None
+        );
+    }
+
+    /// LFX21: under liquid the inactive border is background +3, its own key;
+    /// the active border still follows the mode.
+    #[test]
+    fn the_inactive_border_takes_the_schema_role() {
+        let mut colors = theme("#89b4fa", "#585b70");
+        colors.insert("background_border".to_owned(), "#2a2b3c".to_owned());
+        assert_eq!(
+            border_colours(&colors, "active", BorderRole::BackgroundBorder),
+            Some(BorderColours {
+                active: "#89b4fa",
+                inactive: "#2a2b3c"
+            })
+        );
+        assert_eq!(
+            border_colours(&colors, "active", BorderRole::ForegroundBorder),
+            Some(BorderColours {
+                active: "#89b4fa",
+                inactive: "#585b70"
+            })
+        );
     }
 
     #[test]

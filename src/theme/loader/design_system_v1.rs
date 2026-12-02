@@ -61,6 +61,13 @@ pub(super) struct Level {
     steps: i8,
 }
 
+impl Level {
+    /// Its steps from 0: below 0 toward background, above 0 toward bright.
+    pub(super) fn steps(&self) -> i8 {
+        self.steps
+    }
+}
+
 const STEPS: f64 = 10.0;
 const SURFACE: Level = Level { steps: 1 };
 const SELECTION: Level = Level { steps: -8 };
@@ -75,11 +82,13 @@ pub(super) const SELECTION_KEY: &str = "selection";
 
 /// The derived levels theme.json carries beside the slots (PE2k), each a
 /// role's level below 0 in every theme: the pinentry Gate's border, its corner
-/// brackets and its Caps Lock chip border (architect-myoslabs, pe2-review.md).
-pub(super) const DERIVED_LEVELS: [(&str, Scale, Level); 3] = [
+/// brackets and its Caps Lock chip border (architect-myoslabs, pe2-review.md);
+/// and one above: background +3, Liquid's inactive window border (LFX21).
+pub(super) const DERIVED_LEVELS: [(&str, Scale, Level); 4] = [
     ("foreground_minus_5", Scale::Foreground, Level { steps: -5 }),
     ("foreground_minus_3", Scale::Foreground, Level { steps: -3 }),
     ("warning_minus_4", Scale::Warning, Level { steps: -4 }),
+    ("background_border", Scale::Background, Level { steps: 3 }),
 ];
 
 /// A palette's polarity: the near extreme its background sinks toward.
