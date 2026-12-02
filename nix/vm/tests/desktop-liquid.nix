@@ -35,6 +35,13 @@
 #                   three states of the accepted picture, each taken once
 #                   its pop-up is mapped
 #   still-history   the fourth: the notifications panel, open
+#   app-views       the fixture app placed through `vogix desktop place`:
+#                   docked left, docked right and as a window. Its placed
+#                   answer never precedes its mapped surface; a dock's
+#                   surface is at the placed rect, windows give way and
+#                   none sits under it; an unknown id, a view the app does
+#                   not offer and the views not built yet are refused with
+#                   nothing written or started
 #   lock-above      the lock covers the frame: under it no click reaches
 #                   a window or the ring, the password reaches no window,
 #                   and unlocking brings the frame and its input back
@@ -221,6 +228,9 @@ let
           desktop = {
             enable = true;
             sensors.manifest = sensorsManifest;
+            # The fixture apps, in this gate only: one offers every view, one
+            # the window alone.
+            apps = [ "demo" "demo-window" ];
             # Never dimmed, blanked or locked under a gate.
             idle = {
               dim = null;
@@ -587,6 +597,152 @@ pkgs.testers.nixosTest {
         return d.attempt("vogix desktop lock status").strip()
 
 
+    APP = "demo"
+    # Offers the window view alone, so a side dock is a view it does not offer.
+    WINDOW_ONLY = "demo-window"
+    PLACE_DIR = "/run/user/1000/vogix"
+
+
+    def skipped(name: str, reason: str) -> None:
+        # Named, not run and not counted: the piece it checks is not built.
+        print(f"SKIPPED {name}: {reason}")
+
+
+    def read_json(d: Desktop, path: str) -> dict[str, Any]:
+        # A file not there yet, or caught half-written, reads as no answer.
+        try:
+            found = json.loads(d.attempt(f"cat {path} 2>/dev/null"))
+        except json.JSONDecodeError:
+            return {}
+        return found if isinstance(found, dict) else {}
+
+
+    def place(d: Desktop, app: str, view: str, edge: str, surface: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+        # Places the app and waits for its placed answer for that serial; the
+        # surface is looked at only after the answer is seen.
+        reply = d.attempt(f"vogix desktop place {app} {view} {edge}").strip()
+        print(f"app-views: place {app} {view} {edge}: {reply}")
+        placed_at: dict[str, Any] = {}
+
+        def answered() -> bool:
+            asked = read_json(d, f"{PLACE_DIR}/place/{app}.json")
+            if asked.get("placement") != view or asked.get("edge", "") != edge:
+                return False
+            answer = read_json(d, f"{PLACE_DIR}/placed/{app}.json")
+            if answer.get("serial") != asked.get("serial"):
+                return False
+            # Read after the answer: a surface never unmaps on its own, so one
+            # missing now was missing when the host answered.
+            assert surface(asked), f"{app} answered placed for serial {asked['serial']} before its {view} surface was mapped"
+            placed_at.update(asked, pid=answer.get("pid"))
+            return True
+
+        try:
+            d.until(answered, 30, f"{app} answers placed for its {view} {edge}")
+        except Exception:
+            # What a reader needs to name the piece at fault.
+            for what, cmd in (("place file", f"cat {PLACE_DIR}/place/{app}.json"),
+                              ("placed file", f"cat {PLACE_DIR}/placed/{app}.json"),
+                              ("place directories", f"ls -la {PLACE_DIR} {PLACE_DIR}/place {PLACE_DIR}/placed"),
+                              ("layers", "hyprctl -j layers | jq -c '[.[].levels[][] | {namespace, x, y, w, h}]'"),
+                              ("unit", f"systemctl --user status vogix-app@{app}.service --no-pager -n 0"),
+                              ("unit journal", f"journalctl --user -u vogix-app@{app}.service --no-pager -o cat -n 40"),
+                              ("shell journal", "journalctl --user -u vogix-desktop --no-pager -o cat -n 400 | grep -i -E 'place|app' | tail -15")):
+                print(f"app-views: {what} for {app}:\n" + d.attempt(cmd + " 2>&1").strip())
+            raise
+        print(f"app-views: {app} placed: {placed_at}")
+        return placed_at
+
+
+    def gate_app_views(d: Desktop) -> None:
+        bare = d.reserved()
+        tiles = len(d.clients())
+
+        def dock_surface(edge: str) -> Callable[[dict[str, Any]], bool]:
+            def at_rect(asked: dict[str, Any]) -> bool:
+                box, r = d.liquid().get(f"vogix-liquid-dock-{edge}"), asked["rect"]
+                return box is not None and (box["x"], box["y"], box["w"], box["h"]) == (r["x"], r["y"], r["w"], r["h"])
+            return at_rect
+
+        def window_surface(asked: dict[str, Any]) -> bool:
+            return len(d.clients()) == tiles + 1
+
+        try:
+            # A side dock: the surface is at the placed rect, the edge's
+            # reserved band holds the dock, and no window sits under it.
+            for edge in ("left", "right"):
+                asked = place(d, APP, "docked-side", edge, dock_surface(edge))
+                r = asked["rect"]
+                d.until(lambda: d.reserved()[edge] > bare[edge], 10, f"the {edge} edge reserves room for the dock")
+                reserved = d.reserved()
+                inside = {"left": reserved["left"], "top": reserved["top"], "right": d.width - reserved["right"], "bottom": d.height - reserved["bottom"]}
+                print(f"app-views: docked {edge}: rect {r}; reserved {reserved} (bare {bare}); the windows' area {inside}")
+                assert inside["left"] >= r["x"] + r["w"] if edge == "left" else inside["right"] <= r["x"], f"the {edge} dock {r} reaches into the windows' area {inside}"
+                rim = json.loads(d.run("hyprctl -j getoption general:border_size"))["int"]
+                seen: list[Any] = []
+
+                def settled() -> bool:
+                    seen.append([(c["title"], c["at"], c["size"]) for c in d.clients()])
+                    return len(seen) > 1 and seen[-1] == seen[-2]
+
+                d.until(settled, 10, "the windows stop moving")
+                for c in d.clients():
+                    x0, y0 = c["at"][0] - rim, c["at"][1] - rim
+                    x1, y1 = c["at"][0] + c["size"][0] + rim, c["at"][1] + c["size"][1] + rim
+                    print(f"app-views: docked {edge}: {c['title']} at {c['at']} size {c['size']}")
+                    assert inside["left"] <= x0 and x1 <= inside["right"] and inside["top"] <= y0 and y1 <= inside["bottom"], f"{c['title']} leaves the area beside the {edge} dock {inside}"
+                    assert x1 <= r["x"] or r["x"] + r["w"] <= x0 or y1 <= r["y"] or r["y"] + r["h"] <= y0, f"{c['title']} sits under the {edge} dock"
+            # A window: the app's own toplevel, tiled with the rest; the dock
+            # is gone and its edge reserves what it did before.
+            asked = place(d, APP, "window", "", window_surface)
+            d.until(lambda: d.reserved() == bare and not [n for n in d.liquid() if n.startswith("vogix-liquid-dock-")], 10, "the dock is gone and its edge is as before")
+            mine = [c for c in d.clients() if c["pid"] == asked["pid"]]
+            print(f"app-views: window: {[(c['title'], c['at'], c['size'], c['floating']) for c in mine]}")
+            assert len(mine) == 1 and not mine[0]["floating"], f"the app's window is not one tiled toplevel of pid {asked['pid']}: {mine}"
+            # A shell restart leaves the app and its answer alive: the app
+            # follows the session, not the shell.
+            unit = f"vogix-app@{APP}.service"
+            pid = d.run(f"systemctl --user show {unit} -p MainPID --value").strip()
+            shell = d.run("systemctl --user show vogix-desktop -p MainPID --value").strip()
+            d.run("systemctl --user restart vogix-desktop")
+            d.until(lambda: d.run("systemctl --user show vogix-desktop -p MainPID --value").strip() not in (shell, "0")
+                    and any(s["namespace"] == FRAME and str(s["pid"]) != shell for s in d.layers()), 120, "a new shell has its frame up")
+            after = [d.run(f"systemctl --user show {unit} -p MainPID --value").strip(),
+                     d.run(f"systemctl --user show {unit} -p ActiveState --value").strip()]
+            answer = read_json(d, f"{PLACE_DIR}/placed/{APP}.json")
+            print(f"app-views: across a shell restart: {unit} pid {pid} -> {after}; placed {answer}; serial asked {asked['serial']}")
+            assert after == [pid, "active"], f"{unit} did not survive the shell's restart: pid {pid}, now {after}"
+            assert answer.get("serial") == asked["serial"], f"the placed answer did not survive the shell's restart: {answer}"
+            assert len([c for c in d.clients() if c["pid"] == asked["pid"]]) == 1, "the app's window did not survive the shell's restart"
+            # An instance with no entry file stays not started, never failed.
+            d.attempt("systemctl --user start vogix-app@nosuch.service")
+            states = d.attempt("systemctl --user show vogix-app@nosuch.service -p ActiveState -p ConditionResult -p LoadState --value").split()
+            print(f"app-views: vogix-app@nosuch after a start: {states}")
+            assert "failed" not in states and "active" not in states, f"an app with no entry file is {states}, not left unstarted"
+            # Refused, with nothing written and nothing started: an id no app
+            # has, and the two views the shell does not place yet.
+            serial = asked["serial"]
+            print("app-views: the shell answers before the refusals:", d.run("vogix desktop meters").strip())
+            for app, view, edge in (("nosuch", "window", ""), (WINDOW_ONLY, "docked-side", "left"),
+                                    (APP, "docked-bar", "bottom"), (APP, "popup", "bottom")):
+                reply = d.attempt(f"vogix desktop place {app} {view} {edge}").strip()
+                print(f"app-views: refused {app} {view} {edge}: {reply}")
+                assert reply, f"the place of {app} {view} got no answer, so nothing shows it was refused"
+                time.sleep(1)
+                assert read_json(d, f"{PLACE_DIR}/place/{APP}.json").get("serial") == serial, f"a refused place ({app} {view}) wrote a place"
+            for app in ("nosuch", WINDOW_ONLY):
+                # By exit code, never by output: the helper returns error text too.
+                found = d.m.execute(d.user(f"test -e {PLACE_DIR}/place/{app}.json -o -e {PLACE_DIR}/placed/{app}.json"))[0] == 0
+                assert not found, f"a refused place left a file for {app}"
+                assert d.attempt(f"systemctl --user is-active vogix-app@{app}.service").strip() != "active", f"a refused place started {app}"
+            assert not [n for n in d.liquid() if n.startswith("vogix-liquid-dock-")], "a refused place docked something"
+        finally:
+            d.attempt(f"systemctl --user stop vogix-app@{APP}.service")
+            d.until(lambda: len(d.clients()) == tiles, 10, "the app's window closes")
+        skipped("app-views docked-bar", "the shell does not place the bar form yet")
+        skipped("app-views popup", "the shell does not place the pop-up yet")
+
+
     def gate_lock_above(d: Desktop) -> None:
         x, y = centre(d.window("Terminal"))
         d.run("vogix desktop lock")
@@ -755,6 +911,7 @@ pkgs.testers.nixosTest {
                                         lambda: desk.run("vogix desktop panel control")))
     gate("still-history", lambda: still(desk, "liquid-history", "the notification history is mapped", lambda: desk.run(HISTORY_OPEN)))
     gate("still-quiet", lambda: still(desk, "liquid-quiet", "the critical card is mapped under Quiet", lambda: show_quiet(desk)))
+    gate("app-views", lambda: gate_app_views(desk))
     gate("lock-above", lambda: gate_lock_above(desk))
     gate("lock-sampling", lambda: gate_lock_sampling(desk))
     gate("lock-restart", lambda: gate_lock_restart(desk))
