@@ -1,0 +1,2 @@
+module qs.AppKind
+singleton PlaceWriter 1.0 PlaceWriter.qml

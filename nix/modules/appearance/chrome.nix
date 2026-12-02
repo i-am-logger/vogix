@@ -19,6 +19,9 @@
     bottom = { px = 76; }; # concept.html:367 SNUG "bot = 76"; :198 rails bottom 76
     side = { px = 132; }; # concept.html:43 ".A .rail { … width: 132px"; :367 "lx = 132"
     sidePadding = { px = 16; }; # concept.html:175 ".LQ .rail { … padding: 20px 16px 12px"
+    # The side dock (FV4): the sidebar beside the rail, the game designer's
+    # figure at the 1080p reference; the zones widen by it on a docked edge.
+    dock = { px = 400; };
   };
 
   # Liquid (VDL5) overrides the frame: windows meet the bars and the frame, with

@@ -19,6 +19,8 @@ QtObject {
     readonly property int right: Metrics.px(Config.chrome.frameSide)
     // The space a cell inside a side may use: the side less its padding.
     readonly property int sidePadding: Metrics.px(Config.chrome.frameSidePadding)
+    // The side dock's width (FV4), desktop.json's chrome like the bands.
+    readonly property int dock: Metrics.px(Config.chrome.frameDock)
     readonly property int padding: Metrics.px(6)
     readonly property int railInnerWidth: Frame.sideInner(right, sidePadding)
     readonly property int barInnerHeight: top - 2 * padding

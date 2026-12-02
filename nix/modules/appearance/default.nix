@@ -26,6 +26,7 @@ let
       frameBottom = px tokens.frame.bottom;
       frameSide = px tokens.frame.side;
       frameSidePadding = px tokens.frame.sidePadding;
+      frameDock = px tokens.frame.dock;
     };
   optionsModule = import ./options.nix { inherit lib; };
   luaLib = import ../lib/hypr-lua.nix { inherit lib; };

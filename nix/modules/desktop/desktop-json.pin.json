@@ -1431,6 +1431,7 @@
     "focusBorder": 3,
     "frameTop": 60,
     "frameBottom": 76,
+    "frameDock": 400,
     "frameSide": 132,
     "frameSidePadding": 16
   },

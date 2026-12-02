@@ -11,6 +11,7 @@ JsonObject {
     // The Liquid frame's bands (LFX17), read through Metrics.px.
     property int frameTop
     property int frameBottom
+    property int frameDock
     property int frameSide
     property int frameSidePadding
 }
