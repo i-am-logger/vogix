@@ -44,6 +44,7 @@ Column {
                     text: root.values[pair.index]
                     textFormat: Text.PlainText
                     font.pixelSize: Metrics.title
+                    font.family: Config.numbersFamily
                     color: Tokens.color("bar", "foreground")
                 }
 
@@ -61,6 +62,7 @@ Column {
         visible: root.temperature !== ""
         text: root.temperature
         textFormat: Text.PlainText
+        font.family: Config.numbersFamily
         font.pixelSize: Metrics.micro
         color: Tokens.color("meter", "label")
     }

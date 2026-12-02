@@ -30,6 +30,7 @@ TestCase {
     readonly property int day: 24 * hour
     readonly property real fullLoad: 1
     readonly property real hottest: 100
+    readonly property real widestWatts: 1999
 
     TextMetrics {
         id: metrics
@@ -58,8 +59,9 @@ TestCase {
         const uptime = Right.uptime(99 * day + 23 * hour);
         return [
             { label: "CPU", values: [percent], units: ["%"], beneath: Right.celsius(hottest) },
-            { label: "GPU", values: [percent], units: ["%"], beneath: "" },
-            { label: "MEM", values: [percent], units: ["%"], beneath: "" },
+            { label: "GPU", values: [percent], units: ["%"], beneath: Right.Unreadable },
+            { label: "MEM", values: [percent], units: ["%"], beneath: Right.Unreadable },
+            { label: "PSU", values: [Right.whole(widestWatts)], units: [Right.WattsUnit], beneath: Right.celsius(hottest) },
             { label: "DISK", values: [percent], units: ["% free"], beneath: "" },
             { label: "UPTIME", values: uptime.values, units: uptime.units, beneath: "" }
         ];

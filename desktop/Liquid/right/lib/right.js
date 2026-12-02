@@ -1,4 +1,5 @@
 .pragma library
+.import "../../../Services/lib/power.js" as Power
 // The right rail's numbers (gap page, "Right rail"): whole numbers with no
 // leading zeros, and the empty string for a reading the host lacks (NaN),
 // so a missing reading draws nothing rather than a 0.
@@ -39,3 +40,32 @@ function uptime(seconds) {
         ? { values: [String(days), twoDigits(hours % HoursPerDay)], units: ["d", "h"] }
         : { values: [String(hours), twoDigits(minutes % MinutesPerHour)], units: ["h", "min"] };
 }
+
+// A reading in its three states (right-rail-readings.md): a value is drawn,
+// an absent reading hides its part, an unreadable one says so; never a
+// default in place of a reading.
+const Unreadable = "unreadable";
+const WattsUnit = "W";
+
+function stated(state, value, format) {
+    return state === Power.State.Value ? format(value) : state === Power.State.Unreadable ? Unreadable : "";
+}
+
+function temperature(state, degrees) {
+    return stated(state, degrees, celsius);
+}
+
+function watts(state, power) {
+    return stated(state, power, whole);
+}
+
+// A Watts history drawn against its own peak, never a percent scale; a gap
+// (NaN) stays a gap.
+function toPeak(history) {
+    const peak = Math.max(0, ...history.filter(v => !Number.isNaN(v)));
+    return history.map(v => peak > 0 ? v / peak : NaN);
+}
+
+// Every reading the rail draws, held while it is viewable and released on
+// lock (the rail's Lease).
+const Readings = ["cpu", "memory", "gpu", "uptime", "temp", "mounts", "power", "gpuTemperature", "memoryTemperature"];

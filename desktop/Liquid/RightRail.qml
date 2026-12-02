@@ -7,6 +7,7 @@ import qs.Bar.widgets
 import qs.Services
 import qs.Liquid.right
 import "right/lib/right.js" as Right
+import "../Services/lib/power.js" as Power
 
 Item {
     id: root
@@ -35,6 +36,7 @@ Item {
             label: "GPU"
             values: [Right.percent(SysStat.gpuBusy)]
             units: ["%"]
+            temperature: Right.temperature(SysStat.gpuTemperature.state, SysStat.gpuTemperature.celsius)
             history: SysStat.gpuHistory
         }
 
@@ -43,7 +45,18 @@ Item {
             label: "MEM"
             values: [Right.percent(SysStat.memory)]
             units: ["%"]
+            temperature: Right.temperature(SysStat.memoryTemperature.state, SysStat.memoryTemperature.celsius)
             history: SysStat.memoryHistory
+        }
+
+        StatRow {
+            visible: SysStat.powerSupply.state !== Power.State.Absent
+            width: parent.width
+            label: "PSU"
+            values: [Right.watts(SysStat.powerSupply.state, SysStat.powerSupply.watts)]
+            units: [SysStat.powerSupply.state === Power.State.Value ? Right.WattsUnit : ""]
+            temperature: Right.temperature(SysStat.powerSupply.state, SysStat.powerSupply.celsius)
+            history: Right.toPeak(SysStat.powerSupply.wattsHistory)
         }
 
         StatRow {
@@ -75,7 +88,7 @@ Item {
     // while the screen is locked, in the screensaver or switched off.
     Lease {
         active: root.visible && BarState.viewable
-        onAcquire: SysStat.acquire(["cpu", "memory", "gpu", "uptime", "temp", "mounts"])
-        onRelease: SysStat.release(["cpu", "memory", "gpu", "uptime", "temp", "mounts"])
+        onAcquire: SysStat.acquire(Right.Readings)
+        onRelease: SysStat.release(Right.Readings)
     }
 }
