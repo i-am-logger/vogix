@@ -39,6 +39,12 @@ function barRect(width, height, margin, sides, edge, bar) {
     return { x: x, y: area.y + area.height - bar.railFoot - bar.railHeight, width: sides[edge] - 2 * bar.inset, height: bar.railHeight };
 }
 
+// The frame's holes (FV18): one bar-slot rect for each edge in `held`, where
+// an app's bar form sits; the frame draws nothing there and takes no input.
+function barHoles(width, height, margin, sides, bar, held) {
+    return held.map(edge => barRect(width, height, margin, sides, edge, bar));
+}
+
 // The sides with each docked edge widened by the dock: the zones reserve
 // them, so tiled windows give way to the sidebar.
 function withDock(sides, dock, docked) {

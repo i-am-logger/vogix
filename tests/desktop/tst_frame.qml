@@ -95,4 +95,14 @@ TestCase {
         compare(r.width, 124);
         compare(r.height, 170);
     }
+
+    // The frame's holes (FV18): where an app holds a bar slot the frame draws
+    // nothing and takes no input; one rect per held edge, none when none.
+    function test_held_bar_slots_are_holes(): void {
+        compare(Frame.barHoles(1920, 1080, 8, sides, bar, []).length, 0);
+        const holes = Frame.barHoles(1920, 1080, 8, sides, bar, ["bottom", "left"]);
+        compare(holes.length, 2);
+        compare(holes[0].x, Frame.barRect(1920, 1080, 8, sides, "bottom", bar).x);
+        compare(holes[1].y, Frame.barRect(1920, 1080, 8, sides, "left", bar).y);
+    }
 }

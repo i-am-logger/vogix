@@ -7,6 +7,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import Quickshell.Wayland
+import qs.AppKind
 import qs.Vogix
 import "lib/frame.js" as Frame
 
@@ -16,6 +17,19 @@ PanelWindow {
     function sides(): var {
         return { top: FrameGeometry.top, bottom: FrameGeometry.bottom, left: FrameGeometry.left, right: FrameGeometry.right };
     }
+    // Where an app holds a bar slot on this screen (FV18, from the place
+    // writer's state, never the compositor's layers): holes in the drawing and
+    // in the input mask, so the pixels and the pointer there are the app's.
+    readonly property list<rect> barHoles: {
+        const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, inset: FrameGeometry.barInset };
+        const held = ["bottom", "left", "right"].filter(e => PlaceWriter.barHeldOn(root.screen?.name ?? "", e));
+        return Frame.barHoles(root.width, root.height, FrameGeometry.outerMargin, root.sides(), bar, held).map(r => Qt.rect(r.x, r.y, r.width, r.height));
+    }
+    function barHole(i: int): rect {
+        return i < root.barHoles.length ? root.barHoles[i] : Qt.rect(0, 0, 0, 0);
+    }
+    onBarHolesChanged: holeMask.requestPaint()
+
     readonly property rect area: {
         const r = Frame.inner(root.width, root.height, FrameGeometry.outerMargin, root.sides());
         return Qt.rect(r.x, r.y, r.width, r.height);
@@ -36,6 +50,27 @@ PanelWindow {
         item: ring
         Region {
             item: hole
+            intersection: Intersection.Subtract
+        }
+        Region {
+            x: root.barHole(0).x
+            y: root.barHole(0).y
+            width: root.barHole(0).width
+            height: root.barHole(0).height
+            intersection: Intersection.Subtract
+        }
+        Region {
+            x: root.barHole(1).x
+            y: root.barHole(1).y
+            width: root.barHole(1).width
+            height: root.barHole(1).height
+            intersection: Intersection.Subtract
+        }
+        Region {
+            x: root.barHole(2).x
+            y: root.barHole(2).y
+            width: root.barHole(2).width
+            height: root.barHole(2).height
             intersection: Intersection.Subtract
         }
     }
@@ -106,6 +141,8 @@ PanelWindow {
             ctx.beginPath();
             ctx.roundedRect(holeRect.x, holeRect.y, holeRect.width, holeRect.height, FrameGeometry.radius, FrameGeometry.radius);
             ctx.fill();
+            for (const h of root.barHoles)
+                ctx.clearRect(h.x, h.y, h.width, h.height);
         }
     }
 
