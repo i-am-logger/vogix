@@ -11,7 +11,7 @@ TestCase {
     name: "Popup"
 
     readonly property var sides: ({ top: 60, bottom: 76, left: 132, right: 132 })
-    readonly property var bar: ({ deckWidth: 400, deckEnd: 70, railHeight: 170, inset: 4, railFoot: 6 })
+    readonly property var bar: ({ deckWidth: 400, deckHeight: 62, deckEnd: 70, railWidth: 92, railHeight: 170, railFoot: 6 })
     readonly property var popup: ({ width: 420, height: 286, gap: 14 })
 
     function place(placement: string, extra: var): string {

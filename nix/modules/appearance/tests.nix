@@ -83,7 +83,7 @@ let
   tests = [
     (check "LFX17: the frame's columns are 60, 76, 132 and 16" (lib.all (look: let c = resolve { inherit look; }; in (c.frameTop or 0) == 60 && (c.frameBottom or 0) == 76 && (c.frameSide or 0) == 132 && (c.frameSidePadding or 0) == 16) [ "classic" "liquid" ]))
     (check "FV4: the side dock is 400 in both looks" (lib.all (look: (resolve { inherit look; }).frameDock or 0 == 400) [ "classic" "liquid" ]))
-    (check "FV17: the bar form's figures in both looks" (lib.all (look: let c = resolve { inherit look; }; in (c.barDeckWidth or 0) == 400 && (c.barDeckEnd or 0) == 70 && (c.barRailHeight or 0) == 170 && (c.barRailFoot or 0) == 6 && (c.barInset or 0) == 4) [ "classic" "liquid" ]))
+    (check "FV17, FV21: the bar form's figures in both looks" (lib.all (look: let c = resolve { inherit look; }; in (c.barDeckWidth or 0) == 400 && (c.barDeckEnd or 0) == 70 && (c.barRailHeight or 0) == 170 && (c.barRailFoot or 0) == 6 && (c.barDeckHeight or 0) == 62 && (c.barRailWidth or 0) == 92 && !(c ? barInset)) [ "classic" "liquid" ]))
     (assertEq "LFX3: liquid gaps_in leaves 16 px between borders" 8 liquidGeneral.gaps_in)
     (assertEq "LFX3: liquid gaps_out keeps the rim on the reserved edge" 0 liquidGeneral.gaps_out)
     (assertEq "LFX3: the Lua projection agrees (gaps_in)" 8 liquidLuaGeneral.gaps_in)

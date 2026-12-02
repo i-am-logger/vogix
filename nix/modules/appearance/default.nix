@@ -31,7 +31,8 @@ let
       barDeckEnd = px tokens.frame.bar.deckEnd;
       barRailHeight = px tokens.frame.bar.railHeight;
       barRailFoot = px tokens.frame.bar.railFoot;
-      barInset = px tokens.frame.bar.inset;
+      barDeckHeight = px tokens.frame.bar.deckHeight;
+      barRailWidth = px tokens.frame.bar.railWidth;
       popupWidth = px tokens.frame.popup.width;
       popupHeight = px tokens.frame.popup.height;
       popupGap = px tokens.frame.popup.gap;

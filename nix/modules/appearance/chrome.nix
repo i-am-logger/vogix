@@ -24,13 +24,15 @@
     dock = { px = 400; };
     # The bar form (FV17): an app docked in the bar, the game designer's figures
     # at 1080p (aca1/desk/accounts.js:197): on the deck 400 wide ending 70 before
-    # its right end; at a rail's foot 170 high, 6 above its end; inset 4.
+    # its right end, 62 high; at a rail's foot 92 wide, 170 high, 6 above its
+    # end; each centred in its band (FV21).
     bar = {
       deckWidth = { px = 400; };
       deckEnd = { px = 70; };
       railHeight = { px = 170; };
       railFoot = { px = 6; };
-      inset = { px = 4; };
+      deckHeight = { px = 62; };
+      railWidth = { px = 92; };
     };
     # The app's pop-up over its bar form (FV19), the designer's figures: 420 by
     # 286, 14 from the bar.

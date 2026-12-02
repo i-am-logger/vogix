@@ -21,7 +21,7 @@ PanelWindow {
     // writer's state, never the compositor's layers): holes in the drawing and
     // in the input mask, so the pixels and the pointer there are the app's.
     readonly property list<rect> barHoles: {
-        const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, inset: FrameGeometry.barInset };
+        const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, deckHeight: FrameGeometry.barDeckHeight, railWidth: FrameGeometry.barRailWidth };
         const held = ["bottom", "left", "right"].filter(e => PlaceWriter.barHeldOn(root.screen?.name ?? "", e));
         return Frame.barHoles(root.width, root.height, FrameGeometry.outerMargin, root.sides(), bar, held).map(r => Qt.rect(r.x, r.y, r.width, r.height));
     }

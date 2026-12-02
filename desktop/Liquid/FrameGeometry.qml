@@ -26,7 +26,8 @@ QtObject {
     readonly property int barDeckEnd: Metrics.px(Config.chrome.barDeckEnd)
     readonly property int barRailHeight: Metrics.px(Config.chrome.barRailHeight)
     readonly property int barRailFoot: Metrics.px(Config.chrome.barRailFoot)
-    readonly property int barInset: Metrics.px(Config.chrome.barInset)
+    readonly property int barDeckHeight: Metrics.px(Config.chrome.barDeckHeight)
+    readonly property int barRailWidth: Metrics.px(Config.chrome.barRailWidth)
     // The app's pop-up (FV19), desktop.json's chrome like the bands.
     readonly property int popupWidth: Metrics.px(Config.chrome.popupWidth)
     readonly property int popupHeight: Metrics.px(Config.chrome.popupHeight)

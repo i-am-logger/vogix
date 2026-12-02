@@ -88,7 +88,7 @@ Singleton {
         if (edge !== "bottom")
             return "a pop-up opens on the bottom edge only, for now";
         const sides = { top: FrameGeometry.top, bottom: FrameGeometry.bottom, left: FrameGeometry.left, right: FrameGeometry.right };
-        const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, inset: FrameGeometry.barInset };
+        const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, deckHeight: FrameGeometry.barDeckHeight, railWidth: FrameGeometry.barRailWidth };
         const a = Frame.barRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, bar);
         const p = Frame.popupRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, a, { width: FrameGeometry.popupWidth, height: FrameGeometry.popupHeight, gap: FrameGeometry.popupGap });
         root.serial += 1;
@@ -124,7 +124,7 @@ Singleton {
             if (Place.placementEdges[view].indexOf(edge) < 0)
                 return "a bar slot's edge is bottom, left or right";
             const sides = { top: FrameGeometry.top, bottom: FrameGeometry.bottom, left: FrameGeometry.left, right: FrameGeometry.right };
-            const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, inset: FrameGeometry.barInset };
+            const bar = { deckWidth: FrameGeometry.barDeckWidth, deckEnd: FrameGeometry.barDeckEnd, railHeight: FrameGeometry.barRailHeight, railFoot: FrameGeometry.barRailFoot, deckHeight: FrameGeometry.barDeckHeight, railWidth: FrameGeometry.barRailWidth };
             const r = Frame.barRect(screen.width, screen.height, FrameGeometry.outerMargin, sides, edge, bar);
             place.edge = edge;
             place.rect = { x: r.x, y: r.y, w: r.width, h: r.height };
