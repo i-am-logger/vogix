@@ -282,6 +282,7 @@ vogix desktop stats                      # {"cpu":0.12,"memory":0.41,"swap":null
 vogix desktop privacy                    # mic:off screencast:off
 vogix desktop vu                         # {"out":[-6,-6],"mic":-12,"stepDb":1}
 vogix desktop type-size -1                # one rung smaller than font.size; 0 is exactly it
+vogix desktop place term docked-side left # the shell docks term beside the rail
 ```
 
 `meters` reports each data source the HUD can run. The spectrum and scope taps

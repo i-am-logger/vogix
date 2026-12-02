@@ -38,6 +38,8 @@ rustPlatform.buildRustPackage {
       # the panels service and shell.qml
       ../../desktop/Bar/Section.qml
       ../../desktop/Services/Panels.qml
+      # The placement golden the Rust type is pinned to (FV2)
+      ../../desktop/AppKind/fixtures/placements.json
       ../../desktop/shell.qml
       # vogix-auth's root, whose lock IPC the verbs reach (decision 0239)
       ../../desktop/Auth/shell.qml

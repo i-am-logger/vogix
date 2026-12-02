@@ -19,6 +19,7 @@ mod input;
 mod list;
 pub mod machine;
 mod modes;
+pub mod placement;
 pub mod refresh;
 mod reminders;
 pub mod sensors;

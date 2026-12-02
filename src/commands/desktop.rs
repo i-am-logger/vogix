@@ -74,6 +74,7 @@ fn run(command: &DesktopCommands, shell: &mut dyn Shell) -> Result<()> {
         DesktopCommands::TypeSize { step } => {
             crate::state::State::save_type_step(&crate::config::Config::load()?, *step)
         }
+        DesktopCommands::Place { app, view, edge } => place(shell, app, *view, *edge),
         DesktopCommands::Bar { command } => bar(shell, command),
         DesktopCommands::Notify { command } => notify(shell, command),
         DesktopCommands::Lock {
@@ -127,6 +128,25 @@ fn run(command: &DesktopCommands, shell: &mut dyn Shell) -> Result<()> {
             &IpcCall::new("gallery", if *close { "close" } else { "open" }),
         ),
     }
+}
+
+/// Ask the shell to show `app` in the user's chosen view (FV2): the shell
+/// writes the place file and decides the rect; a pair the type refuses never
+/// reaches it.
+fn place(
+    shell: &mut dyn Shell,
+    app: &str,
+    view: crate::commands::placement::View,
+    edge: Option<crate::commands::placement::Edge>,
+) -> Result<()> {
+    let placement = crate::commands::placement::Placement::new(view, edge)
+        .map_err(crate::errors::VogixError::Config)?;
+    let edge = placement.edge().map_or("", |e| e.wire_name());
+    let call = IpcCall::new("place", "set")
+        .arg(app)
+        .arg(placement.view().wire_name())
+        .arg(edge);
+    print_reply(shell, &call)
 }
 
 /// Relay one call and print the shell's reply.
@@ -1942,5 +1962,20 @@ mod tests {
                 "no vogix desktop verb reaches the shell's `{target}` IPC target"
             );
         }
+    }
+
+    /// FV2: `place` asks the shell, with the view and edge on the wire; a pair
+    /// the type refuses never reaches the shell.
+    #[test]
+    fn place_asks_the_shell_for_the_view() {
+        let (result, calls) = drive(&["place", "term", "docked-side", "left"], answer);
+        assert!(result.is_ok());
+        assert_eq!(
+            calls,
+            vec![call("place", "set", &["term", "docked-side", "left"])]
+        );
+        let (refused, none) = drive(&["place", "term", "docked-side", "bottom"], answer);
+        assert!(refused.is_err());
+        assert!(none.is_empty());
     }
 }

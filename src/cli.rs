@@ -246,6 +246,15 @@ pub enum DesktopCommands {
         #[arg(allow_hyphen_values = true)]
         step: crate::state::TypeStep,
     },
+    /// Show an app in one of its four views: window, docked-side (left|right),
+    /// docked-bar or popup (bottom|left|right). The shell places it; the app
+    /// never places itself
+    Place {
+        /// The app's id
+        app: String,
+        view: crate::commands::placement::View,
+        edge: Option<crate::commands::placement::Edge>,
+    },
     /// Control the bar surface
     Bar {
         #[command(subcommand)]
