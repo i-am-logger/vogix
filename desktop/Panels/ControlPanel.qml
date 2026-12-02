@@ -22,6 +22,8 @@ ColumnLayout {
     Component.onCompleted: root.forceActiveFocus()
 
     property int focused: 0
+    // Set by the first key press: the focus outline shows only after it.
+    property bool keyboardUsed: false
     // 06-control.md, Tiles: 18 u by 9 u, rounded at Metrics.radiusControl.
     readonly property real tileWidth: 26 * Metrics.u
     readonly property real tileHeight: 12 * Metrics.u
@@ -89,6 +91,7 @@ ColumnLayout {
     }
 
     Keys.onPressed: event => {
+        root.keyboardUsed = true;
         const n = event.key - Qt.Key_0;
         const byNumber = event.key >= Qt.Key_1 && event.key <= Qt.Key_8 ? ControlLib.tileForKey(tiles.order, n) : null;
         const step = event.key === Qt.Key_Left ? ControlLib.Step.Left : event.key === Qt.Key_Right ? ControlLib.Step.Right
@@ -153,8 +156,20 @@ ColumnLayout {
                     ? Qt.alpha(Tokens.level("foreground", 0), ControlLib.tileTint(cell.modelData.on))
                     : cell.modelData.on ? Tokens.color("popup", "accent") : "transparent"
                 border.width: cell.liquid ? 1 : Math.max(1, Metrics.u / 4)
-                border.color: cell.liquid && cell.modelData.on ? cell.bright
+                border.color: cell.liquid ? Qt.alpha(cell.bright, ControlLib.rimAlpha(cell.modelData.on))
                     : root.focused === cell.index ? Tokens.color("popup", "foreground") : Tokens.color("popup", "muted")
+
+                // Under look liquid, keyboard focus is its own bright outline.
+                Rectangle {
+                    visible: cell.liquid && ControlLib.focusShown(root.keyboardUsed, root.focused === cell.index)
+                    anchors.fill: parent
+                    readonly property real outline: Math.max(1, Metrics.u / 4)
+                    anchors.margins: -2 * outline
+                    radius: Metrics.radiusControl
+                    color: "transparent"
+                    border.width: outline
+                    border.color: cell.bright
+                }
 
                 ColumnLayout {
                     anchors.fill: parent

@@ -79,4 +79,15 @@ TestCase {
         compare(Control.title(false), "CONTROL");
         compare(Control.titleRole(false), "accent");
     }
+
+    // Under look liquid an off tile keeps a faint rim, an on tile a bright one,
+    // and the focus outline shows only once the keyboard is in use (QTR1).
+    function test_liquid_rims_and_keyboard_focus() {
+        compare(Control.rimAlpha(true), 1);
+        compare(Control.rimAlpha(false), Control.OffRim);
+        verify(Control.OffRim > 0 && Control.OffRim < 1);
+        verify(!Control.focusShown(false, true));
+        verify(Control.focusShown(true, true));
+        verify(!Control.focusShown(true, false));
+    }
 }

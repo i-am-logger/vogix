@@ -70,3 +70,17 @@ function title(liquid) {
 function titleRole(liquid) {
     return liquid ? "muted" : "accent";
 }
+
+// An off tile's rim under look liquid: the bright foreground at this alpha
+// (game-designer, QTR1; the prototype's 22%).
+var OffRim = 0.22;
+
+// The rim's alpha under look liquid: bright when on, faint when off.
+function rimAlpha(on) {
+    return on ? 1 : OffRim;
+}
+
+// The focus outline shows only while the keyboard is in use.
+function focusShown(keyboardUsed, focused) {
+    return keyboardUsed && focused;
+}
