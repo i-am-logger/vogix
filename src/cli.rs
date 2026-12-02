@@ -240,6 +240,12 @@ pub enum DesktopCommands {
     /// while its monitor is not capturing, and `stepDb`, the dB one step of
     /// the meter spans
     Vu,
+    /// Set the desktop's type size one rung of its scale from your own size,
+    /// -2..+2; 0 is exactly font.size
+    TypeSize {
+        #[arg(allow_hyphen_values = true)]
+        step: crate::state::TypeStep,
+    },
     /// Control the bar surface
     Bar {
         #[command(subcommand)]
@@ -1038,6 +1044,22 @@ mod tests {
             }
         ));
         assert!(Cli::try_parse_from(["vogix", "desktop", "vu", "extra"]).is_err());
+    }
+
+    /// TSZ1: the type step takes -2..+2 and nothing else.
+    #[test]
+    fn test_parse_desktop_type_size() {
+        use crate::state::TypeStep;
+        let parsed = Cli::try_parse_from(["vogix", "desktop", "type-size", "-2"]).unwrap();
+        assert!(matches!(
+            parsed.command,
+            Commands::Desktop {
+                command: DesktopCommands::TypeSize {
+                    step: TypeStep::MinusTwo
+                }
+            }
+        ));
+        assert!(Cli::try_parse_from(["vogix", "desktop", "type-size", "3"]).is_err());
     }
 
     #[test]

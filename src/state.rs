@@ -49,6 +49,87 @@ impl ShaderState {
     }
 }
 
+/// The file the shell reads the type step from, beside state.toml (TSZ1): the
+/// bare integer, written by rename like the mode.
+pub const TYPE_STEP_FILE: &str = "type-step";
+
+/// One rung of the desktop's type scale around the user's own size (TSZ1, the
+/// architect's seam): step 0 is exactly the Nix `font.size`. The closed set
+/// is this one definition; the game designer may shrink it here.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "i8", into = "i8")]
+pub enum TypeStep {
+    MinusTwo,
+    MinusOne,
+    #[default]
+    Zero,
+    PlusOne,
+    PlusTwo,
+}
+
+impl TypeStep {
+    /// Every step, smallest first.
+    pub const ALL: [TypeStep; 5] = [
+        Self::MinusTwo,
+        Self::MinusOne,
+        Self::Zero,
+        Self::PlusOne,
+        Self::PlusTwo,
+    ];
+
+    /// Its rung on the type scale, from the user's own size.
+    pub fn rung(self) -> i8 {
+        match self {
+            Self::MinusTwo => -2,
+            Self::MinusOne => -1,
+            Self::Zero => 0,
+            Self::PlusOne => 1,
+            Self::PlusTwo => 2,
+        }
+    }
+}
+
+impl From<TypeStep> for i8 {
+    fn from(step: TypeStep) -> i8 {
+        step.rung()
+    }
+}
+
+impl TryFrom<i8> for TypeStep {
+    type Error = String;
+    fn try_from(rung: i8) -> std::result::Result<Self, String> {
+        Self::ALL
+            .into_iter()
+            .find(|step| step.rung() == rung)
+            .ok_or_else(|| {
+                format!(
+                    "type step {rung} is outside {}..+{}",
+                    Self::ALL[0].rung(),
+                    Self::ALL[Self::ALL.len() - 1].rung()
+                )
+            })
+    }
+}
+
+impl std::str::FromStr for TypeStep {
+    type Err = String;
+    fn from_str(text: &str) -> std::result::Result<Self, String> {
+        let rung: i8 = text
+            .trim()
+            .parse()
+            .map_err(|_| format!("type step {text:?} is not a whole number"))?;
+        Self::try_from(rung)
+    }
+}
+
+/// Write `contents` to `path` by rename, so a reader never sees half a file.
+fn write_by_rename(path: &Path, contents: &str) -> Result<()> {
+    let tmp = path.with_extension("tmp");
+    fs::write(&tmp, contents)?;
+    fs::rename(&tmp, path)?;
+    Ok(())
+}
+
 /// Vogix state — implements praxis Situation for engine-driven state management
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq)]
 pub struct State {
@@ -67,6 +148,9 @@ pub struct State {
     /// Current interaction mode
     #[serde(default = "default_mode")]
     pub current_mode: String,
+    /// The desktop's type step (TSZ1); missing is step 0, the user's own size.
+    #[serde(default)]
+    pub type_step: TypeStep,
 }
 
 fn default_mode() -> String {
@@ -109,6 +193,7 @@ impl Default for State {
             last_applied: None,
             shader: ShaderState::Auto,
             current_mode: "app".to_string(),
+            type_step: TypeStep::default(),
         }
     }
 }
@@ -125,6 +210,7 @@ impl State {
             last_applied: None,
             shader: ShaderState::Auto,
             current_mode: default_mode(),
+            type_step: TypeStep::default(),
         }
     }
 
@@ -198,6 +284,7 @@ impl State {
             last_applied: old.last_applied,
             shader,
             current_mode: "app".to_string(),
+            type_step: TypeStep::default(),
         })
     }
 
@@ -260,6 +347,24 @@ impl State {
         fs::write(&tmp, contents)?;
         fs::rename(&tmp, path)?;
         Ok(())
+    }
+
+    /// Set the desktop's type step: state.toml holds the truth, and the shell
+    /// reads the bare rung from [`TYPE_STEP_FILE`] beside it.
+    pub fn save_type_step(config: &Config, step: TypeStep) -> Result<()> {
+        Self::save_type_step_to(&Self::default_state_path()?, config, step)
+    }
+
+    fn save_type_step_to(path: &Path, config: &Config, step: TypeStep) -> Result<()> {
+        let mut state = Self::load_from(path, config)?;
+        state.type_step = step;
+        let dir = path
+            .parent()
+            .ok_or_else(|| VogixError::Config("the state path has no directory".to_owned()))?;
+        fs::create_dir_all(dir)?;
+        let contents = toml::to_string_pretty(&state).map_err(VogixError::TomlSerialize)?;
+        write_by_rename(path, &contents)?;
+        write_by_rename(&dir.join(TYPE_STEP_FILE), &step.rung().to_string())
     }
 
     fn default_state_path() -> Result<PathBuf> {
@@ -457,6 +562,7 @@ dracula = {{ polarity = "dark", order = 0 }}
                 last_applied: None,
                 shader: ShaderState::Auto,
                 current_mode: "app".to_string(),
+                type_step: TypeStep::default(),
             }
         );
     }
@@ -501,5 +607,42 @@ dracula = {{ polarity = "dark", order = 0 }}
     fn test_state_dir_returns_vogix_subdirectory() {
         let state_dir = State::state_dir().unwrap();
         assert!(state_dir.ends_with("vogix"));
+    }
+}
+
+#[cfg(test)]
+mod type_step_tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    /// TSZ1: the closed set, and nothing outside it parses.
+    #[test]
+    fn a_type_step_is_one_of_five() {
+        let rungs: Vec<i8> = TypeStep::ALL.iter().map(|s| s.rung()).collect();
+        assert_eq!(rungs, [-2, -1, 0, 1, 2]);
+        assert_eq!("+1".parse::<TypeStep>(), Ok(TypeStep::PlusOne));
+        assert_eq!(" -2\n".parse::<TypeStep>(), Ok(TypeStep::MinusTwo));
+        assert!("3".parse::<TypeStep>().is_err());
+        assert!("big".parse::<TypeStep>().is_err());
+    }
+
+    /// TSZ1: state.toml holds the step (missing is step 0), and the shell's
+    /// file beside it holds the bare rung.
+    #[test]
+    fn the_type_step_is_saved_for_the_shell() {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("state.toml");
+        let config = Config::default();
+        assert_eq!(
+            State::load_from(&path, &config).unwrap().type_step,
+            TypeStep::Zero
+        );
+        State::save_type_step_to(&path, &config, TypeStep::MinusOne).unwrap();
+        assert_eq!(
+            State::load_from(&path, &config).unwrap().type_step,
+            TypeStep::MinusOne
+        );
+        let shell = fs::read_to_string(dir.path().join(TYPE_STEP_FILE)).unwrap();
+        assert_eq!(shell, "-1");
     }
 }
