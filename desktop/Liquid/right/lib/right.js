@@ -78,18 +78,25 @@ function shown(hasUse, temperatureState) {
     return hasUse || temperatureState !== Power.State.Absent;
 }
 
-// A byte count the disk cell shows (DSK1, game designer): whole GB under a
-// terabyte, TB with one decimal from 1000 GB; nothing for an absent count.
-const BytesPerGigabyte = 1e9;
-const GigabytesPerTerabyte = 1000;
+// A byte count the disk cell shows (DSK1, game designer; DSK2): nothing for
+// an absent count.
+// The units a byte count reads in, smallest first, each a thousand of the
+// one before (DSK2): the value keeps two or three digits, rounded, never cut.
+const ByteUnits = [{ unit: "MB", bytes: 1e6 }, { unit: "GB", bytes: 1e9 }, { unit: "TB", bytes: 1e12 }];
+const NextUnit = 1000;
+const WholeFrom = 10;
+
+function rounded(value) {
+    return value < WholeFrom ? value.toFixed(1) : String(Math.round(value));
+}
 
 function bytes(count) {
     if (Number.isNaN(count))
         return { value: "", unit: "" };
-    const gigabytes = count / BytesPerGigabyte;
-    return gigabytes >= GigabytesPerTerabyte
-        ? { value: (gigabytes / GigabytesPerTerabyte).toFixed(1), unit: "TB" }
-        : { value: String(Math.floor(gigabytes)), unit: "GB" };
+    let at = 0;
+    while (at < ByteUnits.length - 1 && Number(rounded(count / ByteUnits[at].bytes)) >= NextUnit)
+        at++;
+    return { value: rounded(count / ByteUnits[at].bytes), unit: ByteUnits[at].unit };
 }
 
 // The total beneath the free space: "of 1.9 TB".
