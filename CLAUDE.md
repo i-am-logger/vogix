@@ -7,7 +7,7 @@ adds only what is below). Rust rules: docs/rust-rules.md, vendored from rust-tem
 
 - vogix is a theme runtime: a Rust daemon and CLI, Nix modules (home-manager, NixOS) and a QML desktop on
   quickshell. Hyprland is spoken through its Lua provider (0.57+); the IPC asks which provider it runs.
-- Checks run in cops' watch (releasable.toml); `nix flake check` builds every check. The VM tests
+- `nix flake check` builds every check. The VM tests
   (desktop-hyprland, theme-switching) need KVM. Display, lock and session changes are tested in the VM
   only, never on a live desktop.
 - Commit inside `devenv shell` (the hooks need its toolchain), as a conventional commit, by path:
