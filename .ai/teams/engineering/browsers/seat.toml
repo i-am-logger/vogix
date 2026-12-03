@@ -1,0 +1,4 @@
+account = "auto"
+model = "claude-opus-5-5"
+effort = "xhigh"
+instances = 1
